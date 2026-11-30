@@ -2,7 +2,7 @@
 
 ## Präsentation: Strukturwandel in der US-amerikanischen Landwirtschaft
 
-`praesentation/` enthält die Quelldateien des Foliensatzes (37 Folien, 16:9; Lokalisierung, Aquifer, Beispielfarm, Countys, Probleme) zum Thema
+`praesentation/` enthält die Quelldateien des Foliensatzes (24 Inhaltsfolien + 2 Quellenfolien, 16:9; Lokalisierung, Aquifer, Beispielfarm, Countys, Probleme) zum Thema
 „Bewässerungslandwirtschaft als Auslöser tiefgreifender agrarstruktureller Prozesse – die Great Plains (USA)“.
 
 - `praesentation/project/deck.json` – Reihenfolge, Abschnitte, Schriften

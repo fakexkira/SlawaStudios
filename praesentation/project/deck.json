@@ -10,38 +10,27 @@
   "order": [
     "cover",
     "leitfrage",
-    "t1-open",
-    "lage-leiter",
     "lage-globus",
     "lage-usa",
     "lage-kansas",
     "lage-swks",
     "lage-satellit",
     "naturraum",
-    "t2-open",
     "aquifer-zahlen",
     "aquifer-schnitt",
     "aquifer-karte",
     "raster",
     "pivot",
-    "farm-daten",
-    "farm-luftbild",
     "farm-plan",
-    "farm-technik",
-    "farm-jahr",
     "farm-wirkung",
     "kette",
-    "t3-open",
     "mais",
     "bewaesserung",
     "rinder",
     "produktivitaet",
     "vergleich",
-    "kansas",
-    "t4-open",
     "probleme",
     "loesungen",
-    "lema",
     "fazit",
     "quellen",
     "quellen2"
@@ -52,20 +41,20 @@
       "start": "cover"
     },
     "s1": {
-      "description": "Teil 1 – Lokalisierung: vom Globus bis zum Satellitenbild, dann das Klima der Great Plains.",
-      "start": "t1-open"
+      "description": "Teil 1 – Lage und Naturraum: vom Globus bis zum Satellitenbild, dann das Klima der Great Plains.",
+      "start": "lage-globus"
     },
     "s2": {
       "description": "Teil 2 – Ogallala-Aquifer, Kreisberegnung, Beispielfarm und Wertschöpfungskette.",
-      "start": "t2-open"
+      "start": "aquifer-zahlen"
     },
     "s3": {
       "description": "Teil 3 – Agrarische Entwicklung in Finney und Haskell County 1954–2017.",
-      "start": "t3-open"
+      "start": "mais"
     },
     "s4": {
-      "description": "Teil 4 – Übernutzung des Grundwassers, Lösungsansätze, Fazit und Quellen.",
-      "start": "t4-open"
+      "description": "Teil 4 – Übernutzung des Grundwassers, Lösungsansätze, Fazit; danach Quellen.",
+      "start": "probleme"
     }
   },
   "faces": {
