@@ -1,21 +1,86 @@
 {
   "v": 4,
-  "createdOnFiles": {"v": 1, "at": "2026-11-11T07:35:00Z"},
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-11-11T07:35:00Z"
+  },
   "lists": "css",
   "title": "Strukturwandel in der US-Landwirtschaft – Ogallala & Great Plains",
   "cover": "cover",
-  "order": ["cover", "leitfrage", "t1-open", "naturraum", "aquifer-zahlen", "aquifer-schnitt", "aquifer-karte", "t2-open", "raster", "pivot", "kette", "t3-open", "mais", "bewaesserung", "rinder", "produktivitaet", "vergleich", "kansas", "t4-open", "probleme", "loesungen", "lema", "fazit", "quellen"],
+  "order": [
+    "cover",
+    "leitfrage",
+    "t1-open",
+    "lage-leiter",
+    "lage-globus",
+    "lage-usa",
+    "lage-kansas",
+    "lage-swks",
+    "lage-satellit",
+    "naturraum",
+    "t2-open",
+    "aquifer-zahlen",
+    "aquifer-schnitt",
+    "aquifer-karte",
+    "raster",
+    "pivot",
+    "farm-daten",
+    "farm-luftbild",
+    "farm-plan",
+    "farm-technik",
+    "farm-jahr",
+    "farm-wirkung",
+    "kette",
+    "t3-open",
+    "mais",
+    "bewaesserung",
+    "rinder",
+    "produktivitaet",
+    "vergleich",
+    "kansas",
+    "t4-open",
+    "probleme",
+    "loesungen",
+    "lema",
+    "fazit",
+    "quellen",
+    "quellen2"
+  ],
   "sections": {
-    "s0": {"description": "Einstieg: Titel, Leitfrage und Aufteilung auf vier Vortragende.", "start": "cover"},
-    "s1": {"description": "Teil 1 – Naturraum der Great Plains und der Ogallala-Aquifer als Voraussetzung.", "start": "t1-open"},
-    "s2": {"description": "Teil 2 – Das heutige Bild der Agrarlandschaft: Raster, Kreisberegnung, Wertschöpfungskette.", "start": "t2-open"},
-    "s3": {"description": "Teil 3 – Agrarische Entwicklung in Finney und Haskell County 1954–2017.", "start": "t3-open"},
-    "s4": {"description": "Teil 4 – Übernutzung des Grundwassers, Lösungsansätze, Fazit und Quellen.", "start": "t4-open"}
+    "s0": {
+      "description": "Einstieg: Titel und Leitfrage.",
+      "start": "cover"
+    },
+    "s1": {
+      "description": "Teil 1 – Lokalisierung: vom Globus bis zum Satellitenbild, dann das Klima der Great Plains.",
+      "start": "t1-open"
+    },
+    "s2": {
+      "description": "Teil 2 – Ogallala-Aquifer, Kreisberegnung, Beispielfarm und Wertschöpfungskette.",
+      "start": "t2-open"
+    },
+    "s3": {
+      "description": "Teil 3 – Agrarische Entwicklung in Finney und Haskell County 1954–2017.",
+      "start": "t3-open"
+    },
+    "s4": {
+      "description": "Teil 4 – Übernutzung des Grundwassers, Lösungsansätze, Fazit und Quellen.",
+      "start": "t4-open"
+    }
   },
   "faces": {
-    "anton": {"family": "Anton", "href": "https://fonts.googleapis.com/css2?family=Anton&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;700&display=swap"},
-    "instrument-serif": {"family": "Instrument Serif", "href": "https://fonts.googleapis.com/css2?family=Anton&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;700&display=swap"},
-    "jetbrains-mono": {"family": "JetBrains Mono", "href": "https://fonts.googleapis.com/css2?family=Anton&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;700&display=swap"}
+    "anton": {
+      "family": "Anton",
+      "href": "https://fonts.googleapis.com/css2?family=Anton&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;700&display=swap"
+    },
+    "instrument-serif": {
+      "family": "Instrument Serif",
+      "href": "https://fonts.googleapis.com/css2?family=Anton&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;700&display=swap"
+    },
+    "jetbrains-mono": {
+      "family": "JetBrains Mono",
+      "href": "https://fonts.googleapis.com/css2?family=Anton&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;700&display=swap"
+    }
   },
   "designSystems": []
 }
