@@ -9,7 +9,7 @@
   Alles hier ist nur Anzeige im Browserfenster: keine Dateizugriffe, kein Netzwerk,
   keine Installation, nichts wird gespeichert.
   Notausgang: Esc drücken (oder Q) -> sofort die Auflösung "Reingelegt!".
-  Nach ca. 75 Sekunden löst sich der Prank automatisch auf.
+  Nach ca. 90 Sekunden löst sich der Prank automatisch auf.
 -->
 <style>
   :root { --red:#ff3b30; --green:#3ddc84; --bg:#0b0d10; --panel:#161a20; --line:#272d36; --txt:#d7dde6; }
@@ -87,7 +87,7 @@
   <div>
     <h1>🕵️ Fake-Hack-Prank</h1>
     <p>Spielt nur eine Hacker-Szene im Browser vor. Es wird <b>nichts</b> verändert, gelöscht, gelesen oder gesendet.</p>
-    <p>Notausgang: <kbd>Esc</kbd> oder <kbd>Q</kbd> beendet sofort mit der Auflösung. Nach ca. 75 Sekunden endet es von selbst.</p>
+    <p>Notausgang: <kbd>Esc</kbd> oder <kbd>Q</kbd> beendet sofort mit der Auflösung. Nach ca. 90 Sekunden endet es von selbst.</p>
     <button id="go">Prank starten (Vollbild)</button>
   </div>
 </div>
@@ -105,9 +105,9 @@
 
 <div id="doom">
   <div>
-    <h1>⚠ SYSTEM KOMPROMITTIERT</h1>
-    <p>Dieser Computer wurde übernommen.</p>
-    <p class="mono">Dateien beschädigt: <span id="pct">0</span> %</p>
+    <h1 id="dT">⚠ SYSTEM KOMPROMITTIERT</h1>
+    <p id="dM">Dieser Computer wurde übernommen.</p>
+    <p class="mono">Dateien beschädigt: <span id="pct">0</span></p>
     <div id="bar2"><div id="fill"></div></div>
     <p class="big mono" id="count">00:30</p>
   </div>
@@ -116,7 +116,7 @@
 <div id="reveal">
   <div>
     <h1>😄 Reingelegt!</h1>
-    <p>Das war nur ein Prank. Dein PC ist völlig in Ordnung –<br>es wurde nichts gelöscht, gelesen oder verändert.</p>
+    <p>Das war nur ein Prank. Erst wirkte es echt, dann immer absurder.<br>Dein PC ist völlig in Ordnung – es wurde nichts gelöscht, gelesen oder verändert.</p>
     <button id="again">Nochmal</button>
     <button id="close">Schließen</button>
   </div>
@@ -197,38 +197,58 @@
   async function scenario() {
     reset(); $('browser').style.visibility = 'visible';
 
-    // 1) ruhiger Start
+    // STUFE 1: täuschend normal
     addTab(TABS[0]); showFiles('Startseite'); await wait(3500);
-
-    // 2) Tabs öffnen sich "von allein"
     for (let i = 1; i < 6; i++) { const t = addTab(TABS[i]); url.textContent = 'https://dokumente.local/' + TABS[i].toLowerCase().replace(/\s+/g,'-'); showFiles(TABS[i]); await wait(1100); if (i > 2) t.classList.add('bad'); }
     popup('Unbefugter Zugriff', 'Ein unbekanntes Programm greift auf deine Dateien zu.', 8, 14, 'Abbrechen');
     await wait(2200);
-
-    // 3) Terminal
-    $('term').style.display = 'flex'; out.appendChild(document.createElement('div')).textContent = '';
+    $('term').style.display = 'flex';
     await type('sudo ./breach --target localhost --all');
     print('[+] Verbindung aufgebaut'); print('[+] Rechte erweitert: root', 'err'); await wait(500);
     await type('ls -la ~/Dokumente');
-    FILES.slice(0, 5).forEach(([n, s]) => print('-rw-r--r--  ' + s.padEnd(8) + n)); await wait(600);
+    FILES.slice(0, 5).forEach(([n, sz]) => print('-rw-r--r--  ' + sz.padEnd(8) + n)); await wait(600);
     await type('shred -vfz ~/Dokumente/*');
     await progress('Bewerbung_final.docx', 10, 70); print('-> beschädigt', 'err');
     $('browser').classList.add('glitch');
     await corruptRows();
     popup('Dateien beschädigt', 'Mehrere Dokumente sind nicht mehr lesbar.', 52, 10, 'OK');
     await wait(1200);
-    await type('scp -r ~/Fotos hacker@darknet:/beute');
-    await progress('Upload Fotos', 14, 90); print('[!] Übertragung abgeschlossen', 'err'); await wait(500);
-    popup('⚠ WARNUNG', 'Passwörter wurden ausgelesen.', 22, 44, 'Schließen');
-    await type('rm -rf /system --no-preserve-root');
-    for (let i = 0; i < 8; i++) { print('lösche /system/' + corrupt('kernel_modul_' + i) + ' ... FEHLER', 'err'); await wait(160); }
-    await wait(900);
 
-    // 4) Vollbild-Drohung mit Zähler
+    // STUFE 2: es wird komisch
+    await type('scp -r ~/Fotos hacker@darknet:/beute');
+    for (let i = 0; i <= 10; i++) { print('Upload Fotos ' + i * 10 + '%', 'dim'); await wait(100); }
+    print('Upload Fotos 110%', 'dim'); await wait(200); print('Upload Fotos 4711%', 'err');
+    print('[!] Hinweis: Der Fortschrittsbalken ist verwirrt', 'err'); await wait(800);
+    popup('⚠ WARNUNG', 'Dein WLAN wurde von einem Pinguin übernommen.', 22, 44, 'Pinguin höflich bitten');
+    await type('cat /etc/geheimnisse');
+    ['root:x:0:0:root:/root', 'omas_apfelkuchen_rezept: 70% Zimt', 'gerd_alter: "geheim"', 'passwort1 (ernsthaft?)'].forEach(l => print(l)); await wait(900);
+    await type('rm -rf /montag');
+    print('lösche /montag ... erfolgreich (endlich)', 'err'); await wait(900);
+    popup('Hacker-Hotline', 'Bitte warten. Ihre Wartezeit beträgt: 3 Wochen. Wartemusik: Blockflöte.', 58, 52, 'Weiter warten');
+    await type('sudo make-sandwich');
+    print('Permission denied. Hacker hat Hunger.', 'err'); await wait(900);
+    await type('encrypt --target deine_zweifel');
+    await progress('Verschlüssele Zweifel', 8, 110); print('Zweifel jetzt in 4 K, leider unlesbar', 'err'); await wait(900);
+
+    // STUFE 3: völlig absurd
     $('doom').style.display = 'grid';
-    for (let s = 0; s <= 30; s++) {
-      $('pct').textContent = Math.min(100, Math.round(s / 30 * 100)); $('fill').style.width = $('pct').textContent + '%';
-      $('count').textContent = '00:' + String(30 - s).padStart(2, '0'); await wait(850);
+    const steps = [
+      ['⚠ SYSTEM KOMPROMITTIERT', 'Dieser Computer wurde übernommen.', '12 %', '00:30'],
+      ['⚠ SYSTEM KOMPROMITTIERT', 'Dateien werden unwiederbringlich gelöscht.', '31 %', '00:27'],
+      ['⚠ SYSTEM KOMPROMITTIERT', 'Letzte Warnung.', '58 %', '00:24'],
+      ['⚠ SYSTEM LEICHT VERÄRGERT', 'Dieser Computer wurde übernommen. Ein bisschen.', '101 %', '00:21'],
+      ['⚠ SYSTEM MÄSSIG KOMPROMITTIERT', 'Dein Kühlschrank wurde bereits informiert.', '250 %', '00:18'],
+      ['⚠ BITTE NICHT PANIKEN', 'Wir löschen nur Dinge, die du eh nie benutzt hast. Zum Beispiel: Montag.', '999 %', '00:15'],
+      ['⚠ ACHTUNG: HACKER MACHT PAUSE', 'Dein Toaster hat die Verhandlungen übernommen.', '4711 %', '00:12'],
+      ['⚠ FAST GEHACKT', 'Wir bräuchten nur noch dein Einverständnis (nicht wirklich).', '9001 %', '00:09'],
+      ['⚠ ERROR 418', 'Ich bin eine Teekanne.', 'Teekanne %', '00:03'],
+      ['⚠ ÜBERRASCHUNG', 'Dein PC war nie in Gefahr. 🎉', '0 %', '00:00'],
+    ];
+    for (let i = 0; i < steps.length; i++) {
+      const [t, m, pc, c] = steps[i];
+      $('dT').textContent = t; $('dM').textContent = m; $('pct').textContent = pc; $('count').textContent = c;
+      $('fill').style.width = Math.min(100, parseFloat(pc) || 100) + '%';
+      await wait(i < 4 ? 1400 : 2200);
     }
     return finish();
   }
