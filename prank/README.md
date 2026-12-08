@@ -24,3 +24,26 @@ Kein Geld, keine Telefonnummern, keine echten Firmenlogos – so bleibt es ein S
 1. **Täuschend normal:** Tabs öffnen sich, Terminal, beschädigte Dateien, Warnfenster.
 2. **Es wird komisch:** Upload bei 4711 %, WLAN vom Pinguin übernommen, `rm -rf /montag`.
 3. **Völlig absurd:** "SYSTEM LEICHT VERÄRGERT", Toaster verhandelt, Error 418 – dann die Auflösung.
+
+---
+
+## Windows-Programm: der Prank direkt auf dem echten Bildschirm (`native/`)
+
+`native/fake-hack.exe` (identisch als `fake-hack.scr`) arbeitet wie der alte **Bubbles-Bildschirmschoner**:
+
+1. Beim Start macht es **einen Schnappschuss deines echten Bildschirms** (nur im Arbeitsspeicher, wird nie gespeichert).
+2. Der Schnappschuss wird als Vollbild gezeigt, es sieht aus wie dein normaler Bildschirm mit den **schon geöffneten Dateien**.
+3. Darauf poppen **echte Windows-Meldungsfenster** auf („Warnung ! – Dein Computer wurde von einem Virus infiziert.“, rotes X wie im VBScript-Prank) und ein **echtes Eingabeaufforderungs-Fenster** mit Fake-Ausgabe. Erst realistisch, dann immer absurder.
+4. Zum Schluss Blue-Screen-Look mit Smiley als Auflösung.
+
+**Benutzen:** Doppelklick auf `fake-hack.exe` (oder die `.scr` per Rechtsklick → *Testen*). Kein Installieren nötig.
+**Notausgang:** `Esc` springt zur Auflösung; dort beendet eine Taste oder ein Klick das Programm. Nach spätestens ca. 110 s beendet es sich selbst.
+**Dauer:** ca. 65 Sekunden.
+
+**Harmlos:** keine Datei wird gelesen, gelöscht oder geschrieben, kein Netzwerk, keine Registry, kein Autostart (importiert nur `user32`, `gdi32`, `kernel32`, `msvcrt`). Das Eingabeaufforderungs-Fenster gibt nur `echo`-Zeilen aus.
+
+**Hinweise**
+- Die Datei ist **nicht digital signiert**. Windows SmartScreen / Defender kann warnen („Unbekannter Herausgeber“), dann *Weitere Informationen → Trotzdem ausführen*. Der komplette Quellcode liegt in `native/fakehack.c`.
+- Das Programm wurde unter Linux für Windows **cross-kompiliert**. Ein Lauf auf echtem Windows war in der Entwicklungsumgebung nicht möglich. Teste es also zuerst selbst.
+- Neu bauen: `native/build.sh` (braucht `mingw-w64`).
+- Nur bei Leuten einsetzen, die den Spaß verstehen, und danach sofort erklären.
