@@ -1,20 +1,23 @@
 # Session state (auto-saved — last known reality)
 
-_Updated: 2026-12-08 11:17:49_  ·  branch: `claude/eloquent-fermat-ccxsy0`
+_Updated: 2026-12-08 14:46:18_  ·  branch: `claude/eloquent-fermat-ccxsy0`
 
 ## Uncommitted changes
 ```
  M .anchor/session-state.md
+ M prank/fake-hack.html
 ```
 
 Diff stat:
 ```
- .anchor/session-state.md | 21 +--------------------
- 1 file changed, 1 insertion(+), 20 deletions(-)
+ .anchor/session-state.md |  22 +--
+ prank/fake-hack.html     | 461 ++++++++++++++++++++++++++++-------------------
+ 2 files changed, 276 insertions(+), 207 deletions(-)
 ```
 
 ## Recent commits
 ```
+ee9b4ae Prank: native Windows program that overlays a snapshot of the real screen
 510aea1 Update session checkpoint
 8ef325b Update session checkpoint
 2df1489 Prank: all windows, taskbar and command prompt in Aero style
@@ -22,7 +25,6 @@ Diff stat:
 30f1fcc Prank: auto-start on open, desktop with taskbar as main view
 5f309fd Update session checkpoint
 bb8ffa0 Update session checkpoint
-02d88ed Prank: blue-screen-style reveal with smiley instead of an error
 ```
 
 ## Resume
