@@ -72,11 +72,14 @@
   .glitch { animation:jit .5s steps(2) infinite; }
   @keyframes jit { 0% { transform:translate(0,0); } 50% { transform:translate(-2px,1px); } 100% { transform:translate(1px,-1px); } }
 
-  /* Auflösung */
-  #reveal { position:fixed; inset:0; z-index:200; background:#0b2b17; display:none; place-items:center; text-align:center; padding:24px; }
-  #reveal h1 { font-size:clamp(34px,7vw,80px); margin:0; color:#fff; }
-  #reveal p { color:#b8f0cf; font-size:clamp(16px,2.2vw,24px); }
-  #reveal button { font:600 16px system-ui; margin:6px; padding:10px 22px; border:0; border-radius:10px; cursor:pointer; }
+  /* Auflösung im Blue-Screen-Look (aber mit Smiley statt Fehler) */
+  #reveal { position:fixed; inset:0; z-index:200; background:#0a64c8; display:none; align-items:center; padding:0 8vw; color:#fff; font-family:"Segoe UI",system-ui,sans-serif; }
+  #reveal .smile { font-size:clamp(90px,18vw,220px); line-height:1; margin:0 0 .1em; font-weight:300; }
+  #reveal h1 { font-size:clamp(22px,3.4vw,40px); font-weight:400; margin:0 0 .6em; max-width:26em; line-height:1.3; }
+  #reveal p { font-size:clamp(14px,1.7vw,20px); margin:.3em 0; opacity:.95; max-width:34em; }
+  #reveal .pct { font-size:clamp(18px,2.4vw,28px); margin:1em 0; }
+  #reveal button { font:600 14px system-ui; margin:14px 10px 0 0; padding:9px 20px; border:2px solid #fff; border-radius:4px; background:transparent; color:#fff; cursor:pointer; }
+  #reveal button:hover { background:rgba(255,255,255,.18); }
 
   @media (prefers-reduced-motion: reduce) { .glitch,#doom h1,.cursor { animation:none; } }
 </style>
@@ -115,10 +118,12 @@
 
 <div id="reveal">
   <div>
-    <h1>😄 Reingelegt!</h1>
-    <p>Das war nur ein Prank. Erst wirkte es echt, dann immer absurder.<br>Dein PC ist völlig in Ordnung – es wurde nichts gelöscht, gelesen oder verändert.</p>
-    <button id="again">Nochmal</button>
-    <button id="close">Schließen</button>
+    <div class="smile">:)</div>
+    <h1>Reingelegt! Dein PC ist völlig in Ordnung.</h1>
+    <p class="pct">100 % Prank abgeschlossen</p>
+    <p>Es wurde nichts gelöscht, gelesen oder verändert. Das war nur ein Prank: erst täuschend echt, dann immer absurder.</p>
+    <p>Du musst nichts neu starten. Wirklich. Diesmal ist es nur ein Smiley.</p>
+    <button id="again">Nochmal</button><button id="close">Schließen</button>
   </div>
 </div>
 
@@ -255,7 +260,7 @@
 
   function finish() {
     aborted = true; running = false;
-    $('doom').style.display = 'none'; $('reveal').style.display = 'grid';
+    $('doom').style.display = 'none'; $('reveal').style.display = 'flex';
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   }
 
