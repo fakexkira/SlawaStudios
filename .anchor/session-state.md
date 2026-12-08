@@ -1,6 +1,6 @@
 # Session state (auto-saved — last known reality)
 
-_Updated: 2026-12-08 14:49:59_  ·  branch: `claude/eloquent-fermat-ccxsy0`
+_Updated: 2026-12-08 15:05:06_  ·  branch: `claude/eloquent-fermat-ccxsy0`
 
 ## Uncommitted changes
 ```
@@ -9,12 +9,13 @@ _Updated: 2026-12-08 14:49:59_  ·  branch: `claude/eloquent-fermat-ccxsy0`
 
 Diff stat:
 ```
- .anchor/session-state.md | 23 +----------------------
- 1 file changed, 1 insertion(+), 22 deletions(-)
+ .anchor/session-state.md | 21 +--------------------
+ 1 file changed, 1 insertion(+), 20 deletions(-)
 ```
 
 ## Recent commits
 ```
+1661727 Update session checkpoint
 3e55cbf Update session checkpoint
 d22c332 Prank: four parallel fake terminals, more popups, Win10-style blue screen with reveal in text field
 ee9b4ae Prank: native Windows program that overlays a snapshot of the real screen
@@ -22,7 +23,6 @@ ee9b4ae Prank: native Windows program that overlays a snapshot of the real scree
 8ef325b Update session checkpoint
 2df1489 Prank: all windows, taskbar and command prompt in Aero style
 926161c Prank: Aero-style warning dialogs and dark green wallpaper
-30f1fcc Prank: auto-start on open, desktop with taskbar as main view
 ```
 
 ## Resume
