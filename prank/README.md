@@ -1,0 +1,19 @@
+# Fake-Hack-Prank
+
+Eine einzelne HTML-Datei (`fake-hack.html`), die eine Hacker-Szene vorspielt:
+Tabs öffnen sich von selbst, ein Fake-Terminal tippt Befehle, Dateien werden "beschädigt",
+Warnfenster erscheinen und am Ende läuft ein Fake-Countdown.
+
+**Sie verändert nichts:** kein Dateizugriff, kein Netzwerk, keine Installation, nichts wird gespeichert.
+Es ist nur Anzeige im Browserfenster.
+
+## Benutzung
+1. `fake-hack.html` im Browser öffnen (Chrome/Edge/Firefox), auf **Prank starten** klicken (geht in den Vollbildmodus).
+2. Fertig. Nach ca. 75 Sekunden kommt von selbst der Bildschirm **"Reingelegt!"**.
+
+## Notausgang
+`Esc` oder `Q` beendet sofort und zeigt die Auflösung.
+
+## Fair bleiben
+Nur bei Leuten, die den Spaß verstehen und denen du es direkt danach erklärst.
+Kein Geld, keine Telefonnummern, keine echten Firmenlogos – so bleibt es ein Spaß und keine Betrugsmasche.

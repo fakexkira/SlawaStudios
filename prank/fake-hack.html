@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dokumente</title>
+<!--
+  FAKE-HACK-PRANK  ·  reiner Spaß, verändert NICHTS am Rechner.
+  Alles hier ist nur Anzeige im Browserfenster: keine Dateizugriffe, kein Netzwerk,
+  keine Installation, nichts wird gespeichert.
+  Notausgang: Esc drücken (oder Q) -> sofort die Auflösung "Reingelegt!".
+  Nach ca. 75 Sekunden löst sich der Prank automatisch auf.
+-->
+<style>
+  :root { --red:#ff3b30; --green:#3ddc84; --bg:#0b0d10; --panel:#161a20; --line:#272d36; --txt:#d7dde6; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:#000; color:var(--txt);
+    font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; overflow:hidden; cursor:default; }
+  .mono { font-family: ui-monospace,"Cascadia Mono",Consolas,Menlo,monospace; }
+
+  /* Startbildschirm (nur für dich, den Prankster) */
+  #start { position:fixed; inset:0; display:grid; place-items:center; background:#0f1722; z-index:100; text-align:center; padding:24px; }
+  #start h1 { margin:0 0 8px; font-size:28px; }
+  #start p { margin:6px auto; max-width:520px; color:#9db0c6; }
+  #start button { margin-top:18px; font:600 16px system-ui; padding:12px 28px; border:0; border-radius:10px; background:var(--green); color:#04210f; cursor:pointer; }
+  #start kbd { background:#223; padding:1px 7px; border-radius:5px; border:1px solid #345; }
+
+  /* Fake-Browser */
+  #browser { position:fixed; inset:2.5vh 2.5vw; background:var(--panel); border:1px solid var(--line); border-radius:10px;
+    display:flex; flex-direction:column; box-shadow:0 20px 60px rgba(0,0,0,.6); overflow:hidden; }
+  #tabs { display:flex; gap:2px; padding:8px 8px 0; background:#0e1115; overflow:hidden; min-height:40px; }
+  .tab { flex:0 1 190px; min-width:70px; padding:8px 12px; background:#1b2027; border-radius:8px 8px 0 0; white-space:nowrap;
+    overflow:hidden; text-overflow:ellipsis; font-size:13px; color:#aeb8c6; animation:tabin .25s ease-out; }
+  .tab.active { background:var(--panel); color:#fff; }
+  .tab.bad { color:var(--red); }
+  @keyframes tabin { from { transform:translateY(14px); opacity:0; } to { transform:none; opacity:1; } }
+  #bar { display:flex; gap:10px; align-items:center; padding:8px 12px; border-bottom:1px solid var(--line); }
+  #url { flex:1; background:#0e1115; border:1px solid var(--line); border-radius:999px; padding:5px 14px; color:#8fa0b5; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #page { flex:1; padding:18px 24px; overflow:hidden; position:relative; }
+  #page h2 { margin:0 0 12px; font-size:18px; }
+  .row { display:flex; justify-content:space-between; padding:7px 10px; border-bottom:1px solid var(--line); }
+  .row span:last-child { color:#7e8a99; }
+  .row.bad { color:var(--red); background:rgba(255,59,48,.07); }
+  .row.bad span:last-child { color:var(--red); }
+
+  /* Fake-Terminal */
+  #term { position:fixed; right:5vw; bottom:6vh; width:min(720px,88vw); height:min(420px,56vh); background:#05070a;
+    border:1px solid #2b333f; border-radius:8px; box-shadow:0 16px 50px rgba(0,0,0,.7); display:none; flex-direction:column; z-index:20; }
+  #term .title { padding:6px 12px; background:#1a1f27; color:#8fa0b5; font-size:12px; border-radius:8px 8px 0 0; }
+  #out { flex:1; padding:10px 12px; overflow:hidden; color:#37e07a; font-size:13px; white-space:pre-wrap; word-break:break-all; display:flex; flex-direction:column; justify-content:flex-end; }
+  #out .err { color:var(--red); } #out .dim { color:#6b7a8c; }
+  .cursor { display:inline-block; width:8px; height:14px; background:#37e07a; vertical-align:-2px; animation:blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity:0; } }
+
+  /* Warnfenster */
+  .popup { position:fixed; z-index:30; width:min(420px,86vw); background:#1c0f0f; border:2px solid var(--red); border-radius:10px; padding:16px 18px;
+    box-shadow:0 10px 40px rgba(255,59,48,.35); animation:pop .2s ease-out; }
+  .popup h3 { margin:0 0 6px; color:var(--red); font-size:16px; }
+  .popup p { margin:0; color:#f1c7c4; font-size:13px; }
+  .popup .fake-btn { margin-top:12px; display:inline-block; padding:5px 16px; background:#3a1a18; border:1px solid var(--red); border-radius:6px; color:#ffb4ae; font-size:13px; }
+  @keyframes pop { from { transform:scale(.9); opacity:0; } to { transform:none; opacity:1; } }
+
+  /* Vollbild-Drohung */
+  #doom { position:fixed; inset:0; z-index:60; background:#120000; display:none; place-items:center; text-align:center; padding:24px; }
+  #doom h1 { margin:0; color:var(--red); font-size:clamp(28px,6vw,72px); letter-spacing:.04em; animation:pulse 1.6s ease-in-out infinite; }
+  #doom p { color:#ffb4ae; font-size:clamp(14px,2vw,22px); margin:14px 0; }
+  #doom .big { font-size:clamp(30px,5vw,60px); color:#fff; }
+  #bar2 { width:min(560px,80vw); height:14px; margin:18px auto 0; background:#2a0f0f; border:1px solid var(--red); border-radius:7px; overflow:hidden; }
+  #fill { height:100%; width:0; background:var(--red); }
+  @keyframes pulse { 50% { opacity:.55; } }
+
+  .glitch { animation:jit .5s steps(2) infinite; }
+  @keyframes jit { 0% { transform:translate(0,0); } 50% { transform:translate(-2px,1px); } 100% { transform:translate(1px,-1px); } }
+
+  /* Auflösung */
+  #reveal { position:fixed; inset:0; z-index:200; background:#0b2b17; display:none; place-items:center; text-align:center; padding:24px; }
+  #reveal h1 { font-size:clamp(34px,7vw,80px); margin:0; color:#fff; }
+  #reveal p { color:#b8f0cf; font-size:clamp(16px,2.2vw,24px); }
+  #reveal button { font:600 16px system-ui; margin:6px; padding:10px 22px; border:0; border-radius:10px; cursor:pointer; }
+
+  @media (prefers-reduced-motion: reduce) { .glitch,#doom h1,.cursor { animation:none; } }
+</style>
+</head>
+<body>
+
+<div id="start">
+  <div>
+    <h1>🕵️ Fake-Hack-Prank</h1>
+    <p>Spielt nur eine Hacker-Szene im Browser vor. Es wird <b>nichts</b> verändert, gelöscht, gelesen oder gesendet.</p>
+    <p>Notausgang: <kbd>Esc</kbd> oder <kbd>Q</kbd> beendet sofort mit der Auflösung. Nach ca. 75 Sekunden endet es von selbst.</p>
+    <button id="go">Prank starten (Vollbild)</button>
+  </div>
+</div>
+
+<div id="browser" style="visibility:hidden">
+  <div id="tabs"></div>
+  <div id="bar"><span>←  →  ⟳</span><div id="url" class="mono">https://dokumente.local/</div></div>
+  <div id="page"></div>
+</div>
+
+<div id="term" class="mono">
+  <div class="title">terminal — root@pc: ~</div>
+  <div id="out"></div>
+</div>
+
+<div id="doom">
+  <div>
+    <h1>⚠ SYSTEM KOMPROMITTIERT</h1>
+    <p>Dieser Computer wurde übernommen.</p>
+    <p class="mono">Dateien beschädigt: <span id="pct">0</span> %</p>
+    <div id="bar2"><div id="fill"></div></div>
+    <p class="big mono" id="count">00:30</p>
+  </div>
+</div>
+
+<div id="reveal">
+  <div>
+    <h1>😄 Reingelegt!</h1>
+    <p>Das war nur ein Prank. Dein PC ist völlig in Ordnung –<br>es wurde nichts gelöscht, gelesen oder verändert.</p>
+    <button id="again">Nochmal</button>
+    <button id="close">Schließen</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const wait = async ms => { const end = Date.now() + ms; while (Date.now() < end) { if (aborted) throw 'abort'; await sleep(40); } };
+  let aborted = false, running = false;
+
+  const tabsEl = $('tabs'), page = $('page'), out = $('out'), url = $('url');
+
+  const FILES = [
+    ['Bewerbung_final.docx','48 KB'],['Steuererklärung_2025.pdf','1,2 MB'],['Urlaub_Fotos.zip','340 MB'],
+    ['Passwörter.txt','2 KB'],['Hausarbeit_Entwurf.docx','76 KB'],['Rechnungen_2026.xlsx','220 KB'],
+    ['Familie_Video.mp4','1,8 GB'],['Zeugnisse_Scan.pdf','5,4 MB'],['Notizen.txt','9 KB'],['Musik_Playlist.m3u','4 KB'],
+  ];
+  const TABS = ['Startseite','Meine Dateien','Fotos','Downloads','Browser-Verlauf','Gespeicherte Logins','E-Mail Entwürfe','System'];
+  const GLYPHS = '▒░▓█▌▐#%@&';
+  const corrupt = s => [...s].map(c => Math.random() < .55 ? GLYPHS[Math.floor(Math.random()*GLYPHS.length)] : c).join('');
+
+  function reset() {
+    tabsEl.textContent = ''; page.textContent = ''; out.textContent = '';
+    $('term').style.display = 'none'; $('doom').style.display = 'none';
+    document.querySelectorAll('.popup').forEach(p => p.remove());
+    $('browser').classList.remove('glitch'); $('fill').style.width = '0'; $('pct').textContent = '0';
+  }
+
+  function addTab(name) {
+    tabsEl.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    const t = document.createElement('div'); t.className = 'tab active'; t.textContent = name; tabsEl.appendChild(t); return t;
+  }
+
+  function showFiles(title) {
+    page.textContent = '';
+    const h = document.createElement('h2'); h.textContent = title; page.appendChild(h);
+    FILES.forEach(([n, s]) => {
+      const r = document.createElement('div'); r.className = 'row';
+      const a = document.createElement('span'); a.textContent = n; const b = document.createElement('span'); b.textContent = s;
+      r.append(a, b); page.appendChild(r);
+    });
+  }
+
+  async function corruptRows() {
+    const rows = [...page.querySelectorAll('.row')];
+    for (const r of rows) {
+      if (Math.random() < .8) {
+        r.classList.add('bad'); r.firstChild.textContent = corrupt(r.firstChild.textContent); r.lastChild.textContent = 'BESCHÄDIGT';
+        await wait(130);
+      }
+    }
+  }
+
+  function popup(title, msg, x, y, btn) {
+    const p = document.createElement('div'); p.className = 'popup'; p.style.left = x + 'vw'; p.style.top = y + 'vh';
+    const h = document.createElement('h3'); h.textContent = title; const t = document.createElement('p'); t.textContent = msg;
+    p.append(h, t);
+    if (btn) { const b = document.createElement('span'); b.className = 'fake-btn'; b.textContent = btn; p.appendChild(b); }
+    document.body.appendChild(p); return p;
+  }
+
+  async function type(cmd, speed = 45) {
+    const line = document.createElement('div'); line.textContent = 'root@pc:~# '; out.appendChild(line);
+    for (const c of cmd) { line.textContent += c; await wait(speed + Math.random() * 40); }
+    await wait(250);
+  }
+  function print(text, cls) { const d = document.createElement('div'); d.textContent = text; if (cls) d.className = cls; out.appendChild(d); while (out.children.length > 40) out.removeChild(out.firstChild); }
+
+  async function progress(label, steps = 12, delay = 90) {
+    for (let i = 0; i <= steps; i++) {
+      const pct = Math.round(i / steps * 100);
+      print(`${label} [${'#'.repeat(i)}${'.'.repeat(steps - i)}] ${pct}%`, 'dim'); await wait(delay);
+    }
+  }
+
+  async function scenario() {
+    reset(); $('browser').style.visibility = 'visible';
+
+    // 1) ruhiger Start
+    addTab(TABS[0]); showFiles('Startseite'); await wait(3500);
+
+    // 2) Tabs öffnen sich "von allein"
+    for (let i = 1; i < 6; i++) { const t = addTab(TABS[i]); url.textContent = 'https://dokumente.local/' + TABS[i].toLowerCase().replace(/\s+/g,'-'); showFiles(TABS[i]); await wait(1100); if (i > 2) t.classList.add('bad'); }
+    popup('Unbefugter Zugriff', 'Ein unbekanntes Programm greift auf deine Dateien zu.', 8, 14, 'Abbrechen');
+    await wait(2200);
+
+    // 3) Terminal
+    $('term').style.display = 'flex'; out.appendChild(document.createElement('div')).textContent = '';
+    await type('sudo ./breach --target localhost --all');
+    print('[+] Verbindung aufgebaut'); print('[+] Rechte erweitert: root', 'err'); await wait(500);
+    await type('ls -la ~/Dokumente');
+    FILES.slice(0, 5).forEach(([n, s]) => print('-rw-r--r--  ' + s.padEnd(8) + n)); await wait(600);
+    await type('shred -vfz ~/Dokumente/*');
+    await progress('Bewerbung_final.docx', 10, 70); print('-> beschädigt', 'err');
+    $('browser').classList.add('glitch');
+    await corruptRows();
+    popup('Dateien beschädigt', 'Mehrere Dokumente sind nicht mehr lesbar.', 52, 10, 'OK');
+    await wait(1200);
+    await type('scp -r ~/Fotos hacker@darknet:/beute');
+    await progress('Upload Fotos', 14, 90); print('[!] Übertragung abgeschlossen', 'err'); await wait(500);
+    popup('⚠ WARNUNG', 'Passwörter wurden ausgelesen.', 22, 44, 'Schließen');
+    await type('rm -rf /system --no-preserve-root');
+    for (let i = 0; i < 8; i++) { print('lösche /system/' + corrupt('kernel_modul_' + i) + ' ... FEHLER', 'err'); await wait(160); }
+    await wait(900);
+
+    // 4) Vollbild-Drohung mit Zähler
+    $('doom').style.display = 'grid';
+    for (let s = 0; s <= 30; s++) {
+      $('pct').textContent = Math.min(100, Math.round(s / 30 * 100)); $('fill').style.width = $('pct').textContent + '%';
+      $('count').textContent = '00:' + String(30 - s).padStart(2, '0'); await wait(850);
+    }
+    return finish();
+  }
+
+  function finish() {
+    aborted = true; running = false;
+    $('doom').style.display = 'none'; $('reveal').style.display = 'grid';
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  }
+
+  async function start() {
+    $('start').style.display = 'none'; $('reveal').style.display = 'none'; aborted = false; running = true;
+    try { await document.documentElement.requestFullscreen(); } catch (e) {}
+    try { await scenario(); } catch (e) { if (e !== 'abort') throw e; }
+  }
+
+  $('go').addEventListener('click', start);
+  $('again').addEventListener('click', start);
+  $('close').addEventListener('click', () => { $('reveal').style.display = 'none'; $('start').style.display = 'grid'; reset(); $('browser').style.visibility = 'hidden'; });
+  addEventListener('keydown', e => { if (running && (e.key === 'Escape' || e.key.toLowerCase() === 'q')) finish(); });
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && running) finish(); });
+})();
+</script>
+</body>
+</html>
