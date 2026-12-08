@@ -8,8 +8,10 @@ Warnfenster erscheinen und am Ende läuft ein Fake-Countdown.
 Es ist nur Anzeige im Browserfenster.
 
 ## Benutzung
-1. `fake-hack.html` im Browser öffnen (Chrome/Edge/Firefox), auf **Prank starten** klicken (geht in den Vollbildmodus).
-2. Fertig. Nach ca. 90 Sekunden kommt von selbst der Bildschirm **"Reingelegt!"**.
+1. `fake-hack.html` per Doppelklick im Browser öffnen (Chrome/Edge/Firefox). **Der Prank startet sofort von selbst.**
+2. Die Hauptansicht ist ein Fake-Desktop mit Symbolen und Taskleiste. Dort öffnen sich "von allein" Fenster, Tabs und das Terminal.
+3. Für den vollen Effekt `F11` drücken (oder einmal irgendwo klicken: dann geht er ins Vollbild).
+4. Nach ca. 90 Sekunden kommt von selbst der Bildschirm **"Reingelegt!"** im Blue-Screen-Look mit Smiley.
 
 ## Notausgang
 `Esc` oder `Q` beendet sofort und zeigt die Auflösung.
