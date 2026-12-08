@@ -20,8 +20,9 @@
 
   /* Desktop */
   #desktop { position:fixed; inset:0 0 44px 0; background:
-    radial-gradient(1200px 700px at 70% 30%, #1d4e8a 0%, transparent 60%),
-    radial-gradient(900px 600px at 20% 80%, #14355e 0%, transparent 60%), #0c2342; }
+    radial-gradient(520px 380px at 52% 38%, #86d92a 0%, rgba(50,110,15,.55) 34%, transparent 70%),
+    radial-gradient(700px 500px at 20% 85%, rgba(60,70,60,.45) 0%, transparent 65%),
+    linear-gradient(135deg,#0a0e0c 0%,#171d19 55%,#070908 100%); }
   #icons { position:absolute; left:14px; top:14px; display:flex; flex-direction:column; gap:10px; }
   .icon { width:92px; text-align:center; padding:6px 4px; border-radius:6px; color:#fff; font-size:12px; text-shadow:0 1px 3px #000; transition:background .2s; }
   .icon .g { font-size:34px; line-height:1.1; }
@@ -59,12 +60,21 @@
   #out { flex:1; padding:10px 12px; overflow:hidden; color:#37e07a; font-size:13px; white-space:pre-wrap; word-break:break-all; display:flex; flex-direction:column; justify-content:flex-end; }
   #out .err { color:var(--red); } #out .dim { color:#6b7a8c; }
 
-  /* Warnfenster */
-  .popup { position:fixed; z-index:30; width:min(420px,86vw); background:#1c0f0f; border:2px solid var(--red); border-radius:10px; padding:16px 18px; box-shadow:0 10px 40px rgba(255,59,48,.35); animation:pop .2s ease-out; }
-  .popup h3 { margin:0 0 6px; color:var(--red); font-size:16px; }
-  .popup p { margin:0; color:#f1c7c4; font-size:13px; }
-  .popup .fake-btn { margin-top:12px; display:inline-block; padding:5px 16px; background:#3a1a18; border:1px solid var(--red); border-radius:6px; color:#ffb4ae; font-size:13px; }
-  @keyframes pop { from { transform:scale(.94); opacity:0; } to { transform:none; opacity:1; } }
+  /* Warnfenster im klassischen Windows-Aero-Look (generisch, ohne Logos) */
+  .popup { position:fixed; z-index:30; width:min(400px,86vw); padding:0 7px 7px; color:#000; font:12.5px "Segoe UI",Tahoma,Arial,sans-serif;
+    background:linear-gradient(180deg,#a9c9ea 0%,#7ea8d4 45%,#6a98c9 100%); border:1px solid #1f3f63; border-radius:7px 7px 2px 2px;
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.55), 0 10px 30px rgba(0,0,0,.65); animation:pop .15s ease-out; }
+  .popup .pt { height:28px; display:flex; align-items:center; justify-content:space-between; padding-left:4px; font-size:13px; text-shadow:0 0 9px #fff,0 0 3px #fff; }
+  .popup .px { width:44px; height:19px; margin-top:-8px; border:1px solid #4d0d0a; border-radius:0 0 5px 5px; color:#fff; text-align:center; font:bold 12px/17px Arial;
+    background:linear-gradient(180deg,#e8a090 0%,#cf4b3a 45%,#b02a1a 55%,#d4604c 100%); text-shadow:0 0 3px #400; }
+  .popup .pb { background:#fff; border:1px solid #5d7ea5; padding:18px 18px 10px; }
+  .popup .pm { display:flex; align-items:center; gap:14px; min-height:62px; font-size:13px; }
+  .popup .ic { flex:0 0 34px; width:34px; height:34px; border-radius:50%; color:#fff; font:bold 22px/33px Arial; text-align:center;
+    background:radial-gradient(circle at 35% 30%,#ff9a8a 0%,#d9291a 55%,#8e1409 100%); border:1px solid #7a1208; box-shadow:0 1px 2px rgba(0,0,0,.4); }
+  .popup .pr { text-align:right; margin-top:14px; }
+  .popup .btn { display:inline-block; min-width:84px; padding:3px 12px; text-align:center; border:1px solid #707070; border-radius:3px; font-size:12.5px;
+    background:linear-gradient(180deg,#f6f6f6 0%,#e4e4e4 48%,#d0d0d0 52%,#bdbdbd 100%); box-shadow:inset 0 0 0 1px #fff; }
+  @keyframes pop { from { transform:scale(.96); opacity:0; } to { transform:none; opacity:1; } }
 
   /* Vollbild-Drohung */
   #doom { position:fixed; inset:0; z-index:60; background:#120000; display:none; place-items:center; text-align:center; padding:24px; }
@@ -208,9 +218,14 @@
 
   function popup(title, msg, x, y, btn) {
     const p = document.createElement('div'); p.className = 'popup'; p.style.left = x + 'vw'; p.style.top = y + 'vh';
-    const h = document.createElement('h3'); h.textContent = title; const t = document.createElement('p'); t.textContent = msg;
-    p.append(h, t);
-    if (btn) { const b = document.createElement('span'); b.className = 'fake-btn'; b.textContent = btn; p.appendChild(b); }
+    const pt = document.createElement('div'); pt.className = 'pt';
+    const tt = document.createElement('span'); tt.textContent = title; const px = document.createElement('div'); px.className = 'px'; px.textContent = '✕'; pt.append(tt, px);
+    const pb = document.createElement('div'); pb.className = 'pb';
+    const pm = document.createElement('div'); pm.className = 'pm';
+    const ic = document.createElement('div'); ic.className = 'ic'; ic.textContent = '✕';
+    const tx = document.createElement('div'); tx.textContent = msg; pm.append(ic, tx);
+    const pr = document.createElement('div'); pr.className = 'pr'; const bt = document.createElement('span'); bt.className = 'btn'; bt.textContent = btn || 'OK'; pr.appendChild(bt);
+    pb.append(pm, pr); p.append(pt, pb);
     document.body.appendChild(p); return p;
   }
 
@@ -238,7 +253,7 @@
       const t = addTab(TABS[i]); url.textContent = 'https://dokumente.local/' + TABS[i].toLowerCase().replace(/\s+/g, '-'); fillList(page, TABS[i]);
       await wait(1000); if (i > 2) t.classList.add('bad');
     }
-    popup('Unbefugter Zugriff', 'Ein unbekanntes Programm greift auf deine Dateien zu.', 8, 14, 'Abbrechen');
+    popup('Warnung !', 'Dein Computer wurde von einem Virus infiziert.', 30, 22, 'OK');
     await wait(2200);
     openWin('term', 'Terminal', true);
     await type('sudo ./breach --target localhost --all');
@@ -249,7 +264,7 @@
     await progress('Bewerbung_final.docx', 10, 70); print('-> beschädigt', 'err');
     $('desktop').classList.add('glitch');
     await corruptRows($('wfbody'));
-    popup('Dateien beschädigt', 'Mehrere Dokumente sind nicht mehr lesbar.', 52, 10, 'OK');
+    popup('Fehler', 'Mehrere Dokumente sind nicht mehr lesbar.', 52, 12, 'OK');
     await wait(1200);
 
     // STUFE 2: es wird komisch
@@ -258,7 +273,7 @@
     print('Upload Fotos 110%', 'dim'); await wait(200); print('Upload Fotos 4711%', 'err');
     print('[!] Hinweis: Der Fortschrittsbalken ist verwirrt', 'err'); await wait(800);
     setIconLabel(0, 'Papierkorb (voll mit Montag)'); setIconLabel(2, 'Fotos von Gerd');
-    popup('⚠ WARNUNG', 'Dein WLAN wurde von einem Pinguin übernommen.', 22, 44, 'Pinguin höflich bitten');
+    popup('Warnung !', 'Dein WLAN wurde von einem Pinguin übernommen.', 22, 44, 'Pinguin höflich bitten');
     await type('cat /etc/geheimnisse');
     ['root:x:0:0:root:/root', 'omas_apfelkuchen_rezept: 70% Zimt', 'gerd_alter: "geheim"', 'passwort1 (ernsthaft?)'].forEach(l => print(l)); await wait(900);
     await type('rm -rf /montag');
