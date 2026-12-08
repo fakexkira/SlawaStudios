@@ -1,8 +1,10 @@
 # Fake-Hack-Prank
 
 Eine einzelne HTML-Datei (`fake-hack.html`), die eine Hacker-Szene vorspielt:
-Tabs öffnen sich von selbst, ein Fake-Terminal tippt Befehle, Dateien werden "beschädigt",
-Warnfenster erscheinen und am Ende läuft ein Fake-Countdown.
+Auf einem Fake-Desktop öffnen sich **vier Terminals gleichzeitig** (eines „hackt“, eines lädt Dateien hoch,
+eines löscht Programme, eines beschädigt Dateien/System), dazu poppen **elf realistische Windows-Meldungen** auf.
+Am Ende wird der Bildschirm schwarz und es kommt der **Windows-10-Blue-Screen**: die Auflösung steht im
+unteren Textfeld mit eigenem Stoppcode `PRANK_ERFOLGREICH_DURCHGEFUEHRT (0xFA4E0001)`.
 
 **Sie verändert nichts:** kein Dateizugriff, kein Netzwerk, keine Installation, nichts wird gespeichert.
 Es ist nur Anzeige im Browserfenster.
@@ -11,19 +13,14 @@ Es ist nur Anzeige im Browserfenster.
 1. `fake-hack.html` per Doppelklick im Browser öffnen (Chrome/Edge/Firefox). **Der Prank startet sofort von selbst.**
 2. Die Hauptansicht ist ein Fake-Desktop mit Symbolen und Taskleiste. Dort öffnen sich "von allein" Fenster, Tabs und das Terminal.
 3. Für den vollen Effekt `F11` drücken (oder einmal irgendwo klicken: dann geht er ins Vollbild).
-4. Nach ca. 90 Sekunden kommt von selbst der Bildschirm **"Reingelegt!"** im Blue-Screen-Look mit Smiley.
+4. Nach ca. 65 Sekunden: schwarz, dann Blue Screen mit Prozentzähler und der Auflösung im unteren Textfeld. Auf dem Blue Screen beendet eine Taste das Vollbild, `R` startet den Prank neu.
 
 ## Notausgang
-`Esc` oder `Q` beendet sofort und zeigt die Auflösung.
+`Esc` oder `Q` (oder Vollbild verlassen) springt sofort zum Blue Screen mit der Auflösung.
 
 ## Fair bleiben
 Nur bei Leuten, die den Spaß verstehen und denen du es direkt danach erklärst.
 Kein Geld, keine Telefonnummern, keine echten Firmenlogos – so bleibt es ein Spaß und keine Betrugsmasche.
-
-## Dramaturgie
-1. **Täuschend normal:** Tabs öffnen sich, Terminal, beschädigte Dateien, Warnfenster.
-2. **Es wird komisch:** Upload bei 4711 %, WLAN vom Pinguin übernommen, `rm -rf /montag`.
-3. **Völlig absurd:** "SYSTEM LEICHT VERÄRGERT", Toaster verhandelt, Error 418 – dann die Auflösung.
 
 ---
 
@@ -33,14 +30,14 @@ Kein Geld, keine Telefonnummern, keine echten Firmenlogos – so bleibt es ein S
 
 1. Beim Start macht es **einen Schnappschuss deines echten Bildschirms** (nur im Arbeitsspeicher, wird nie gespeichert).
 2. Der Schnappschuss wird als Vollbild gezeigt, es sieht aus wie dein normaler Bildschirm mit den **schon geöffneten Dateien**.
-3. Darauf poppen **echte Windows-Meldungsfenster** auf („Warnung ! – Dein Computer wurde von einem Virus infiziert.“, rotes X wie im VBScript-Prank) und ein **echtes Eingabeaufforderungs-Fenster** mit Fake-Ausgabe. Erst realistisch, dann immer absurder.
-4. Zum Schluss Blue-Screen-Look mit Smiley als Auflösung.
+3. Darauf öffnen sich **vier echte Eingabeaufforderungs-Fenster** (hacken / hochladen / Programme löschen / Dateien beschädigen, nur `echo`-Zeilen) und **elf echte Windows-Meldungsfenster** („Warnung ! – Dein Computer wurde von einem Virus infiziert.“ u. a.).
+4. Zum Schluss wird der Bildschirm schwarz, dann kommt der **Blue Screen im Win10-Look**; die Auflösung steht im unteren Textfeld mit dem Stoppcode `PRANK_ERFOLGREICH_DURCHGEFUEHRT (0xFA4E0001)`.
 
 **Benutzen:** Doppelklick auf `fake-hack.exe` (oder die `.scr` per Rechtsklick → *Testen*). Kein Installieren nötig.
-**Notausgang:** `Esc` springt zur Auflösung; dort beendet eine Taste oder ein Klick das Programm. Nach spätestens ca. 110 s beendet es sich selbst.
-**Dauer:** ca. 65 Sekunden.
+**Notausgang:** `Esc` springt zur Auflösung; dort beendet eine Taste oder ein Klick das Programm. Nach spätestens ca. 150 s beendet es sich selbst.
+**Dauer:** ca. 75 Sekunden.
 
-**Harmlos:** keine Datei wird gelesen, gelöscht oder geschrieben, kein Netzwerk, keine Registry, kein Autostart (importiert nur `user32`, `gdi32`, `kernel32`, `msvcrt`). Das Eingabeaufforderungs-Fenster gibt nur `echo`-Zeilen aus.
+**Harmlos:** keine Datei wird gelesen, gelöscht oder geschrieben, kein Netzwerk, keine Registry, kein Autostart (importiert nur `user32`, `gdi32`, `kernel32`, `msvcrt`). Die Eingabeaufforderungs-Fenster geben nur `echo`-Zeilen aus.
 
 **Hinweise**
 - Die Datei ist **nicht digital signiert**. Windows SmartScreen / Defender kann warnen („Unbekannter Herausgeber“), dann *Weitere Informationen → Trotzdem ausführen*. Der komplette Quellcode liegt in `native/fakehack.c`.
