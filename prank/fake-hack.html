@@ -28,37 +28,50 @@
   .icon .g { font-size:34px; line-height:1.1; }
   .icon.sel { background:rgba(255,255,255,.22); outline:1px solid rgba(255,255,255,.4); }
 
-  /* Taskleiste (generisch, ohne Marken) */
-  #taskbar { position:fixed; left:0; right:0; bottom:0; height:44px; background:rgba(16,20,28,.96); border-top:1px solid #2a3340; display:flex; align-items:center; gap:6px; padding:0 8px; z-index:50; }
-  #startbtn { width:34px; height:30px; border-radius:6px; background:#2b6cd4; display:grid; place-items:center; color:#fff; font-size:16px; }
-  .tb { padding:5px 14px; border-radius:6px; background:#222a36; border-bottom:2px solid #5aa0ff; font-size:13px; color:#cfd8e6; max-width:170px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; animation:tabin .25s ease-out; }
-  .tb.bad { border-bottom-color:var(--red); color:#ffb4ae; }
-  #clock { margin-left:auto; padding:0 10px; color:#cfd8e6; font-size:13px; text-align:right; line-height:1.2; }
+  /* Taskleiste (Aero-Glas, generisch, ohne Marken) */
+  #taskbar { position:fixed; left:0; right:0; bottom:0; height:44px; display:flex; align-items:center; gap:6px; padding:0 8px; z-index:50;
+    background:linear-gradient(180deg,rgba(135,170,210,.93) 0%,rgba(58,92,138,.95) 48%,rgba(28,52,92,.97) 52%,rgba(40,70,115,.97) 100%); border-top:1px solid rgba(255,255,255,.55); }
+  #startbtn { width:36px; height:36px; border-radius:50%; margin-right:6px; box-shadow:0 0 0 2px rgba(255,255,255,.45), 0 2px 6px rgba(0,0,0,.5);
+    background:radial-gradient(circle at 35% 28%,#c8ecff 0%,#4ea3ea 35%,#1f66c8 65%,#0c3a86 100%); }
+  .tb { padding:5px 14px; min-width:110px; max-width:170px; border-radius:4px; font-size:12.5px; color:#fff; text-shadow:0 1px 2px #000; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    background:linear-gradient(180deg,rgba(255,255,255,.42),rgba(255,255,255,.12)); border:1px solid rgba(255,255,255,.5); animation:tabin .25s ease-out; }
+  .tb.bad { background:linear-gradient(180deg,rgba(255,150,130,.6),rgba(200,50,40,.35)); border-color:#ffb4a8; }
+  #clock { margin-left:auto; padding:0 10px; color:#fff; font-size:12px; text-align:center; line-height:1.2; text-shadow:0 1px 2px #000; }
 
-  /* Fenster */
-  .win { position:absolute; display:none; background:var(--panel); border:1px solid var(--line); border-radius:10px; box-shadow:0 20px 60px rgba(0,0,0,.6); overflow:hidden; flex-direction:column; animation:pop .2s ease-out; }
+  /* Fenster im Aero-Stil */
+  .win { position:absolute; display:none; flex-direction:column; padding:0 7px 7px; color:#000; font:12.5px "Segoe UI",Tahoma,Arial,sans-serif;
+    background:linear-gradient(180deg,#a9c9ea 0%,#7ea8d4 45%,#6a98c9 100%); border:1px solid #1f3f63; border-radius:8px 8px 2px 2px;
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.55), 0 18px 50px rgba(0,0,0,.65); animation:pop .2s ease-out; }
   .win.open { display:flex; }
-  .wt { padding:7px 12px; background:#0e1115; color:#9db0c6; font-size:12px; display:flex; justify-content:space-between; }
+  .wt { height:28px; flex:0 0 28px; display:flex; align-items:center; justify-content:space-between; padding-left:4px; font-size:13px; text-shadow:0 0 9px #fff,0 0 3px #fff; }
+  .wc { display:flex; margin-top:-9px; }
+  .wc i { font-style:normal; width:28px; height:19px; text-align:center; font:12px/17px Arial; color:#222; border:1px solid #3a5878; border-top:0;
+    background:linear-gradient(180deg,#e6eff9 0%,#b7cde6 48%,#9db9d9 52%,#c3d7ee 100%); text-shadow:none; }
+  .wc i:first-child { border-radius:0 0 0 5px; } .wc i + i { border-left:0; }
+  .wc i.x { width:44px; border-radius:0 5px 0 0; border-radius:0 0 5px 0; color:#fff; border-color:#4d0d0a; font-weight:bold;
+    background:linear-gradient(180deg,#e8a090 0%,#cf4b3a 45%,#b02a1a 55%,#d4604c 100%); text-shadow:0 0 3px #400; }
+  .cl { flex:1; min-height:0; display:flex; flex-direction:column; background:#fff; border:1px solid #5d7ea5; overflow:hidden; }
+  .cl.dark { background:#0c0c0c; }
+  .menu { padding:3px 10px; background:#f0f0f0; border-bottom:1px solid #d5d5d5; font-size:12px; word-spacing:10px; }
+  .addr { margin:6px 8px 2px; padding:3px 8px; border:1px solid #a8b8cc; background:#fff; font-size:12px; color:#333; }
+  .body { flex:1; padding:8px 12px; overflow:hidden; color:#000; position:relative; }
+  .body h2 { margin:0 0 6px; font-size:14px; color:#1e3a5f; font-weight:600; }
   #wfiles { left:11vw; top:8vh; width:40vw; height:52vh; z-index:11; }
   #browser { left:21vw; top:5vh; width:62vw; height:70vh; z-index:12; }
-  #term { right:4vw; bottom:3vh; width:min(720px,46vw); height:min(400px,50vh); z-index:20; background:#05070a; }
-  #term .wt { background:#1a1f27; }
-  .body { flex:1; padding:12px 16px; overflow:hidden; position:relative; }
-  .body h2 { margin:0 0 10px; font-size:17px; }
-  #tabs { display:flex; gap:2px; padding:8px 8px 0; background:#0e1115; overflow:hidden; min-height:40px; }
-  .tab { flex:0 1 180px; min-width:60px; padding:8px 12px; background:#1b2027; border-radius:8px 8px 0 0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:13px; color:#aeb8c6; animation:tabin .25s ease-out; }
-  .tab.active { background:var(--panel); color:#fff; }
-  .tab.bad { color:var(--red); }
+  #term { right:4vw; bottom:8vh; width:min(720px,46vw); height:min(400px,50vh); z-index:20; }
+  #tabs { display:flex; gap:2px; padding:6px 6px 0; background:#dfe8f3; min-height:34px; overflow:hidden; }
+  .tab { flex:0 1 170px; min-width:60px; padding:6px 12px; background:#c6d4e6; border:1px solid #a3b6cc; border-bottom:0; border-radius:6px 6px 0 0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:12.5px; color:#333; animation:tabin .25s ease-out; }
+  .tab.active { background:#fff; color:#000; }
+  .tab.bad { color:#c0261a; }
   @keyframes tabin { from { transform:translateY(14px); opacity:0; } to { transform:none; opacity:1; } }
-  #bar { display:flex; gap:10px; align-items:center; padding:8px 12px; border-bottom:1px solid var(--line); }
-  #url { flex:1; background:#0e1115; border:1px solid var(--line); border-radius:999px; padding:5px 14px; color:#8fa0b5; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .row { display:flex; justify-content:space-between; padding:6px 10px; border-bottom:1px solid var(--line); }
-  .row span:last-child { color:#7e8a99; }
-  .row.bad { color:var(--red); background:rgba(255,59,48,.07); }
-  .row.bad span:last-child { color:var(--red); }
-
-  #out { flex:1; padding:10px 12px; overflow:hidden; color:#37e07a; font-size:13px; white-space:pre-wrap; word-break:break-all; display:flex; flex-direction:column; justify-content:flex-end; }
-  #out .err { color:var(--red); } #out .dim { color:#6b7a8c; }
+  #bar { display:flex; gap:10px; align-items:center; padding:6px 10px; background:#fff; border-bottom:1px solid #d5d5d5; color:#444; }
+  #url { flex:1; border:1px solid #a8b8cc; border-radius:3px; padding:3px 10px; color:#333; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; background:#fff; }
+  .row { display:flex; justify-content:space-between; padding:4px 8px; border-bottom:1px solid #eef2f7; }
+  .row span:last-child { color:#666; }
+  .row.bad { color:#c0261a; background:#fde8e6; }
+  .row.bad span:last-child { color:#c0261a; }
+  #out { flex:1; padding:8px 10px; overflow:hidden; color:#cfcfcf; font-size:12.5px; white-space:pre-wrap; word-break:break-all; display:flex; flex-direction:column; justify-content:flex-end; }
+  #out .err { color:#ff5f56; } #out .dim { color:#8a8a8a; }
 
   /* Warnfenster im klassischen Windows-Aero-Look (generisch, ohne Logos) */
   .popup { position:fixed; z-index:30; width:min(400px,86vw); padding:0 7px 7px; color:#000; font:12.5px "Segoe UI",Tahoma,Arial,sans-serif;
@@ -107,24 +120,31 @@
   <div id="icons"></div>
 
   <div id="wfiles" class="win">
-    <div class="wt"><span id="wftitle">Dokumente</span><span>–  ▢  ✕</span></div>
-    <div class="body" id="wfbody"></div>
+    <div class="wt"><span id="wftitle">Dokumente</span><span class="wc"><i>–</i><i>▢</i><i class="x">✕</i></span></div>
+    <div class="cl">
+      <div class="menu">Datei Bearbeiten Ansicht Extras Hilfe</div>
+      <div class="addr">📁 Computer ▸ Benutzer ▸ Dokumente</div>
+      <div class="body" id="wfbody"></div>
+    </div>
   </div>
 
   <div id="browser" class="win">
-    <div id="tabs"></div>
-    <div id="bar"><span>←  →  ⟳</span><div id="url" class="mono">https://dokumente.local/</div></div>
-    <div class="body" id="page"></div>
+    <div class="wt"><span>Browser</span><span class="wc"><i>–</i><i>▢</i><i class="x">✕</i></span></div>
+    <div class="cl">
+      <div id="tabs"></div>
+      <div id="bar"><span>←  →  ⟳</span><div id="url" class="mono">https://dokumente.local/</div></div>
+      <div class="body" id="page"></div>
+    </div>
   </div>
 
   <div id="term" class="win mono">
-    <div class="wt"><span>terminal — root@pc: ~</span><span>–  ▢  ✕</span></div>
-    <div id="out"></div>
+    <div class="wt"><span>Eingabeaufforderung</span><span class="wc"><i>–</i><i>▢</i><i class="x">✕</i></span></div>
+    <div class="cl dark"><div id="out"></div></div>
   </div>
 </div>
 
 <div id="taskbar">
-  <div id="startbtn">⊞</div>
+  <div id="startbtn"></div>
   <div id="tasks" style="display:flex;gap:6px"></div>
   <div id="clock" class="mono"><div id="ct">--:--</div><div id="cd"></div></div>
 </div>
@@ -230,7 +250,7 @@
   }
 
   async function type(cmd, speed = 45) {
-    const line = document.createElement('div'); line.textContent = 'root@pc:~# '; out.appendChild(line);
+    const line = document.createElement('div'); line.textContent = 'C:\\Users\\Benutzer> '; out.appendChild(line);
     for (const c of cmd) { line.textContent += c; await wait(speed + Math.random() * 40); }
     await wait(250);
   }
@@ -255,12 +275,12 @@
     }
     popup('Warnung !', 'Dein Computer wurde von einem Virus infiziert.', 30, 22, 'OK');
     await wait(2200);
-    openWin('term', 'Terminal', true);
-    await type('sudo ./breach --target localhost --all');
-    print('[+] Verbindung aufgebaut'); print('[+] Rechte erweitert: root', 'err'); await wait(500);
-    await type('ls -la ~/Dokumente');
-    FILES.slice(0, 5).forEach(([n, sz]) => print('-rw-r--r--  ' + sz.padEnd(8) + n)); await wait(600);
-    await type('shred -vfz ~/Dokumente/*');
+    openWin('term', 'Eingabeaufforderung', true);
+    await type('breach.exe --target localhost --all');
+    print('[+] Verbindung aufgebaut'); print('[+] Rechte erweitert: SYSTEM', 'err'); await wait(500);
+    await type('dir Dokumente');
+    FILES.slice(0, 5).forEach(([n, sz]) => print('05.12.2026  10:14  ' + sz.padStart(8) + '  ' + n)); await wait(600);
+    await type('del /f /s /q Dokumente\\*');
     await progress('Bewerbung_final.docx', 10, 70); print('-> beschädigt', 'err');
     $('desktop').classList.add('glitch');
     await corruptRows($('wfbody'));
@@ -268,21 +288,21 @@
     await wait(1200);
 
     // STUFE 2: es wird komisch
-    await type('scp -r ~/Fotos hacker@darknet:/beute');
+    await type('xcopy Fotos \\\\darknet\\beute /s');
     for (let i = 0; i <= 10; i++) { print('Upload Fotos ' + i * 10 + '%', 'dim'); await wait(100); }
     print('Upload Fotos 110%', 'dim'); await wait(200); print('Upload Fotos 4711%', 'err');
     print('[!] Hinweis: Der Fortschrittsbalken ist verwirrt', 'err'); await wait(800);
     setIconLabel(0, 'Papierkorb (voll mit Montag)'); setIconLabel(2, 'Fotos von Gerd');
     popup('Warnung !', 'Dein WLAN wurde von einem Pinguin übernommen.', 22, 44, 'Pinguin höflich bitten');
-    await type('cat /etc/geheimnisse');
-    ['root:x:0:0:root:/root', 'omas_apfelkuchen_rezept: 70% Zimt', 'gerd_alter: "geheim"', 'passwort1 (ernsthaft?)'].forEach(l => print(l)); await wait(900);
-    await type('rm -rf /montag');
-    print('lösche /montag ... erfolgreich (endlich)', 'err'); await wait(900);
+    await type('type geheimnisse.txt');
+    ['Administrator: ********', 'omas_apfelkuchen_rezept: 70% Zimt', 'gerd_alter: "geheim"', 'passwort1 (ernsthaft?)'].forEach(l => print(l)); await wait(900);
+    await type('rd /s /q montag');
+    print('Verzeichnis montag gelöscht ... erfolgreich (endlich)', 'err'); await wait(900);
     popup('Hacker-Hotline', 'Bitte warten. Ihre Wartezeit beträgt: 3 Wochen. Wartemusik: Blockflöte.', 58, 52, 'Weiter warten');
     setIconLabel(3, 'Downloads (Pinguin liest mit)');
-    await type('sudo make-sandwich');
-    print('Permission denied. Hacker hat Hunger.', 'err'); await wait(900);
-    await type('encrypt --target deine_zweifel');
+    await type('make-sandwich.exe');
+    print('Zugriff verweigert. Hacker hat Hunger.', 'err'); await wait(900);
+    await type('encrypt.exe --target deine_zweifel');
     await progress('Verschlüssele Zweifel', 8, 110); print('Zweifel jetzt in 4 K, leider unlesbar', 'err'); await wait(900);
 
     // STUFE 3: völlig absurd

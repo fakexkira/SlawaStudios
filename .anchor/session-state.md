@@ -1,6 +1,6 @@
 # Session state (auto-saved — last known reality)
 
-_Updated: 2026-12-08 11:04:17_  ·  branch: `claude/eloquent-fermat-ccxsy0`
+_Updated: 2026-12-08 11:05:53_  ·  branch: `claude/eloquent-fermat-ccxsy0`
 
 ## Uncommitted changes
 ```
@@ -15,6 +15,7 @@ Diff stat:
 
 ## Recent commits
 ```
+926161c Prank: Aero-style warning dialogs and dark green wallpaper
 30f1fcc Prank: auto-start on open, desktop with taskbar as main view
 5f309fd Update session checkpoint
 bb8ffa0 Update session checkpoint
@@ -22,7 +23,6 @@ bb8ffa0 Update session checkpoint
 449a746 Prank: start realistic, escalate to absurd before the reveal
 02e0cbe Update session checkpoint
 faf1e07 Add harmless fake-hack prank page and update session checkpoint
-e1b742b Add session-state checkpoint file
 ```
 
 ## Resume
