@@ -6,6 +6,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy, bmesh
 from mathutils import Vector
 import lib as L
+L.NOISE_MONO = True
 
 T = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tex')
 sc = L.reset()

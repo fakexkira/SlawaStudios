@@ -142,6 +142,9 @@ def mat_brick(name='Ziegel', c1=(0.34, 0.12, 0.07), c2=(0.22, 0.08, 0.05), soot=
     return m
 
 
+NOISE_MONO = False   # Szenen ab v2.1: einfarbiges Rauschen statt Farbrauschen
+
+
 def mat_simple(name, color, rough=0.7, metal=0.0, emit=None, emit_str=0.0, noise=0.0, noise_scale=8.0):
     m, nt, out = _mat(name); N, L = nt.nodes, nt.links
     bs = N.new('ShaderNodeBsdfPrincipled')
@@ -152,7 +155,7 @@ def mat_simple(name, color, rough=0.7, metal=0.0, emit=None, emit_str=0.0, noise
         nz = N.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = noise_scale; nz.inputs['Detail'].default_value = 6
         L.new(p, nz.inputs['Vector'])
         mx = N.new('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.blend_type = 'MULTIPLY'; mx.inputs['Factor'].default_value = noise
-        mx.inputs['A'].default_value = (*color, 1); L.new(nz.outputs['Color'], mx.inputs['B'])
+        mx.inputs['A'].default_value = (*color, 1); L.new(nz.outputs['Fac' if NOISE_MONO else 'Color'], mx.inputs['B'])
         L.new(mx.outputs['Result'], bs.inputs['Base Color'])
         bump = N.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = 0.25
         L.new(nz.outputs['Fac'], bump.inputs['Height']); L.new(bump.outputs['Normal'], bs.inputs['Normal'])
