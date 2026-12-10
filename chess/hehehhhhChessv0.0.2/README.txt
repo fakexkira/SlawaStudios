@@ -45,6 +45,12 @@ NEU IN 0.0.6 - Ragebait-Taktiker und automatischer Stil
   hintereinander denselben neuen Stil ergeben, und hoechstens alle fuenf Zuege. Der aktuelle Stil steht unter dem Namen
   der KI ("Automatisch · jetzt Verteidiger"), ein Wechsel erscheint als Sprechblase.
   Gegen Engines spielt "Automatisch" wie bisher "Solide": immer den objektiv besten Zug.
+- FLUESSIGER: Die Vektorfiguren aus 0.0.5 wurden bei jedem Bild neu berechnet (Verlaeufe,
+  Schattierung) - das machte Animationen und Ziehen ruckelig. Jetzt wird jede Figur nur
+  einmal gezeichnet und danach als Bild kopiert (auch bei 125 %/150 % Windows-Skalierung
+  gestochen scharf), das Brett ist ebenfalls zwischengespeichert, und waehrend einer
+  Zug-Animation wird nur noch der Bereich um die ziehende Figur neu gezeichnet.
+  Ein Brett-Bild ist dadurch etwa 10x, ein Animationsschritt etwa 10-80x schneller.
 
 NEU IN 0.0.5 - Neue Figuren und 10 Spielstile
 - FIGUREN: neue Vektor-Figuren im Staunton-Stil (Umrisse nach dem "cburnett"-Satz,

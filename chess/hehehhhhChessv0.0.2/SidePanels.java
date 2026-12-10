@@ -19,10 +19,11 @@ final class PlayerBar extends JComponent {
     PlayerBar() {
         setPreferredSize(new Dimension(600, 54));
         new Timer(380, e -> { if (thinking) { dots = (dots + 1) % 4; repaint(); } }).start();
-        new Timer(90, e -> {
+        new Timer(60, e -> {
             if (speech == null) return;
-            if (System.currentTimeMillis() > speechUntil) speech = null;
-            repaint();
+            long left = speechUntil - System.currentTimeMillis();
+            if (left <= 0) { speech = null; repaint(); }
+            else if (left < 420) repaint();          // nur waehrend des Ausblendens neu zeichnen
         }).start();
     }
 

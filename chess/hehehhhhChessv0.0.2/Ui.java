@@ -298,6 +298,11 @@ final class Ui {
 
     /** Zeichnet eine Figur im eingestellten Figurensatz. */
     static void drawPiece(Graphics2D g0, PieceType type, Side side, double x, double y, int size, boolean shadow) {
+        PieceSprites.draw(g0, type, side, x, y, size, shadow, pieceSet);
+    }
+
+    /** Zeichnet die Figur direkt als Vektorgrafik (langsam; PieceSprites speichert das Ergebnis als Bild). */
+    static void drawPieceDirect(Graphics2D g0, PieceType type, Side side, double x, double y, int size, boolean shadow, int pieceSet) {
         if (pieceSet == 0 || pieceSet == 1) {
             PieceArt.draw(g0, type, side, x, y, size, shadow, pieceSet == 0 ? PieceArt.Look.NEO : PieceArt.Look.CLASSIC);
             return;

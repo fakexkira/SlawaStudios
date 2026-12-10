@@ -230,9 +230,14 @@ final class BoardPanel extends JPanel {
         final long started = System.currentTimeMillis();
         final Timer timer = new Timer(10, null);
         animationTimer = timer;
+        repaint();                // Startbild: Ausgangsfeld leer, letzte Zug-Markierung
         timer.addActionListener(event -> {
+            double before = animationProgress;
             animationProgress = Math.min(1.0, (System.currentTimeMillis() - started) / (double) duration);
-            repaint();
+            // Nur den Streifen neu zeichnen, den die Figur gerade ueberstreicht
+            Rectangle dirty = animationRect(before);
+            dirty.add(animationRect(animationProgress));
+            repaint(dirty);
             if (animationProgress >= 1.0 && animationTimer == timer) {
                 timer.stop(); animationTimer = null; animatedPiece = null; repaint();
                 Runnable done = animationDone; animationDone = null;
@@ -243,6 +248,17 @@ final class BoardPanel extends JPanel {
     }
 
     // ====================================================================== Geometrie
+
+    /** Bereich der animierten Figur (mit Rand fuer Schatten) beim Fortschritt t. */
+    private Rectangle animationRect(double t) {
+        int size = squarePixels(), left = boardLeft(), top = boardTop();
+        double eased = 1 - Math.pow(1 - t, 3);
+        int fromX = left + displayCol(animFromCol) * size, fromY = top + displayRow(animFromRow) * size;
+        int toX = left + displayCol(animToCol) * size, toY = top + displayRow(animToRow) * size;
+        int x = (int) Math.floor(fromX + (toX - fromX) * eased), y = (int) Math.floor(fromY + (toY - fromY) * eased);
+        int pad = size / 5 + 3;
+        return new Rectangle(x - pad, y - pad, size + 2 * pad, size + 2 * pad);
+    }
 
     private int squarePixels() { return Math.max(10, (Math.min(getWidth(), getHeight()) - 2) / 8); }
     private int boardLeft() { return (getWidth() - squarePixels() * 8) / 2; }
@@ -270,17 +286,15 @@ final class BoardPanel extends JPanel {
         boolean showLast = settings == null || settings.showLastMove;
         boolean showTargets = settings == null || settings.showLegalMoves;
 
-        // Schatten und abgerundetes Brett
-        g.setColor(new Color(0, 0, 0, 70));
-        g.fill(new RoundRectangle2D.Float(left + 2, top + 5, full, full, 12, 12));
+        // Schatten, abgerundetes Brett und Felder: einmal als Bild gerendert und danach nur kopiert
+        drawBackground(g, left, top, size, light, dark);
         Shape boardClip = new RoundRectangle2D.Float(left, top, full, full, 10, 10);
         Shape oldClip = g.getClip();
-        g.clip(boardClip);
+        g.clip(boardClip);       // nur fuer die Markierungen (abgerundete Ecken)
 
         int[] kingInCheck = state.isInCheck(state.getTurn()) ? findKing(state.getTurn()) : null;
         for (int mr = 0; mr < 8; mr++) for (int mc = 0; mc < 8; mc++) {
             int x = left + displayCol(mc) * size, y = top + displayRow(mr) * size;
-            g.setColor(((mr + mc) & 1) == 0 ? light : dark); g.fillRect(x, y, size, size);
             if (showLast && lastMove != null && ((lastMove.fromRow == mr && lastMove.fromCol == mc) || (lastMove.toRow == mr && lastMove.toCol == mc))) {
                 g.setColor(LAST_MOVE); g.fillRect(x, y, size, size);
             }
@@ -300,6 +314,7 @@ final class BoardPanel extends JPanel {
                 g.draw(new Rectangle2D.Float(x + inset, y + inset, size - 2 * inset, size - 2 * inset));
             }
         }
+        g.setClip(oldClip);      // Rest ohne Formen-Clip: der ist in Java2D sehr langsam
         if (settings == null || settings.showCoordinates) drawCoordinates(g, left, top, size, light, dark);
 
         // Ziele der ausgewaehlten Figur
@@ -342,7 +357,6 @@ final class BoardPanel extends JPanel {
             float inset = size * 0.06f;
             g.draw(new Ellipse2D.Float(x + inset, y + inset, size - 2 * inset, size - 2 * inset));
         }
-        g.setClip(oldClip);
         for (int i = 0; i < arrows.size(); i++) drawArrow(g, arrows.get(i), arrowColors.get(i), left, top, size);
         for (int[] a : userArrows) drawArrow(g, a, USER_ARROW, left, top, size);
         if (rightPress != null && rightCurrent != null && (rightPress[0] != rightCurrent[0] || rightPress[1] != rightCurrent[1]))
@@ -374,6 +388,49 @@ final class BoardPanel extends JPanel {
         if (overlayTitle != null) drawResult(g, left, top, full);
         if (toast != null) drawToast(g, left, top, full);
         g.dispose();
+    }
+
+    private java.awt.image.BufferedImage background;
+    private String backgroundKey;
+
+    /** Brettschatten und Felder mit runden Ecken, gecacht pro Groesse, Farben und Bildschirm-Skalierung. */
+    private void drawBackground(Graphics2D g, int left, int top, int size, Color light, Color dark) {
+        int full = size * 8, pad = 8;
+        java.awt.geom.AffineTransform tx = g.getTransform();
+        double scale = tx.getScaleX();
+        boolean simple = tx.getShearX() == 0 && tx.getShearY() == 0 && scale > 0 && Math.abs(scale - tx.getScaleY()) < 1e-6 && scale <= 4;
+        if (!simple) { paintBackground(g, left, top, size, light, dark); return; }
+        scale = Math.round(scale * 100) / 100.0;
+        String key = size + ":" + light.getRGB() + ":" + dark.getRGB() + ":" + scale;
+        if (background == null || !key.equals(backgroundKey)) {
+            int px = (int) Math.ceil((full + 2 * pad) * scale);
+            background = new java.awt.image.BufferedImage(px, px, java.awt.image.BufferedImage.TYPE_INT_ARGB_PRE);
+            Graphics2D bg = background.createGraphics();
+            Ui.aa(bg);
+            bg.scale(scale, scale);
+            paintBackground(bg, pad, pad, size, light, dark);
+            bg.dispose();
+            backgroundKey = key;
+        }
+        Graphics2D g2 = (Graphics2D) g.create();
+        g2.setTransform(java.awt.geom.AffineTransform.getTranslateInstance(
+                Math.round(scale * (left - pad) + tx.getTranslateX()), Math.round(scale * (top - pad) + tx.getTranslateY())));
+        g2.drawImage(background, 0, 0, null);
+        g2.dispose();
+    }
+
+    private static void paintBackground(Graphics2D g, int left, int top, int size, Color light, Color dark) {
+        int full = size * 8;
+        g.setColor(new Color(0, 0, 0, 70));
+        g.fill(new RoundRectangle2D.Float(left + 2, top + 5, full, full, 12, 12));
+        Graphics2D c = (Graphics2D) g.create();
+        c.clip(new RoundRectangle2D.Float(left, top, full, full, 10, 10));
+        // Farbe haengt nur von (Reihe + Linie) ab und ist beim Drehen gleich
+        for (int r = 0; r < 8; r++) for (int col = 0; col < 8; col++) {
+            c.setColor(((r + col) & 1) == 0 ? light : dark);
+            c.fillRect(left + col * size, top + r * size, size, size);
+        }
+        c.dispose();
     }
 
     private void drawPromotion(Graphics2D g, int left, int top, int size, int full) {

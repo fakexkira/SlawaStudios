@@ -331,6 +331,30 @@ final class ChessTests {
     }
 
     private static void pieceArt() {
+        // Gecachte Figurenbilder muessen genauso aussehen wie direkt gezeichnete (auch bei 125 % Skalierung)
+        for (double scale : new double[]{1.0, 1.25, 1.5}) for (int set = 0; set < 3; set++) for (int px = 16; px <= 17; px++) {
+            int w = (int) Math.ceil(110 * scale);
+            java.awt.image.BufferedImage direct = new java.awt.image.BufferedImage(w, w, java.awt.image.BufferedImage.TYPE_INT_RGB);
+            java.awt.image.BufferedImage cached = new java.awt.image.BufferedImage(w, w, java.awt.image.BufferedImage.TYPE_INT_RGB);
+            for (java.awt.image.BufferedImage im : new java.awt.image.BufferedImage[]{direct, cached}) {
+                java.awt.Graphics2D g = im.createGraphics();
+                g.setColor(new java.awt.Color(0x769656)); g.fillRect(0, 0, w, w);
+                g.scale(scale, scale); Ui.aa(g);
+                if (im == direct) Ui.drawPieceDirect(g, PieceType.KNIGHT, Side.BLACK, px, 12, 80, true, set);
+                else PieceSprites.draw(g, PieceType.KNIGHT, Side.BLACK, px, 12, 80, true, set);
+                g.dispose();
+            }
+            long diff = 0;
+            for (int y = 0; y < w; y++) for (int x = 0; x < w; x++) {
+                int p = direct.getRGB(x, y), q = cached.getRGB(x, y);
+                diff += Math.abs(((p >> 16) & 255) - ((q >> 16) & 255)) + Math.abs(((p >> 8) & 255) - ((q >> 8) & 255)) + Math.abs((p & 255) - (q & 255));
+            }
+            // auf ganzen Bildschirmpixeln identisch; bei Viertelpixeln wird auf das naechste Pixel gerundet
+            boolean whole = Math.abs(px * scale - Math.round(px * scale)) < 1e-9;
+            check(diff / (double) (w * w * 3) < (whole ? 0.5 : 6), "Figurenbild = Vektorfigur (Satz " + set + ", Skalierung " + scale + ", x " + px + ")");
+        }
+        check(PieceSprites.cached() > 0, "Figurenbilder werden gespeichert");
+
         java.awt.geom.Rectangle2D b = PieceArt.path("M 1,2 L 3,4 h 2 v 2 c 1,1 2,2 3,3 z").getBounds2D();
         check(Math.abs(b.getMaxX() - 8) < 1e-9 && Math.abs(b.getMaxY() - 9) < 1e-9, "SVG-Pfad relativ/absolut");
         java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(90, 90, java.awt.image.BufferedImage.TYPE_INT_ARGB);
