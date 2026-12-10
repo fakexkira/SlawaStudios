@@ -1,0 +1,979 @@
+# Gemeinsame Bausteine für alle Szenen (Blender 5.x, headless)
+import bpy, bmesh, math, random
+from mathutils import Vector, Euler
+
+R = random.Random(1842)
+
+
+# ---------------------------------------------------------------- Grundsetup
+import os as _os
+RW = int(_os.environ.get('W', 960)); RS = int(_os.environ.get('S', 5))
+
+
+def reset(fps=24, w=None, h=None, engine='EEVEE', samples=None):
+    w = w or RW; h = h or (w * 9 // 16); samples = samples or RS
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    sc = bpy.context.scene
+    sc.render.fps = fps
+    sc.render.resolution_x, sc.render.resolution_y = w, h
+    sc.render.resolution_percentage = 100
+    sc.render.image_settings.file_format = 'PNG'
+    sc.render.image_settings.color_mode = 'RGB'
+    sc.view_settings.view_transform = 'AgX'
+    try:
+        sc.view_settings.look = 'AgX - Medium High Contrast'
+    except Exception:
+        pass
+    if engine == 'EEVEE':
+        sc.render.engine = 'BLENDER_EEVEE'
+        e = sc.eevee
+        e.taa_render_samples = samples
+        for k, v in dict(volumetric_tile_size='8', volumetric_samples=48, volumetric_start=0.1, volumetric_end=260,
+                         use_volumetric_shadows=True, shadow_ray_count=1, shadow_step_count=1, shadow_resolution_scale=0.5,
+                         use_raytracing=True, ray_tracing_method='SCREEN', use_shadows=True,
+                         fast_gi_method='GLOBAL_ILLUMINATION').items():
+            try: setattr(e, k, v)
+            except Exception as ex: print('eevee', k, ex)
+        try: e.ray_tracing_options.resolution_scale = '2'
+        except Exception: pass
+    else:
+        sc.render.engine = 'CYCLES'
+        sc.cycles.device = 'CPU'
+        sc.cycles.samples = samples
+        sc.cycles.use_denoising = True
+        sc.cycles.max_bounces = 4
+    return sc
+
+
+def nodes_of(idblock):
+    try:
+        idblock.use_nodes = True
+    except Exception:
+        pass
+    return idblock.node_tree
+
+
+def world(color=(0.02, 0.025, 0.03), strength=1.0, sky=None, zr=(0.45, 0.75)):
+    sc = bpy.context.scene
+    w = bpy.data.worlds.new('Welt'); sc.world = w
+    nt = nodes_of(w); N = nt.nodes; L = nt.links
+    bg = N.get('Background') or N.new('ShaderNodeBackground')
+    out = N.get('World Output') or N.new('ShaderNodeOutputWorld')
+    if sky:  # vertikaler Verlauf: (unten, oben)
+        tc = N.new('ShaderNodeTexCoord'); sep = N.new('ShaderNodeSeparateXYZ'); ramp = N.new('ShaderNodeValToRGB')
+        L.new(tc.outputs['Generated'], sep.inputs[0])
+        mp = N.new('ShaderNodeMapRange'); mp.inputs['From Min'].default_value = zr[0]; mp.inputs['From Max'].default_value = zr[1]
+        L.new(sep.outputs['Z'], mp.inputs[0]); L.new(mp.outputs[0], ramp.inputs[0])
+        ramp.color_ramp.elements[0].color = (*sky[0], 1); ramp.color_ramp.elements[1].color = (*sky[1], 1)
+        L.new(ramp.outputs[0], bg.inputs['Color'])
+    else:
+        bg.inputs['Color'].default_value = (*color, 1)
+    bg.inputs['Strength'].default_value = strength
+    L.new(bg.outputs[0], out.inputs['Surface'])
+    return w
+
+
+# ---------------------------------------------------------------- Materialien
+def _mat(name):
+    m = bpy.data.materials.new(name)
+    nt = nodes_of(m)
+    for n in list(nt.nodes):
+        nt.nodes.remove(n)
+    out = nt.nodes.new('ShaderNodeOutputMaterial')
+    return m, nt, out
+
+
+def _pos(nt, scale=1.0):
+    g = nt.nodes.new('ShaderNodeNewGeometry')
+    mp = nt.nodes.new('ShaderNodeVectorMath'); mp.operation = 'SCALE'; mp.inputs['Scale'].default_value = scale
+    nt.links.new(g.outputs['Position'], mp.inputs[0])
+    return g, mp.outputs[0]
+
+
+def _wallcoord(nt, scale=1.0):
+    """Wandkoordinate (x+y, z) aus Weltposition – Ziegel laufen über alle Fassaden."""
+    g = nt.nodes.new('ShaderNodeNewGeometry')
+    sep = nt.nodes.new('ShaderNodeSeparateXYZ'); nt.links.new(g.outputs['Position'], sep.inputs[0])
+    add = nt.nodes.new('ShaderNodeMath'); add.operation = 'ADD'
+    nt.links.new(sep.outputs['X'], add.inputs[0]); nt.links.new(sep.outputs['Y'], add.inputs[1])
+    comb = nt.nodes.new('ShaderNodeCombineXYZ')
+    nt.links.new(add.outputs[0], comb.inputs['X']); nt.links.new(sep.outputs['Z'], comb.inputs['Y'])
+    mp = nt.nodes.new('ShaderNodeVectorMath'); mp.operation = 'SCALE'; mp.inputs['Scale'].default_value = scale
+    nt.links.new(comb.outputs[0], mp.inputs[0])
+    return mp.outputs[0], sep.outputs['Z']
+
+
+def mat_brick(name='Ziegel', c1=(0.34, 0.12, 0.07), c2=(0.22, 0.08, 0.05), soot=0.8, soot_h=(2.0, 14.0), mortar=(0.18, 0.16, 0.14), wet=0.0):
+    m, nt, out = _mat(name); N, L = nt.nodes, nt.links
+    vec, z = _wallcoord(nt, 1.0)
+    br = N.new('ShaderNodeTexBrick')
+    br.inputs['Scale'].default_value = 4.2
+    br.inputs['Mortar Size'].default_value = 0.012
+    br.inputs['Brick Width'].default_value = 0.52; br.inputs['Row Height'].default_value = 0.17
+    br.inputs['Color1'].default_value = (*c1, 1); br.inputs['Color2'].default_value = (*c2, 1)
+    br.inputs['Mortar'].default_value = (*mortar, 1)
+    br.offset = 0.5; br.squash = 1.0
+    L.new(vec, br.inputs['Vector'])
+    nz = N.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 1.8; nz.inputs['Detail'].default_value = 8
+    L.new(vec, nz.inputs['Vector'])
+    nz2 = N.new('ShaderNodeTexNoise'); nz2.inputs['Scale'].default_value = 40; nz2.inputs['Detail'].default_value = 4
+    L.new(vec, nz2.inputs['Vector'])
+    # Ruß: oben dunkel + Schlieren
+    zr = N.new('ShaderNodeMapRange'); zr.inputs['From Min'].default_value = soot_h[0]; zr.inputs['From Max'].default_value = soot_h[1]
+    L.new(z, zr.inputs[0])
+    st = N.new('ShaderNodeMath'); st.operation = 'MULTIPLY_ADD'; st.inputs[1].default_value = 0.6; st.inputs[2].default_value = -0.2
+    L.new(nz.outputs['Fac'], st.inputs[0])
+    sm = N.new('ShaderNodeMath'); sm.operation = 'ADD'; L.new(zr.outputs[0], sm.inputs[0]); L.new(st.outputs[0], sm.inputs[1])
+    sc_ = N.new('ShaderNodeMath'); sc_.operation = 'MULTIPLY'; sc_.use_clamp = True; sc_.inputs[1].default_value = soot
+    L.new(sm.outputs[0], sc_.inputs[0])
+    mix = N.new('ShaderNodeMix'); mix.data_type = 'RGBA'; mix.blend_type = 'MULTIPLY'
+    L.new(sc_.outputs[0], mix.inputs['Factor']); L.new(br.outputs['Color'], mix.inputs['A'])
+    mix.inputs['B'].default_value = (0.05, 0.045, 0.04, 1)
+    # Feinkörnung
+    mix2 = N.new('ShaderNodeMix'); mix2.data_type = 'RGBA'; mix2.blend_type = 'OVERLAY'; mix2.inputs['Factor'].default_value = 0.35
+    L.new(mix.outputs['Result'], mix2.inputs['A']); L.new(nz2.outputs['Color'], mix2.inputs['B'])
+    bs = N.new('ShaderNodeBsdfPrincipled')
+    L.new(mix2.outputs['Result'], bs.inputs['Base Color'])
+    rr = N.new('ShaderNodeMapRange'); rr.inputs['To Min'].default_value = 0.95 - wet * 0.6; rr.inputs['To Max'].default_value = 0.8 - wet * 0.5
+    L.new(sc_.outputs[0], rr.inputs[0]); L.new(rr.outputs[0], bs.inputs['Roughness'])
+    bump = N.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = 0.6; bump.inputs['Distance'].default_value = 0.02
+    L.new(br.outputs['Fac'], bump.inputs['Height']); L.new(bump.outputs['Normal'], bs.inputs['Normal'])
+    L.new(bs.outputs[0], out.inputs['Surface'])
+    return m
+
+
+def mat_simple(name, color, rough=0.7, metal=0.0, emit=None, emit_str=0.0, noise=0.0, noise_scale=8.0):
+    m, nt, out = _mat(name); N, L = nt.nodes, nt.links
+    bs = N.new('ShaderNodeBsdfPrincipled')
+    bs.inputs['Base Color'].default_value = (*color, 1)
+    bs.inputs['Roughness'].default_value = rough; bs.inputs['Metallic'].default_value = metal
+    if noise:
+        _, p = _pos(nt, 1.0)
+        nz = N.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = noise_scale; nz.inputs['Detail'].default_value = 6
+        L.new(p, nz.inputs['Vector'])
+        mx = N.new('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.blend_type = 'MULTIPLY'; mx.inputs['Factor'].default_value = noise
+        mx.inputs['A'].default_value = (*color, 1); L.new(nz.outputs['Color'], mx.inputs['B'])
+        L.new(mx.outputs['Result'], bs.inputs['Base Color'])
+        bump = N.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = 0.25
+        L.new(nz.outputs['Fac'], bump.inputs['Height']); L.new(bump.outputs['Normal'], bs.inputs['Normal'])
+    if emit:
+        bs.inputs['Emission Color'].default_value = (*emit, 1); bs.inputs['Emission Strength'].default_value = emit_str
+    L.new(bs.outputs[0], out.inputs['Surface'])
+    return m
+
+
+def mat_cobble(name='Pflaster', wet=0.7, scale=7.5):
+    m, nt, out = _mat(name); N, L = nt.nodes, nt.links
+    _, p = _pos(nt, 1.0)
+    vo = N.new('ShaderNodeTexVoronoi'); vo.feature = 'DISTANCE_TO_EDGE'; vo.inputs['Scale'].default_value = scale
+    L.new(p, vo.inputs['Vector'])
+    vc = N.new('ShaderNodeTexVoronoi'); vc.inputs['Scale'].default_value = scale; L.new(p, vc.inputs['Vector'])
+    edge = N.new('ShaderNodeMapRange'); edge.inputs['From Min'].default_value = 0.0; edge.inputs['From Max'].default_value = 0.06
+    L.new(vo.outputs['Distance'], edge.inputs[0])
+    # Pfützen
+    pz = N.new('ShaderNodeTexNoise'); pz.inputs['Scale'].default_value = 0.35; pz.inputs['Detail'].default_value = 4; L.new(p, pz.inputs['Vector'])
+    pr = N.new('ShaderNodeMapRange'); pr.inputs['From Min'].default_value = 0.52; pr.inputs['From Max'].default_value = 0.56
+    L.new(pz.outputs['Fac'], pr.inputs[0])
+    col = N.new('ShaderNodeValToRGB')
+    col.color_ramp.elements[0].color = (0.035, 0.032, 0.03, 1); col.color_ramp.elements[1].color = (0.16, 0.15, 0.14, 1)
+    L.new(vc.outputs['Color'], col.inputs[0])
+    mixc = N.new('ShaderNodeMix'); mixc.data_type = 'RGBA'; mixc.blend_type = 'MULTIPLY'
+    L.new(edge.outputs[0], mixc.inputs['Factor']); mixc.inputs['A'].default_value = (0.02, 0.018, 0.016, 1); L.new(col.outputs[0], mixc.inputs['B'])
+    inv = N.new('ShaderNodeMath'); inv.operation = 'SUBTRACT'; inv.inputs[0].default_value = 1.0; L.new(edge.outputs[0], inv.inputs[1])
+    dark = N.new('ShaderNodeMix'); dark.data_type = 'RGBA'; dark.blend_type = 'MIX'
+    L.new(pr.outputs[0], dark.inputs['Factor']); L.new(mixc.outputs['Result'], dark.inputs['A']); dark.inputs['B'].default_value = (0.012, 0.012, 0.012, 1)
+    bs = N.new('ShaderNodeBsdfPrincipled'); L.new(dark.outputs['Result'], bs.inputs['Base Color'])
+    rough = N.new('ShaderNodeMapRange'); rough.inputs['To Min'].default_value = 0.55 - wet * 0.35; rough.inputs['To Max'].default_value = 0.03
+    L.new(pr.outputs[0], rough.inputs[0])
+    mxr = N.new('ShaderNodeMath'); mxr.operation = 'MAXIMUM'; L.new(rough.outputs[0], mxr.inputs[0])
+    gap = N.new('ShaderNodeMath'); gap.operation = 'MULTIPLY'; gap.inputs[1].default_value = 0.0; L.new(inv.outputs[0], gap.inputs[0])
+    L.new(gap.outputs[0], mxr.inputs[1]); L.new(mxr.outputs[0], bs.inputs['Roughness'])
+    hb = N.new('ShaderNodeMath'); hb.operation = 'MULTIPLY'; L.new(edge.outputs[0], hb.inputs[0])
+    ip = N.new('ShaderNodeMath'); ip.operation = 'SUBTRACT'; ip.inputs[0].default_value = 1.0; L.new(pr.outputs[0], ip.inputs[1]); L.new(ip.outputs[0], hb.inputs[1])
+    bump = N.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = 0.9; bump.inputs['Distance'].default_value = 0.03
+    L.new(hb.outputs[0], bump.inputs['Height']); L.new(bump.outputs['Normal'], bs.inputs['Normal'])
+    L.new(bs.outputs[0], out.inputs['Surface'])
+    return m
+
+
+def mat_slate(name='Schiefer'):
+    m, nt, out = _mat(name); N, L = nt.nodes, nt.links
+    vec, z = _wallcoord(nt, 1.0)
+    g, p = _pos(nt, 1.0)
+    br = N.new('ShaderNodeTexBrick'); br.inputs['Scale'].default_value = 3.0; br.inputs['Mortar Size'].default_value = 0.006
+    br.inputs['Color1'].default_value = (0.05, 0.055, 0.06, 1); br.inputs['Color2'].default_value = (0.035, 0.038, 0.042, 1)
+    br.inputs['Mortar'].default_value = (0.01, 0.01, 0.01, 1); br.inputs['Brick Width'].default_value = 0.4; br.inputs['Row Height'].default_value = 0.12
+    L.new(p, br.inputs['Vector'])
+    bs = N.new('ShaderNodeBsdfPrincipled'); L.new(br.outputs['Color'], bs.inputs['Base Color']); bs.inputs['Roughness'].default_value = 0.32
+    bump = N.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = 0.5; L.new(br.outputs['Fac'], bump.inputs['Height']); L.new(bump.outputs['Normal'], bs.inputs['Normal'])
+    L.new(bs.outputs[0], out.inputs['Surface'])
+    return m
+
+
+def mat_wood(name='Holz', c=(0.16, 0.09, 0.05), scale=2.0):
+    m, nt, out = _mat(name); N, L = nt.nodes, nt.links
+    _, p = _pos(nt, 1.0)
+    wv = N.new('ShaderNodeTexWave'); wv.inputs['Scale'].default_value = scale; wv.inputs['Distortion'].default_value = 6; wv.inputs['Detail'].default_value = 4
+    L.new(p, wv.inputs['Vector'])
+    mx = N.new('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.inputs['A'].default_value = (*c, 1); mx.inputs['B'].default_value = (c[0] * .5, c[1] * .5, c[2] * .5, 1)
+    L.new(wv.outputs['Fac'], mx.inputs['Factor'])
+    bs = N.new('ShaderNodeBsdfPrincipled'); L.new(mx.outputs['Result'], bs.inputs['Base Color']); bs.inputs['Roughness'].default_value = 0.7
+    bump = N.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = 0.15; L.new(wv.outputs['Fac'], bump.inputs['Height']); L.new(bump.outputs['Normal'], bs.inputs['Normal'])
+    L.new(bs.outputs[0], out.inputs['Surface'])
+    return m
+
+
+def mat_glass_window(name, lit=False, color=(1.0, 0.42, 0.12), strength=3.0):
+    m, nt, out = _mat(name); N, L = nt.nodes, nt.links
+    bs = N.new('ShaderNodeBsdfPrincipled'); bs.inputs['Base Color'].default_value = (0.01, 0.012, 0.014, 1)
+    bs.inputs['Roughness'].default_value = 0.08; bs.inputs['Specular IOR Level'].default_value = 0.8
+    if lit:
+        _, p = _pos(nt, 1.0)
+        nz = N.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 3.0; L.new(p, nz.inputs['Vector'])
+        mr = N.new('ShaderNodeMapRange'); mr.inputs['To Min'].default_value = strength * 0.4; mr.inputs['To Max'].default_value = strength
+        L.new(nz.outputs['Fac'], mr.inputs[0])
+        bs.inputs['Emission Color'].default_value = (*color, 1); L.new(mr.outputs[0], bs.inputs['Emission Strength'])
+    L.new(bs.outputs[0], out.inputs['Surface'])
+    return m
+
+
+def mat_smoke(name='Rauch', density=0.6, color=(0.08, 0.075, 0.07), scale=1.4, speed=0.25, anisotropy=0.3, emit=None):
+    """Volumen-Rauch mit animiertem Rauschen (4D: W über Zeit-Treiber)."""
+    m, nt, out = _mat(name); N, L = nt.nodes, nt.links
+    tc = N.new('ShaderNodeTexCoord')
+    nz = N.new('ShaderNodeTexNoise'); nz.noise_dimensions = '4D'; nz.inputs['Scale'].default_value = scale
+    nz.inputs['Detail'].default_value = 6; nz.inputs['Roughness'].default_value = 0.6
+    L.new(tc.outputs['Object'], nz.inputs['Vector'])
+    fc = nz.inputs['W'].driver_add('default_value'); fc.driver.expression = f'frame*{speed / 24.0:.5f}'
+    # Dichte: Rauschen * radiale Abnahme
+    grad = N.new('ShaderNodeTexGradient'); grad.gradient_type = 'SPHERICAL'; L.new(tc.outputs['Object'], grad.inputs['Vector'])
+    mr = N.new('ShaderNodeMapRange'); mr.inputs['From Min'].default_value = 0.38; mr.inputs['From Max'].default_value = 0.68
+    L.new(nz.outputs['Fac'], mr.inputs[0])
+    mul = N.new('ShaderNodeMath'); mul.operation = 'MULTIPLY'; L.new(mr.outputs[0], mul.inputs[0]); L.new(grad.outputs['Fac'], mul.inputs[1])
+    mul2 = N.new('ShaderNodeMath'); mul2.name = 'DICHTE'; mul2.operation = 'MULTIPLY'; mul2.inputs[1].default_value = density * 6; L.new(mul.outputs[0], mul2.inputs[0])
+    pv = N.new('ShaderNodeVolumePrincipled'); pv.inputs['Color'].default_value = (*color, 1); pv.inputs['Anisotropy'].default_value = anisotropy
+    L.new(mul2.outputs[0], pv.inputs['Density'])
+    if emit:
+        pv.inputs['Emission Color'].default_value = (*emit[0], 1); pv.inputs['Emission Strength'].default_value = emit[1]
+    L.new(pv.outputs[0], out.inputs['Volume'])
+    return m
+
+
+def mat_fog(name='Nebel', density=0.02, color=(0.6, 0.62, 0.66), anisotropy=0.2):
+    m, nt, out = _mat(name); N, L = nt.nodes, nt.links
+    pv = N.new('ShaderNodeVolumePrincipled'); pv.inputs['Density'].default_value = density
+    pv.inputs['Color'].default_value = (*color, 1); pv.inputs['Anisotropy'].default_value = anisotropy
+    L.new(pv.outputs[0], out.inputs['Volume'])
+    return m
+
+
+# ---------------------------------------------------------------- Geometrie
+def obj_from_bm(bm, name, mats):
+    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+    ob = bpy.data.objects.new(name, me)
+    for m in mats: me.materials.append(m)
+    bpy.context.scene.collection.objects.link(ob)
+    return ob
+
+
+def bm_box(bm, c, s, mi=0, rot_z=0.0):
+    r = bmesh.ops.create_cube(bm, size=1.0)
+    vs = r['verts']
+    for v in vs:
+        v.co = Vector((v.co.x * s[0], v.co.y * s[1], v.co.z * s[2]))
+        if rot_z: v.co.rotate(Euler((0, 0, rot_z)))
+        v.co += Vector(c)
+    faces = {f for v in vs for f in v.link_faces}
+    for f in faces: f.material_index = mi
+    return vs
+
+
+def bm_cyl(bm, c, r1, r2, h, seg=16, mi=0, caps=True):
+    r = bmesh.ops.create_cone(bm, cap_ends=caps, segments=seg, radius1=r1, radius2=r2, depth=h)
+    for v in r['verts']:
+        v.co += Vector((c[0], c[1], c[2] + h / 2))
+    for f in {f for v in r['verts'] for f in v.link_faces}: f.material_index = mi
+    return r['verts']
+
+
+def bm_prism_roof(bm, c, w, d, h, over=0.25, mi=0, axis='x'):
+    """Satteldach: First entlang der x-Achse (axis='x') bzw. y."""
+    x, y, z = c
+    if axis == 'x':
+        pts = [(-w / 2 - over, -d / 2 - over, 0), (w / 2 + over, -d / 2 - over, 0), (w / 2 + over, d / 2 + over, 0), (-w / 2 - over, d / 2 + over, 0),
+               (-w / 2 - over, 0, h), (w / 2 + over, 0, h)]
+        faces = [(0, 1, 5, 4), (2, 3, 4, 5), (0, 4, 3), (1, 2, 5), (0, 3, 2, 1)]
+    else:
+        pts = [(-w / 2 - over, -d / 2 - over, 0), (w / 2 + over, -d / 2 - over, 0), (w / 2 + over, d / 2 + over, 0), (-w / 2 - over, d / 2 + over, 0),
+               (0, -d / 2 - over, h), (0, d / 2 + over, h)]
+        faces = [(0, 4, 5, 3), (1, 2, 5, 4), (0, 1, 4), (2, 3, 5), (0, 3, 2, 1)]
+    vs = [bm.verts.new((x + p[0], y + p[1], z + p[2])) for p in pts]
+    for f in faces:
+        ff = bm.faces.new([vs[i] for i in f]); ff.material_index = mi
+
+
+MAT = {}
+
+
+def mats():
+    if MAT: return MAT
+    MAT.update(
+        brick=mat_brick('Ziegel', soot=0.9, wet=0.4),
+        brick2=mat_brick('Ziegel2', c1=(0.28, 0.1, 0.06), c2=(0.18, 0.07, 0.045), soot=1.0, wet=0.4),
+        stone=mat_simple('Sandstein', (0.32, 0.29, 0.24), rough=0.85, noise=0.6, noise_scale=6),
+        glass=mat_glass_window('Glas'),
+        lit=mat_glass_window('Licht', lit=True),
+        door=mat_wood('Tuer', c=(0.07, 0.05, 0.04)),
+        slate=mat_slate(),
+        iron=mat_simple('Eisen', (0.03, 0.03, 0.03), rough=0.45, metal=0.9, noise=0.5),
+        wood=mat_wood('Holz'),
+        cobble=mat_cobble(),
+        flag=mat_simple('Gehweg', (0.11, 0.1, 0.09), rough=0.4, noise=0.7, noise_scale=1.5),
+        lamp=mat_simple('Lampe', (0.3, 0.2, 0.1), rough=0.3, emit=(1.0, 0.5, 0.18), emit_str=9),
+        cloth=mat_simple('Stoff', (0.03, 0.028, 0.026), rough=0.95, noise=0.4, noise_scale=30),
+        skin=mat_simple('Haut', (0.32, 0.22, 0.17), rough=0.6),
+    )
+    return MAT
+
+
+def terraced_house(bm, x, y, facing, w=4.6, floors=2, fh=2.9, depth=7.0, lit_p=0.25, cellar=True):
+    """Arbeiterhaus (Back-to-back). facing=+1: Fassade zeigt nach +y. Materialindex: 0 Ziegel 1 Glas 2 Licht 3 Stein 4 Tür 5 Schiefer."""
+    H = floors * fh
+    sgn = facing
+    fy = y + sgn * depth / 2                     # Fassadenebene
+    bm_box(bm, (x, y, H / 2), (w, depth, H), 0)
+    # Fenster je Geschoss
+    for f in range(floors):
+        zc = f * fh + fh * 0.55
+        xs = [x + w * 0.22] if f == 0 else [x - w * 0.18, x + w * 0.22]
+        for wx in xs:
+            lit = R.random() < lit_p
+            bm_box(bm, (wx, fy + sgn * 0.01, zc), (0.85, 0.06, 1.25), 2 if lit else 1)
+            bm_box(bm, (wx, fy + sgn * 0.06, zc - 0.7), (1.05, 0.16, 0.1), 3)   # Sohlbank
+            bm_box(bm, (wx, fy + sgn * 0.04, zc + 0.69), (1.0, 0.1, 0.16), 3)   # Sturz
+            bm_box(bm, (wx, fy + sgn * 0.035, zc), (0.05, 0.05, 1.25), 4)        # Sprosse
+            bm_box(bm, (wx, fy + sgn * 0.035, zc + 0.1), (0.85, 0.05, 0.05), 4)
+    # Tür + Stufe
+    dx = x - w * 0.22
+    bm_box(bm, (dx, fy + sgn * 0.02, 1.05), (0.95, 0.08, 2.1), 4)
+    bm_box(bm, (dx, fy + sgn * 0.05, 2.2), (1.15, 0.12, 0.2), 3)
+    bm_box(bm, (dx, fy + sgn * 0.25, 0.08), (1.2, 0.5, 0.16), 3)
+    if cellar:  # Kellerfenster mit Lichtschacht
+        bm_box(bm, (x + w * 0.22, fy + sgn * 0.01, 0.15), (0.7, 0.05, 0.4), 2 if R.random() < 0.4 else 1)
+    # Dach + Schornstein mit Töpfen
+    bm_prism_roof(bm, (x, y, H), w, depth, 1.6, over=0.18, mi=5)
+    if R.random() < 0.85:
+        cx = x + w / 2 - 0.3
+        bm_box(bm, (cx, y, H + 1.4), (0.75, 1.1, 2.0), 0)
+        bm_box(bm, (cx, y, H + 2.45), (0.9, 1.25, 0.12), 3)
+        for k in (-0.3, 0.3):
+            bm_cyl(bm, (cx, y + k, H + 2.5), 0.12, 0.1, 0.45, 10, 3)
+    # Regenrinne
+    bm_box(bm, (x, fy + sgn * 0.2, H), (w, 0.14, 0.12), 4)
+    return (x + w / 2 - 0.3, y, H + 2.95)   # Schornsteinmündung
+
+
+def row(x0, length, street_half, side, floors=(2, 3), lit_p=0.25, seed=1, depth=7.0, gaps=(), mat='brick'):
+    """Häuserzeile entlang +x. side=-1: Zeile auf -y-Seite (Fassade zeigt +y), side=+1 umgekehrt."""
+    R.seed(seed)
+    M = mats()
+    bm = bmesh.new(); pots = []
+    x = x0
+    yc = side * (street_half + depth / 2)
+    while x < x0 + length:
+        w = 4.3 + R.random() * 0.7
+        if not any(a <= x <= b for a, b in gaps):
+            fl = R.choice(range(floors[0], floors[1] + 1))
+            pots.append(terraced_house(bm, x + w / 2, yc, -side, w=w, floors=fl, lit_p=lit_p, depth=depth))
+        x += w + 0.02
+    ob = obj_from_bm(bm, f'Zeile_{seed}', [M[mat], M['glass'], M['lit'], M['stone'], M['door'], M['slate']])
+    return ob, pots
+
+
+def chimney_stack(x, y, h=38, r0=1.6, r1=0.95, mat=None):
+    M = mats()
+    bm = bmesh.new()
+    bm_cyl(bm, (x, y, 0), r0 * 1.25, r0 * 1.25, h * 0.08, 8, 1)
+    bm_cyl(bm, (x, y, h * 0.08), r0, r1, h * 0.92, 24, 0, caps=False)
+    bm_cyl(bm, (x, y, h * 0.97), r1 * 1.25, r1 * 1.2, h * 0.04, 24, 1)
+    for i in range(4):
+        z = h * (0.3 + i * 0.16); rr = r0 + (r1 - r0) * (z / h)
+        bm_cyl(bm, (x, y, z), rr * 1.03, rr * 1.03, 0.12, 24, 2)
+    ob = obj_from_bm(bm, 'Schlot', [mat or M['brick2'], M['stone'], M['iron']])
+    for p in ob.data.polygons: p.use_smooth = True
+    return ob, (x, y, h)
+
+
+def smoke_plume(top, length=40, radius=4, wind=(1, 0.3, 0.25), density=0.5, color=(0.07, 0.065, 0.06), name='Fahne', speed=0.35):
+    """Gestreckter Volumenkörper, Rauch zieht in Windrichtung (animiert über 4D-Rauschen + Objektbewegung)."""
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=8, radius=1)
+    ob = bpy.context.object; ob.name = name
+    d = Vector(wind).normalized()
+    ob.scale = (length / 2, radius, radius)
+    ob.rotation_euler = d.to_track_quat('X', 'Z').to_euler()
+    ob.location = Vector(top) + d * (length / 2 - radius * 0.3)
+    ob.data.materials.append(mat_smoke(name + '_m', density=density, color=color, scale=1.6, speed=speed))
+    return ob
+
+
+def gas_lamp(x, y, z0=0.0, h=3.4, light=180, color=(1.0, 0.62, 0.3)):
+    M = mats()
+    bm = bmesh.new()
+    bm_cyl(bm, (x, y, z0), 0.09, 0.06, h, 10, 0)
+    bm_box(bm, (x, y, z0 + h + 0.2), (0.32, 0.32, 0.42), 1)
+    bm_cyl(bm, (x, y, z0 + h + 0.41), 0.26, 0.02, 0.25, 4, 0)
+    bm_box(bm, (x, y, z0 + h - 0.1), (0.55, 0.06, 0.06), 0)
+    ob = obj_from_bm(bm, 'Laterne', [M['iron'], M['lamp']])
+    li = bpy.data.lights.new('LaternenLicht', 'POINT'); li.energy = light; li.color = color; li.shadow_soft_size = 0.15
+    li.use_shadow = False
+    lo = bpy.data.objects.new('LaternenLicht', li); lo.location = (x, y, z0 + h + 0.2); bpy.context.scene.collection.objects.link(lo)
+    return ob
+
+
+def figure(x, y, rot=0.0, scale=1.0, hat='cap', name='Figur', child=False, coat=(0.03, 0.028, 0.026)):
+    """Grobe, aber stimmige Silhouette: Mantel, Schultern, Kopf, Mütze/Zylinder, Beine."""
+    s = scale * (0.72 if child else 1.0)
+    M = mats()
+    cm = mat_simple(name + '_stoff', coat, rough=0.95, noise=0.4, noise_scale=30)
+    bm = bmesh.new()
+    bm_cyl(bm, (0.0, 0, 0.0), 0.075, 0.07, 0.85, 8, 0)   # Beine als ein Block (verdeckt vom Mantel)
+    for lx in (-0.1, 0.1):
+        bm_cyl(bm, (lx, 0, 0.0), 0.075, 0.07, 0.85, 8, 0)
+        bm_box(bm, (lx, 0.06, 0.04), (0.11, 0.26, 0.08), 0)
+    bm_cyl(bm, (0, 0, 0.62), 0.33, 0.21, 0.92, 14, 0)    # Mantel
+    bm_cyl(bm, (0, 0, 1.5), 0.21, 0.16, 0.08, 14, 0)     # Schultern
+    for sx in (-0.24, 0.24):
+        bm_cyl(bm, (sx, 0, 0.98), 0.07, 0.085, 0.56, 8, 0)  # Arme
+    sp = bmesh.ops.create_uvsphere(bm, u_segments=14, v_segments=10, radius=0.115)
+    for v in sp['verts']: v.co += Vector((0, 0.01, 1.7))
+    for f in {f for v in sp['verts'] for f in v.link_faces}: f.material_index = 1
+    if hat == 'top':
+        bm_cyl(bm, (0, 0, 1.78), 0.19, 0.19, 0.015, 16, 0); bm_cyl(bm, (0, 0, 1.79), 0.115, 0.125, 0.24, 16, 0)
+    elif hat == 'cap':
+        bm_cyl(bm, (0, 0.03, 1.77), 0.135, 0.11, 0.08, 14, 0)
+    elif hat == 'shawl':
+        bm_cyl(bm, (0, 0, 1.55), 0.2, 0.12, 0.3, 14, 0)
+    for v in bm.verts: v.co *= s
+    ob = obj_from_bm(bm, name, [cm, M['skin']])
+    for p in ob.data.polygons: p.use_smooth = True
+    ob.location = (x, y, 0); ob.rotation_euler = (0, 0, rot)
+    return ob
+
+
+def fog_box(center, size, density=0.02, color=(0.55, 0.57, 0.6), name='Nebelraum'):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=center)
+    ob = bpy.context.object; ob.name = name; ob.scale = size
+    ob.data.materials.append(mat_fog(name + '_m', density, color))
+    return ob
+
+
+def plane(size, loc, mat, name='Boden', scale_xy=None):
+    bpy.ops.mesh.primitive_plane_add(size=size, location=loc)
+    ob = bpy.context.object; ob.name = name
+    if scale_xy: ob.scale = (scale_xy[0], scale_xy[1], 1)
+    ob.data.materials.append(mat)
+    return ob
+
+
+# ---------------------------------------------------------------- Kamera
+def camera(lens=24, name='Auge', clip=(0.05, 600)):
+    cd = bpy.data.cameras.new(name); cd.lens = lens; cd.clip_start, cd.clip_end = clip
+    cam = bpy.data.objects.new(name, cd); bpy.context.scene.collection.objects.link(cam)
+    bpy.context.scene.camera = cam
+    return cam
+
+
+def look_at(cam, target, roll=0.0):
+    d = Vector(target) - cam.location
+    q = d.to_track_quat('-Z', 'Y')
+    e = q.to_euler(); e.rotate_axis('Z', roll)
+    return e
+
+
+def key_path(cam, keys, bob=0.0, bob_freq=1.8, shake=0.0, fps=24):
+    """keys: Liste (frame, pos, ziel[, roll]). Kopfwippen beim Gehen + Handkamera-Rauschen."""
+    for k in keys:
+        f, pos, tgt = k[0], k[1], k[2]; roll = k[3] if len(k) > 3 else 0.0
+        cam.location = Vector(pos)
+        cam.rotation_euler = look_at(cam, tgt, roll)
+        cam.keyframe_insert('location', frame=f); cam.keyframe_insert('rotation_euler', frame=f)
+    ad = cam.animation_data
+    if ad and ad.action:
+        fcs = _fcurves(ad.action)
+        for fc in fcs:
+            for kp in fc.keyframe_points:
+                kp.interpolation = 'BEZIER'; kp.handle_left_type = kp.handle_right_type = 'AUTO_CLAMPED'
+        if bob:
+            for fc in fcs:
+                if fc.data_path == 'location' and fc.array_index == 2:
+                    m = fc.modifiers.new('FNGENERATOR'); m.function_type = 'SIN'
+                    m.amplitude = bob; m.phase_multiplier = 2 * math.pi * bob_freq / fps; m.use_additive = True
+        if shake:
+            for fc in fcs:
+                if fc.data_path == 'rotation_euler':
+                    m = fc.modifiers.new('NOISE'); m.scale = 18; m.strength = shake; m.phase = R.random() * 50
+                    m.blend_in = 0; m.blend_out = 0
+
+
+def _fcurves(action):
+    try:
+        return list(action.fcurves)
+    except AttributeError:
+        out = []
+        for layer in action.layers:
+            for strip in layer.strips:
+                for cb in strip.channelbags:
+                    out.extend(cb.fcurves)
+        return out
+
+
+def render(path, f0, f1, step=1):
+    sc = bpy.context.scene
+    sc.frame_start, sc.frame_end, sc.frame_step = f0, f1, step
+    sc.render.filepath = path
+    bpy.ops.render.render(animation=True)
+
+
+def still(path, frame):
+    sc = bpy.context.scene; sc.frame_set(frame); sc.render.filepath = path
+    bpy.ops.render.render(write_still=True)
+
+
+# ================================================================ Erweiterungen v2
+def drv(obj_or_id, path, expr, index=-1):
+    fc = obj_or_id.driver_add(path, index) if index >= 0 else obj_or_id.driver_add(path)
+    fcs = fc if isinstance(fc, list) else [fc]
+    for f in fcs:
+        f.driver.expression = expr
+    return fcs
+
+
+def mat_image(name, path, rough=0.6, emit=0.0, alpha=False, bump=0.0, tint=None):
+    m, nt, out = _mat(name); N, L = nt.nodes, nt.links
+    tx = N.new('ShaderNodeTexImage'); tx.image = bpy.data.images.load(path, check_existing=True)
+    tx.interpolation = 'Cubic'
+    bs = N.new('ShaderNodeBsdfPrincipled'); bs.inputs['Roughness'].default_value = rough
+    col = tx.outputs['Color']
+    if tint:
+        mx = N.new('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.blend_type = 'MULTIPLY'; mx.inputs['Factor'].default_value = 1.0
+        L.new(col, mx.inputs['A']); mx.inputs['B'].default_value = (*tint, 1); col = mx.outputs['Result']
+    L.new(col, bs.inputs['Base Color'])
+    if emit:
+        L.new(col, bs.inputs['Emission Color']); bs.inputs['Emission Strength'].default_value = emit
+    if alpha:
+        L.new(tx.outputs['Alpha'], bs.inputs['Alpha'])
+        try: m.surface_render_method = 'DITHERED'
+        except Exception: pass
+    if bump:
+        bw = N.new('ShaderNodeRGBToBW'); L.new(tx.outputs['Color'], bw.inputs[0])
+        b = N.new('ShaderNodeBump'); b.inputs['Strength'].default_value = bump; b.invert = True
+        L.new(bw.outputs[0], b.inputs['Height']); L.new(b.outputs['Normal'], bs.inputs['Normal'])
+    L.new(bs.outputs[0], out.inputs['Surface'])
+    return m
+
+
+def mat_plaster(name='Putz', c=(0.42, 0.38, 0.31), stain=0.8, scale=1.2):
+    """Feuchter, fleckiger Kalkputz mit Wasserrändern unten."""
+    m, nt, out = _mat(name); N, L = nt.nodes, nt.links
+    g, p = _pos(nt, 1.0)
+    sep = N.new('ShaderNodeSeparateXYZ'); L.new(g.outputs['Position'], sep.inputs[0])
+    nz = N.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = scale; nz.inputs['Detail'].default_value = 10; nz.inputs['Roughness'].default_value = 0.65
+    L.new(p, nz.inputs['Vector'])
+    ramp = N.new('ShaderNodeValToRGB'); L.new(nz.outputs['Fac'], ramp.inputs[0])
+    ramp.color_ramp.elements[0].position = 0.35; ramp.color_ramp.elements[0].color = (c[0] * .35, c[1] * .33, c[2] * .3, 1)
+    ramp.color_ramp.elements[1].position = 0.7; ramp.color_ramp.elements[1].color = (*c, 1)
+    # Feuchte von unten
+    zr = N.new('ShaderNodeMapRange'); zr.inputs['From Min'].default_value = 0.2; zr.inputs['From Max'].default_value = 1.4
+    zr.inputs['To Min'].default_value = stain; zr.inputs['To Max'].default_value = 0.0
+    L.new(sep.outputs['Z'], zr.inputs[0])
+    mx = N.new('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.blend_type = 'MULTIPLY'
+    L.new(zr.outputs[0], mx.inputs['Factor']); L.new(ramp.outputs[0], mx.inputs['A']); mx.inputs['B'].default_value = (0.25, 0.24, 0.2, 1)
+    bs = N.new('ShaderNodeBsdfPrincipled'); L.new(mx.outputs['Result'], bs.inputs['Base Color'])
+    rr = N.new('ShaderNodeMapRange'); rr.inputs['To Min'].default_value = 0.9; rr.inputs['To Max'].default_value = 0.35
+    L.new(zr.outputs[0], rr.inputs[0]); L.new(rr.outputs[0], bs.inputs['Roughness'])
+    nz2 = N.new('ShaderNodeTexNoise'); nz2.inputs['Scale'].default_value = 30; nz2.inputs['Detail'].default_value = 6; L.new(p, nz2.inputs['Vector'])
+    b = N.new('ShaderNodeBump'); b.inputs['Strength'].default_value = 0.35; L.new(nz2.outputs['Fac'], b.inputs['Height']); L.new(b.outputs['Normal'], bs.inputs['Normal'])
+    L.new(bs.outputs[0], out.inputs['Surface'])
+    return m
+
+
+def mat_planks(name='Dielen', c=(0.13, 0.08, 0.05), w=0.22, wet=0.0, axis='X'):
+    m, nt, out = _mat(name); N, L = nt.nodes, nt.links
+    g, p = _pos(nt, 1.0)
+    br = N.new('ShaderNodeTexBrick'); br.inputs['Scale'].default_value = 1.0
+    br.inputs['Brick Width'].default_value = 2.6; br.inputs['Row Height'].default_value = w; br.inputs['Mortar Size'].default_value = 0.006
+    br.inputs['Color1'].default_value = (*c, 1); br.inputs['Color2'].default_value = (c[0] * .7, c[1] * .7, c[2] * .7, 1)
+    br.inputs['Mortar'].default_value = (0.01, 0.008, 0.006, 1); br.offset = 0.37
+    if axis == 'Y':
+        sw = N.new('ShaderNodeSeparateXYZ'); L.new(g.outputs['Position'], sw.inputs[0]); cb = N.new('ShaderNodeCombineXYZ')
+        L.new(sw.outputs['Y'], cb.inputs['X']); L.new(sw.outputs['X'], cb.inputs['Y']); L.new(cb.outputs[0], br.inputs['Vector'])
+    else:
+        L.new(p, br.inputs['Vector'])
+    wv = N.new('ShaderNodeTexWave'); wv.inputs['Scale'].default_value = 3; wv.inputs['Distortion'].default_value = 8; wv.inputs['Detail'].default_value = 3
+    L.new(p, wv.inputs['Vector'])
+    mx = N.new('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.blend_type = 'MULTIPLY'; mx.inputs['Factor'].default_value = 0.5
+    L.new(br.outputs['Color'], mx.inputs['A']); L.new(wv.outputs['Color'], mx.inputs['B'])
+    bs = N.new('ShaderNodeBsdfPrincipled'); L.new(mx.outputs['Result'], bs.inputs['Base Color']); bs.inputs['Roughness'].default_value = 0.75 - wet * 0.6
+    b = N.new('ShaderNodeBump'); b.inputs['Strength'].default_value = 0.5; L.new(br.outputs['Fac'], b.inputs['Height']); L.new(b.outputs['Normal'], bs.inputs['Normal'])
+    L.new(bs.outputs[0], out.inputs['Surface'])
+    return m
+
+
+def mat_emit(name, color, strength):
+    m, nt, out = _mat(name); N, L = nt.nodes, nt.links
+    e = N.new('ShaderNodeEmission'); e.inputs['Color'].default_value = (*color, 1); e.inputs['Strength'].default_value = strength
+    L.new(e.outputs[0], out.inputs['Surface'])
+    return m
+
+
+def mat_molten(name='Glut', scale=3.0, strength=18.0, speed=0.6):
+    m, nt, out = _mat(name); N, L = nt.nodes, nt.links
+    tc = N.new('ShaderNodeTexCoord')
+    nz = N.new('ShaderNodeTexNoise'); nz.noise_dimensions = '4D'; nz.inputs['Scale'].default_value = scale; nz.inputs['Detail'].default_value = 8
+    L.new(tc.outputs['Object'], nz.inputs['Vector'])
+    drv(nz.inputs['W'], 'default_value', f'frame*{speed / 24:.5f}')
+    ramp = N.new('ShaderNodeValToRGB'); L.new(nz.outputs['Fac'], ramp.inputs[0])
+    e0, e1 = ramp.color_ramp.elements
+    e0.position = 0.3; e0.color = (0.6, 0.06, 0.0, 1); e1.position = 0.75; e1.color = (1.0, 0.75, 0.35, 1)
+    em = N.new('ShaderNodeEmission'); L.new(ramp.outputs[0], em.inputs['Color']); em.inputs['Strength'].default_value = strength
+    L.new(em.outputs[0], out.inputs['Surface'])
+    return m
+
+
+def text_plane(path, w, loc, rot=(0, 0, 0), name='Tafel', rough=0.7, emit=0.0, h=None, alpha=False, bump=0.0, tint=None):
+    img = bpy.data.images.load(path, check_existing=True)
+    h = h or w * img.size[1] / max(1, img.size[0])
+    bpy.ops.mesh.primitive_plane_add(size=1, location=loc)
+    ob = bpy.context.object; ob.name = name
+    ob.scale = (w, h, 1); ob.rotation_euler = rot
+    ob.data.materials.append(mat_image(name + '_m', path, rough=rough, emit=emit, alpha=alpha, bump=bump, tint=tint))
+    return ob
+
+
+def link(ob):
+    bpy.context.scene.collection.objects.link(ob); return ob
+
+
+def _soft(ob, w=0.025):
+    b = ob.modifiers.new('bev', 'BEVEL'); b.width = w; b.segments = 2; b.limit_method = 'ANGLE'
+    for p in ob.data.polygons: p.use_smooth = True
+    try:
+        ob.data.set_sharp_from_angle(angle=math.radians(40))
+    except Exception:
+        pass
+
+
+def walker(p0, p1, f0, f1, hat='cap', child=False, coat=(0.03, 0.028, 0.026), name='Geher', scale=1.0, phase=0.0, female=False, amp=1.0):
+    """Gehende Figur: Körper + schwingende Beine/Arme (Treiber), Bewegung linear p0->p1 zwischen f0 und f1."""
+    s = scale * (0.7 if child else 1.0)
+    M = mats()
+    cm = mat_simple(name + '_stoff', coat, rough=0.95, noise=0.45, noise_scale=30)
+    hip = 0.92 * s
+    bm = bmesh.new()
+    if female:
+        bm_cyl(bm, (0, 0, -hip + 0.06 * s), 0.34 * s, 0.17 * s, 1.0 * s, 16, 0)   # Rock bis Knöchel
+    else:
+        bm_cyl(bm, (0, 0, -0.38 * s), 0.3 * s, 0.2 * s, 0.98 * s, 16, 0)          # Mantel
+    bm_cyl(bm, (0, 0, 0.55 * s), 0.21 * s, 0.15 * s, 0.1 * s, 14, 0)
+    sp = bmesh.ops.create_uvsphere(bm, u_segments=14, v_segments=10, radius=0.112 * s)
+    for v in sp['verts']: v.co += Vector((0, 0.01 * s, 0.77 * s))
+    for f in {f for v in sp['verts'] for f in v.link_faces}: f.material_index = 1
+    if hat == 'top':
+        bm_cyl(bm, (0, 0, 0.85 * s), 0.19 * s, 0.19 * s, 0.015 * s, 16, 0); bm_cyl(bm, (0, 0, 0.86 * s), 0.115 * s, 0.125 * s, 0.24 * s, 16, 0)
+    elif hat == 'cap':
+        bm_cyl(bm, (0, 0.03 * s, 0.84 * s), 0.13 * s, 0.11 * s, 0.08 * s, 14, 0)
+        bm_box(bm, (0, 0.13 * s, 0.85 * s), (0.2 * s, 0.1 * s, 0.015 * s), 0)
+    elif hat == 'shawl':
+        bm_cyl(bm, (0, 0, 0.6 * s), 0.22 * s, 0.1 * s, 0.33 * s, 14, 0)
+    body = obj_from_bm(bm, name, [cm, M['skin']])
+    for p in body.data.polygons: p.use_smooth = True
+    _soft(body)
+    d = Vector(p1[:2]) - Vector(p0[:2]); d = Vector((d.x, d.y, 0))
+    yaw = math.atan2(d.y, d.x) - math.pi / 2
+    body.rotation_euler = (0, 0, yaw)
+    dist = d.length
+    cyc = 2 * math.pi * 0.95 / 24      # Schrittfrequenz
+    z0 = p0[2] if len(p0) > 2 else 0.0
+    for f, p in ((f0, p0), (f1, p1)):
+        body.location = (p[0], p[1], z0 + hip); body.keyframe_insert('location', frame=f)
+    for fc in _fcurves(body.animation_data.action):
+        for kp in fc.keyframe_points: kp.interpolation = 'LINEAR'
+        fc.extrapolation = 'LINEAR'
+    drv(body, 'location', f'{z0 + hip:.3f}+abs(sin(frame*{cyc:.4f}+{phase:.2f}))*{0.035 * amp:.4f}', 2)
+    parts = []
+    for side, ph in ((-1, 0.0), (1, math.pi)):
+        bm = bmesh.new()
+        bm_cyl(bm, (0, 0, -hip + 0.02), 0.07 * s, 0.085 * s, hip - 0.04, 8, 0)
+        bm_box(bm, (0, 0.06 * s, -hip + 0.04), (0.11 * s, 0.27 * s, 0.08 * s), 0)
+        leg = obj_from_bm(bm, f'{name}_bein{side}', [cm]); _soft(leg); leg.parent = body; leg.location = (side * 0.1 * s, 0, 0)
+        drv(leg, 'rotation_euler', f'sin(frame*{cyc:.4f}+{phase + ph:.2f})*{0.42 * amp:.3f}', 0)
+        bm = bmesh.new()
+        bm_cyl(bm, (0, 0, -0.56 * s), 0.065 * s, 0.08 * s, 0.56 * s, 8, 0)
+        arm = obj_from_bm(bm, f'{name}_arm{side}', [cm]); _soft(arm); arm.parent = body; arm.location = (side * 0.25 * s, 0, 0.52 * s)
+        drv(arm, 'rotation_euler', f'-sin(frame*{cyc:.4f}+{phase + ph:.2f})*{0.3 * amp:.3f}', 0)
+        parts += [leg, arm]
+    return body
+
+
+def rain(center, size, count=3000, speed=9.0, length=0.45, strength=0.6, name='Regen', seed=3):
+    """Regenschnüre: dünne Quads, Objekt fällt periodisch (Treiber mit Modulo)."""
+    rr = random.Random(seed)
+    bm = bmesh.new()
+    H = size[2]
+    for i in range(count):
+        x = rr.uniform(-size[0] / 2, size[0] / 2); y = rr.uniform(-size[1] / 2, size[1] / 2); z = rr.uniform(0, 2 * H)
+        vs = [bm.verts.new((x - 0.004, y, z)), bm.verts.new((x + 0.004, y, z)), bm.verts.new((x + 0.004, y + 0.03, z + length)), bm.verts.new((x - 0.004, y + 0.03, z + length))]
+        bm.faces.new(vs)
+    m = mat_simple(name + '_m', (0.3, 0.32, 0.34), rough=0.35, emit=(0.55, 0.58, 0.62), emit_str=strength)
+    ob = obj_from_bm(bm, name, [m])
+    ob.location = (center[0], center[1], center[2])
+    drv(ob, 'location', f'{center[2] - H:.3f}-((frame*{speed / 24:.4f}) % {H:.3f})', 2)
+    return ob
+
+
+def motes(center, size, count=1200, r=0.006, strength=2.5, color=(1.0, 0.85, 0.65), name='Staub', seed=4, drift=0.05):
+    rr = random.Random(seed)
+    bm = bmesh.new()
+    for i in range(count):
+        c = Vector((rr.uniform(-1, 1) * size[0] / 2, rr.uniform(-1, 1) * size[1] / 2, rr.uniform(-1, 1) * size[2] / 2))
+        sp = bmesh.ops.create_icosphere(bm, subdivisions=1, radius=r * rr.uniform(0.5, 1.4))
+        for v in sp['verts']: v.co += c
+    ob = obj_from_bm(bm, name, [mat_emit(name + '_m', color, strength)])
+    ob.location = center
+    for i, ax in enumerate('xyz'):
+        drv(ob, 'location', f'{center[i]:.3f}+sin(frame*{0.011 + i * 0.004:.4f}+{i})*{drift * (1 + i):.3f}', i)
+    return ob
+
+
+def sparks(loc, rate=400, f0=1, f1=200, life=28, vel=(0, 0, 4), rand=3.0, size=0.02, name='Funken', strength=40, gravity=1.0, normal_dir=None):
+    """Funkenflug als Partikelsystem (Instanz: kleiner leuchtender Strich)."""
+    bm = bmesh.new()
+    bm_cyl(bm, (0, 0, -0.06), 0.008, 0.004, 0.12, 6, 0)
+    spark = obj_from_bm(bm, name + '_inst', [mat_emit(name + '_e', (1.0, 0.55, 0.15), strength)])
+    spark.location = (0, 0, -500)
+    bpy.ops.mesh.primitive_ico_sphere_add(radius=0.15, location=loc, subdivisions=1)
+    em = bpy.context.object; em.name = name
+    mod = em.modifiers.new('ps', 'PARTICLE_SYSTEM'); ps = mod.particle_system.settings
+    ps.count = int(rate * (f1 - f0) / 24); ps.frame_start = f0; ps.frame_end = f1; ps.lifetime = life; ps.lifetime_random = 0.6
+    ps.emit_from = 'VOLUME'; ps.normal_factor = 0.0
+    ps.object_align_factor = vel; ps.factor_random = rand
+    ps.render_type = 'OBJECT'; ps.instance_object = spark; ps.particle_size = 1.0; ps.size_random = 0.6
+    ps.use_rotations = True; ps.rotation_mode = 'VEL'; ps.use_dynamic_rotation = True
+    ps.effector_weights.gravity = gravity
+    em.show_instancer_for_render = False
+    return em
+
+
+def shaft_pulley(bm, x, y, z, r, w, mi=0, axis='x', spokes=6):
+    if axis == 'x':
+        v = bm_cyl(bm, (0, 0, -w / 2), r, r, w, 28, mi)
+        for vv in v: vv.co = Vector((vv.co.z, vv.co.y, vv.co.x)) + Vector((x, y, z))
+    return v
+
+
+def room(c, size, wall, floor, ceil=None, open_sides=(), name='Raum'):
+    """Innenraum aus Einzelflächen (Normalen nach innen)."""
+    x, y, z = c; sx, sy, sz = size
+    obs = []
+    def quad(pts, m, nm):
+        bm = bmesh.new(); vs = [bm.verts.new(p) for p in pts]; bm.faces.new(vs)
+        ob = obj_from_bm(bm, nm, [m]); obs.append(ob)
+    x0, x1, y0, y1, z0, z1 = x - sx / 2, x + sx / 2, y - sy / 2, y + sy / 2, z, z + sz
+    quad([(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0)], floor, name + '_boden')
+    if ceil is not None and 'top' not in open_sides:
+        quad([(x0, y0, z1), (x0, y1, z1), (x1, y1, z1), (x1, y0, z1)], ceil, name + '_decke')
+    if '-y' not in open_sides: quad([(x0, y0, z0), (x0, y0, z1), (x1, y0, z1), (x1, y0, z0)], wall, name + '_w1')
+    if '+y' not in open_sides: quad([(x1, y1, z0), (x1, y1, z1), (x0, y1, z1), (x0, y1, z0)], wall, name + '_w2')
+    if '-x' not in open_sides: quad([(x0, y1, z0), (x0, y1, z1), (x0, y0, z1), (x0, y0, z0)], wall, name + '_w3')
+    if '+x' not in open_sides: quad([(x1, y0, z0), (x1, y0, z1), (x1, y1, z1), (x1, y1, z0)], wall, name + '_w4')
+    return obs
+
+
+def spot(loc, target, energy=800, angle=40, color=(1, 0.9, 0.8), blend=0.6, shadow=True, size=0.2, name='Spot'):
+    li = bpy.data.lights.new(name, 'SPOT'); li.energy = energy; li.color = color; li.spot_size = math.radians(angle); li.spot_blend = blend
+    li.shadow_soft_size = size; li.use_shadow = shadow
+    ob = bpy.data.objects.new(name, li); ob.location = loc; link(ob)
+    ob.rotation_euler = (Vector(target) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
+    return ob
+
+
+def point(loc, energy=100, color=(1, 0.6, 0.3), size=0.1, shadow=False, name='Punkt'):
+    li = bpy.data.lights.new(name, 'POINT'); li.energy = energy; li.color = color; li.shadow_soft_size = size; li.use_shadow = shadow
+    ob = bpy.data.objects.new(name, li); ob.location = loc; link(ob)
+    return ob
+
+
+def area(loc, target, energy=200, size=2.0, color=(1, 1, 1), shadow=True, name='Flaeche'):
+    li = bpy.data.lights.new(name, 'AREA'); li.energy = energy; li.size = size; li.color = color; li.use_shadow = shadow
+    ob = bpy.data.objects.new(name, li); ob.location = loc; link(ob)
+    ob.rotation_euler = (Vector(target) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
+    return ob
+
+
+def flicker(light_ob, base, amp=0.25, speed=0.9, seed=0):
+    drv(light_ob.data, 'energy', f'{base}*(1+{amp}*sin(frame*{speed:.3f}+{seed})*sin(frame*{speed * 2.71:.3f}+{seed * 3}))')
+
+
+def sun(rot_deg=(60, 0, -40), energy=3.0, color=(1, 0.9, 0.8), angle=2.0, name='Sonne'):
+    li = bpy.data.lights.new(name, 'SUN'); li.energy = energy; li.color = color; li.angle = math.radians(angle)
+    ob = bpy.data.objects.new(name, li); ob.rotation_euler = tuple(math.radians(a) for a in rot_deg); link(ob)
+    return ob
+
+
+# ---------------------------------------------------------------- Kamera v2
+def cam_path(cam, keys, bob=0.0, bob_freq=1.9, shake=0.0, sway=0.0, interp='BEZIER'):
+    """keys: (frame, pos, target[, roll_deg]). Rotation per Keyframe aus Blickziel; Kopfwippen + Hand-/Atembewegung."""
+    prev = None
+    for k in keys:
+        f, pos, tgt = k[0], Vector(k[1]), Vector(k[2]); roll = math.radians(k[3]) if len(k) > 3 else 0.0
+        cam.location = pos
+        q = (tgt - pos).to_track_quat('-Z', 'Y')
+        e = q.to_euler('XYZ', prev) if prev is not None else q.to_euler('XYZ')
+        if roll:
+            from mathutils import Matrix
+            m = e.to_matrix() @ Matrix.Rotation(roll, 3, 'Z'); e = m.to_euler('XYZ', prev or e)
+        cam.rotation_euler = e; prev = e.copy()
+        cam.keyframe_insert('location', frame=f); cam.keyframe_insert('rotation_euler', frame=f)
+    fcs = _fcurves(cam.animation_data.action)
+    for fc in fcs:
+        for kp in fc.keyframe_points:
+            kp.interpolation = interp
+            if interp == 'BEZIER': kp.handle_left_type = kp.handle_right_type = 'AUTO_CLAMPED'
+    for fc in fcs:
+        if bob and fc.data_path == 'location' and fc.array_index == 2:
+            m = fc.modifiers.new('FNGENERATOR'); m.function_type = 'SIN'; m.amplitude = bob
+            m.phase_multiplier = 2 * math.pi * bob_freq / 24; m.use_additive = True
+        if fc.data_path == 'rotation_euler' and (shake or sway):
+            if shake:
+                m = fc.modifiers.new('NOISE'); m.scale = 14; m.strength = shake; m.phase = 13 * fc.array_index + 3
+            if sway:
+                m = fc.modifiers.new('FNGENERATOR'); m.function_type = 'SIN'; m.amplitude = sway * (1.0 if fc.array_index != 1 else 0.4)
+                m.phase_multiplier = 2 * math.pi / (96 / (1 + fc.array_index % 2)); m.phase_offset = fc.array_index; m.use_additive = True
+    return cam
+
+
+def frames(sc, f0, f1):
+    sc.frame_start, sc.frame_end = f0, f1
+
+
+def render_clip(name, f0, f1, outdir=None, step=1):
+    outdir = outdir or _os.environ.get('RENDER_DIR', '/home/user/render')
+    sc = bpy.context.scene
+    d = _os.path.join(outdir, name); _os.makedirs(d, exist_ok=True)
+    # vorhandene Frames überspringen (Wiederaufnahme)
+    for f in range(f0, f1 + 1, step):
+        fp = _os.path.join(d, f'{f:04d}.png')
+        if _os.path.exists(fp) and _os.path.getsize(fp) > 0: continue
+        sc.frame_set(f); sc.render.filepath = fp
+        bpy.ops.render.render(write_still=True)
+
+
+def sleeper(x, y, rot=0.0, length=1.7, name='Schlaefer', seed=0, blanket=(0.12, 0.1, 0.08), child=False, z=0.0, sitting=False):
+    rr = random.Random(seed)
+    k = 0.7 if child else 1.0
+    m = mat_simple(name + '_decke', blanket, rough=0.95, noise=0.6, noise_scale=12)
+    bm = bmesh.new()
+    if sitting:
+        bm_cyl(bm, (0, 0, 0), 0.32 * k, 0.2 * k, 0.75 * k, 12, 0)
+        sp = bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=0.11 * k)
+        for v in sp['verts']: v.co += Vector((0.0, 0.08 * k, 0.83 * k))
+        for f in {f for v in sp['verts'] for f in v.link_faces}: f.material_index = 1
+        bm_box(bm, (0, 0.3 * k, 0.12 * k), (0.5 * k, 0.6 * k, 0.24 * k), 0)
+    else:
+        r = bmesh.ops.create_cube(bm, size=1.0)
+        bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=4, use_grid_fill=True)
+        for v in bm.verts:
+            v.co = Vector((v.co.x * length * k, v.co.y * 0.55 * k, (v.co.z + 0.5) * 0.28 * k))
+            v.co.z += rr.uniform(-0.03, 0.04) + 0.06 * math.cos(v.co.x * 3.1 / k)
+            v.co.y += rr.uniform(-0.03, 0.03)
+            if v.co.z > 0.05: v.co.z *= 1.0 - 0.25 * (abs(v.co.y) / (0.3 * k))
+        sp = bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=0.11 * k)
+        for v in sp['verts']: v.co += Vector((length * k / 2 + 0.05, 0, 0.12 * k))
+        for f in {f for v in sp['verts'] for f in v.link_faces}: f.material_index = 1
+    ob = obj_from_bm(bm, name, [m, mats()['skin']])
+    for p in ob.data.polygons: p.use_smooth = True
+    sub = ob.modifiers.new('sub', 'SUBSURF'); sub.levels = 1; sub.render_levels = 1
+    ob.location = (x, y, z); ob.rotation_euler = (0, 0, rot)
+    # Atmen
+    drv(ob, 'scale', f'1+0.025*sin(frame*0.16+{seed})', 2)
+    return ob
+
+
+def straw(x, y, w=2.0, d=1.0, name='Stroh', seed=0):
+    rr = random.Random(seed)
+    m = mat_simple(name + '_m', (0.32, 0.24, 0.1), rough=0.9, noise=0.8, noise_scale=60)
+    bm = bmesh.new()
+    for i in range(int(w * d * 90)):
+        c = (rr.uniform(-w / 2, w / 2), rr.uniform(-d / 2, d / 2), rr.uniform(0.0, 0.1))
+        bm_box(bm, c, (0.25, 0.006, 0.006), 0, rot_z=rr.uniform(0, math.pi))
+    bm_box(bm, (0, 0, 0.03), (w, d, 0.06), 0)
+    ob = obj_from_bm(bm, name, [m]); ob.location = (x, y, 0)
+    return ob
+
+
+def run_clips(CLIPS, cams):
+    """CLIPS: name -> (move_start, move_end, rest_end). Aufruf: script.py -- name [name ...] | all | still name frame"""
+    import sys
+    args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+    sc = bpy.context.scene
+    if args and args[0] == 'stills':   # stills c08 1 c09 300 ...
+        for i in range(1, len(args) - 1, 2):
+            name, f = args[i], int(args[i + 1]); sc.camera = cams[name]
+            still(f'/tmp/claude-0/s/880449286303/scratchpad/{name}_{f}.png', f)
+        return
+    if args and args[0] == 'still':
+        name, f = args[1], int(args[2]); sc.camera = cams[name]
+        out = args[3] if len(args) > 3 else f'/tmp/claude-0/s/880449286303/scratchpad/{name}_{f}.png'
+        still(out, f); return
+    names = list(CLIPS) if (not args or args[0] == 'all') else args
+    for n in names:
+        a, b, c = CLIPS[n]; sc.camera = cams[n]
+        render_clip(n, a, b)
+        render_clip(n, b + 1, c, step=2)
+
+
+def mat_facade(name='Fassade', wall=(0.3, 0.12, 0.07), win_w=2.4, floor_h=3.4, lit=(1.0, 0.55, 0.2), lit_str=4.0, soot=0.7, glass=(0.02, 0.02, 0.025), bias=0.55):
+    """Fassade mit prozeduralen Fensterreihen (zufällig beleuchtet) – für Fernsicht."""
+    m, nt, out = _mat(name); N, L = nt.nodes, nt.links
+    vec, z = _wallcoord(nt, 1.0)
+    br = N.new('ShaderNodeTexBrick'); br.offset = 0.0; br.squash = 1.0
+    br.inputs['Scale'].default_value = 1.0
+    br.inputs['Brick Width'].default_value = win_w; br.inputs['Row Height'].default_value = floor_h
+    br.inputs['Mortar Size'].default_value = floor_h * 0.3; br.inputs['Mortar Smooth'].default_value = 0.0
+    br.inputs['Bias'].default_value = bias
+    br.inputs['Color1'].default_value = (*glass, 1); br.inputs['Color2'].default_value = (*lit, 1)
+    br.inputs['Mortar'].default_value = (0, 0, 0, 1)
+    L.new(vec, br.inputs['Vector'])
+    nz = N.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 0.4; nz.inputs['Detail'].default_value = 6; L.new(vec, nz.inputs['Vector'])
+    zr = N.new('ShaderNodeMapRange'); zr.inputs['From Min'].default_value = 0; zr.inputs['From Max'].default_value = 25; L.new(z, zr.inputs[0])
+    wc = N.new('ShaderNodeMix'); wc.data_type = 'RGBA'; wc.blend_type = 'MULTIPLY'; wc.inputs['A'].default_value = (*wall, 1)
+    L.new(nz.outputs['Color'], wc.inputs['B']); wc.inputs['Factor'].default_value = soot
+    base = N.new('ShaderNodeMix'); base.data_type = 'RGBA'
+    L.new(br.outputs['Fac'], base.inputs['Factor']); L.new(br.outputs['Color'], base.inputs['A']); L.new(wc.outputs['Result'], base.inputs['B'])
+    # Emission nur dort, wo Fenster hell sind
+    sepc = N.new('ShaderNodeSeparateColor'); L.new(br.outputs['Color'], sepc.inputs[0])
+    inv = N.new('ShaderNodeMath'); inv.operation = 'SUBTRACT'; inv.inputs[0].default_value = 1.0; L.new(br.outputs['Fac'], inv.inputs[1])
+    em = N.new('ShaderNodeMath'); em.operation = 'MULTIPLY'; L.new(sepc.outputs[0], em.inputs[0]); L.new(inv.outputs[0], em.inputs[1])
+    ems = N.new('ShaderNodeMath'); ems.operation = 'MULTIPLY'; ems.inputs[1].default_value = lit_str; L.new(em.outputs[0], ems.inputs[0])
+    bs = N.new('ShaderNodeBsdfPrincipled'); L.new(base.outputs['Result'], bs.inputs['Base Color']); bs.inputs['Roughness'].default_value = 0.8
+    bs.inputs['Emission Color'].default_value = (*lit, 1); L.new(ems.outputs[0], bs.inputs['Emission Strength'])
+    L.new(bs.outputs[0], out.inputs['Surface'])
+    return m
+
+
+def mat_foliage(name='Laub', c=(0.06, 0.12, 0.04), scale=3.0):
+    m, nt, out = _mat(name); N, L = nt.nodes, nt.links
+    _, p = _pos(nt, 1.0)
+    nz = N.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = scale; nz.inputs['Detail'].default_value = 8; L.new(p, nz.inputs['Vector'])
+    ramp = N.new('ShaderNodeValToRGB'); L.new(nz.outputs['Fac'], ramp.inputs[0])
+    ramp.color_ramp.elements[0].color = (c[0] * .4, c[1] * .4, c[2] * .4, 1); ramp.color_ramp.elements[1].color = (c[0] * 1.6, c[1] * 1.5, c[2] * 1.3, 1)
+    bs = N.new('ShaderNodeBsdfPrincipled'); L.new(ramp.outputs[0], bs.inputs['Base Color']); bs.inputs['Roughness'].default_value = 0.85
+    b = N.new('ShaderNodeBump'); b.inputs['Strength'].default_value = 0.8; L.new(nz.outputs['Fac'], b.inputs['Height']); L.new(b.outputs['Normal'], bs.inputs['Normal'])
+    L.new(bs.outputs[0], out.inputs['Surface'])
+    return m
+
+
+def instance(src, loc, rot_z=0.0, scale=1.0, name=None):
+    ob = bpy.data.objects.new(name or src.name + '_i', src.data)
+    ob.location = loc; ob.rotation_euler = (0, 0, rot_z); ob.scale = (scale, scale, scale)
+    link(ob); return ob
