@@ -9,3 +9,6 @@ build/deck_raw*
 build/deck_test.pptx
 build/sprechzettel.*
 build/raw_fetch*.out
+build/deck_v2_*
+build/qa2/
+**/__pycache__/
