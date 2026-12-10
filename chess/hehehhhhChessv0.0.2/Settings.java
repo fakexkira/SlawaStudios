@@ -13,6 +13,11 @@ final class Settings {
     String preferredGambit = "";
     /** 0 = nach Uhr (automatisch), sonst feste Sekunden pro Zug. */
     int engineSeconds = 0;
+    /** Index in TEMPO_NAMES: wie lange die KI bei "automatisch" hoechstens nachdenkt. */
+    int tempo = 1;
+    boolean sound = true;
+    /** Vorzuege: waehrend die KI rechnet, kann man schon den naechsten eigenen Zug eingeben. */
+    boolean premoves = true;
     boolean backgroundAnalysis = true;
 
     // ---- Partie
@@ -36,6 +41,11 @@ final class Settings {
     int threads = Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors() - 1));
     int hashMb = 256;
 
+    static final String[] TEMPO_NAMES = {"Blitzschnell (~0,3 s pro Zug)", "Schnell (~1 s pro Zug)",
+            "Normal (~3 s pro Zug)", "Gruendlich (~8 s pro Zug)", "Turnier (nach Uhr wie im Engine-Turnier)"};
+    /** Obergrenze je Zug in ms, -1 = nur nach Uhr. */
+    static final int[] TEMPO_CAP_MS = {300, 1000, 3000, 8000, -1};
+
     static final String[] THEME_NAMES = {"Gruen (Turnier)", "Holz", "Blau", "Grau", "Lila", "Nacht"};
     static final java.awt.Color[][] THEMES = {
         {new java.awt.Color(238, 238, 210), new java.awt.Color(118, 150, 86)},
@@ -52,7 +62,7 @@ final class Settings {
     Settings copy() {
         Settings s = new Settings();
         s.difficulty = difficulty; s.customElo = customElo; s.style = style; s.opponent = opponent;
-        s.useBook = useBook; s.preferredGambit = preferredGambit; s.engineSeconds = engineSeconds;
+        s.useBook = useBook; s.preferredGambit = preferredGambit; s.engineSeconds = engineSeconds; s.tempo = tempo; s.sound = sound; s.premoves = premoves;
         s.backgroundAnalysis = backgroundAnalysis; s.clockMinutes = clockMinutes; s.incrementSeconds = incrementSeconds;
         s.autoQueen = autoQueen; s.confirmMoves = confirmMoves; s.twoPlayers = twoPlayers; s.theme = theme;
         s.showCoordinates = showCoordinates; s.showLegalMoves = showLegalMoves; s.showLastMove = showLastMove;
@@ -76,6 +86,9 @@ final class Settings {
             s.useBook = p.getBoolean("useBook", s.useBook);
             s.preferredGambit = p.get("preferredGambit", s.preferredGambit);
             s.engineSeconds = clamp(p.getInt("engineSeconds", s.engineSeconds), 0, 600);
+            s.tempo = clamp(p.getInt("tempo", s.tempo), 0, TEMPO_NAMES.length - 1);
+            s.sound = p.getBoolean("sound", s.sound);
+            s.premoves = p.getBoolean("premoves", s.premoves);
             s.backgroundAnalysis = p.getBoolean("backgroundAnalysis", s.backgroundAnalysis);
             s.clockMinutes = clamp(p.getInt("clockMinutes", s.clockMinutes), 0, 600);
             s.incrementSeconds = clamp(p.getInt("incrementSeconds", s.incrementSeconds), 0, 600);
@@ -108,6 +121,9 @@ final class Settings {
             p.put("preferredGambit", preferredGambit);
             p.putInt("engineSeconds", engineSeconds);
             p.putBoolean("backgroundAnalysis", backgroundAnalysis);
+            p.putInt("tempo", tempo);
+            p.putBoolean("sound", sound);
+            p.putBoolean("premoves", premoves);
             p.putInt("clockMinutes", clockMinutes);
             p.putInt("incrementSeconds", incrementSeconds);
             p.putBoolean("autoQueen", autoQueen);

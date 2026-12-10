@@ -3,22 +3,30 @@ import java.awt.*;
 import java.awt.event.*;
 import java.awt.geom.*;
 
-/** Zeichnet das Brett. Zuege per Klick-Klick oder Ziehen und Loslassen (Drag and Drop). */
+/**
+ * Das Schachbrett.
+ *  - Ziehen per Klick-Klick oder Drag and Drop, Vorzuege (Premoves) werden rot markiert.
+ *  - Rechte Maustaste: ziehen = Pfeil, klicken = Feld markieren (wie auf lichess). Linksklick loescht sie.
+ *  - Umwandlungsauswahl, Partie-Ende-Karte und kurze Hinweise werden direkt auf dem Brett gezeichnet.
+ */
 final class BoardPanel extends JPanel {
     interface SquareListener {
         void clicked(int row, int col);
-        /** Figur wurde von (fr,fc) nach (tr,tc) gezogen. */
         void dropped(int fromRow, int fromCol, int toRow, int toCol);
-        /** Darf die Figur auf diesem Feld gezogen werden? */
         boolean canDrag(int row, int col);
+        /** Rechtsklick (ohne Ziehen): z.B. Vorzug oder Auswahl aufheben. */
+        void rightClicked();
     }
 
     private GameState state;
     private final SquareListener listener;
+    private Settings settings;
     private int selectedRow = -1, selectedCol = -1;
     private java.util.List<Move> targets = new java.util.ArrayList<Move>();
     private Move lastMove;
     private boolean flipped, inputEnabled = true;
+
+    // Animation
     private Piece animatedPiece;
     private int animFromRow, animFromCol, animToRow, animToCol;
     private double animationProgress;
@@ -26,52 +34,98 @@ final class BoardPanel extends JPanel {
     private Runnable animationDone;
 
     // Ziehen mit der Maus
-    private int dragRow = -1, dragCol = -1, dragX, dragY;
+    private int dragRow = -1, dragCol = -1, dragX, dragY, pressX, pressY;
     private boolean dragging;
-    private int pressX, pressY;
+    private int[] hoverSquare;
 
-    // Pfeile: [fromRow, fromCol, toRow, toCol] mit Farbe
+    // Pfeile: Engine/Tipp (programmatisch) und eigene Markierungen (rechte Maustaste)
     private final java.util.List<int[]> arrows = new java.util.ArrayList<int[]>();
     private final java.util.List<Color> arrowColors = new java.util.ArrayList<Color>();
-    private int[] pendingHighlight;   // Zug wartet auf Bestaetigung
+    private final java.util.List<int[]> userArrows = new java.util.ArrayList<int[]>();
+    private final java.util.Set<Integer> userMarks = new java.util.HashSet<Integer>();
+    private int[] rightPress, rightCurrent;
 
-    private Settings settings;
+    private int[] pendingHighlight, premove;
+
+    // Overlays
+    private int promoRow = -1, promoCol = -1; private Side promoSide;
+    private java.util.function.Consumer<PieceType> promoCallback;
+    private String overlayTitle, overlaySubtitle; private String[] overlayButtons; private java.util.function.IntConsumer overlayCallback;
+    private Rectangle[] overlayButtonRects = new Rectangle[0];
+    private String toast; private long toastUntil; private Timer toastTimer;
+
+    private static final Color LAST_MOVE = new Color(255, 236, 90, 115), SELECTED = new Color(255, 236, 90, 150),
+            PREMOVE = new Color(220, 60, 60, 120), PENDING = new Color(90, 160, 255, 140), USER_ARROW = new Color(21, 120, 27, 200),
+            USER_MARK = new Color(21, 120, 27, 210);
 
     BoardPanel(GameState state, Settings settings, SquareListener listener) {
         this.state = state; this.settings = settings; this.listener = listener;
-        setBackground(new Color(38, 37, 34));
+        setOpaque(false);
         setPreferredSize(new Dimension(720, 720));
         MouseAdapter mouse = new MouseAdapter() {
             public void mousePressed(MouseEvent e) {
-                if (!inputEnabled || SwingUtilities.isRightMouseButton(e)) return;
-                int[] square = squareAt(e.getX(), e.getY());
-                if (square == null) return;
-                pressX = e.getX(); pressY = e.getY();
-                if (BoardPanel.this.listener.canDrag(square[0], square[1])) {
-                    dragRow = square[0]; dragCol = square[1]; dragX = e.getX(); dragY = e.getY(); dragging = false;
+                if (handleOverlayClick(e)) return;
+                int[] sq = squareAt(e.getX(), e.getY());
+                if (SwingUtilities.isRightMouseButton(e)) {
+                    rightPress = sq; rightCurrent = sq;
+                    dragRow = dragCol = -1; dragging = false;
+                    return;
                 }
-                BoardPanel.this.listener.clicked(square[0], square[1]);
+                if (!userArrows.isEmpty() || !userMarks.isEmpty()) { userArrows.clear(); userMarks.clear(); repaint(); }
+                if (!inputEnabled || sq == null) return;
+                pressX = e.getX(); pressY = e.getY();
+                if (BoardPanel.this.listener.canDrag(sq[0], sq[1])) {
+                    dragRow = sq[0]; dragCol = sq[1]; dragX = e.getX(); dragY = e.getY(); dragging = false;
+                }
+                BoardPanel.this.listener.clicked(sq[0], sq[1]);
             }
             public void mouseDragged(MouseEvent e) {
+                if (rightPress != null) {
+                    int[] sq = squareAt(e.getX(), e.getY());
+                    if (sq != null && (rightCurrent == null || sq[0] != rightCurrent[0] || sq[1] != rightCurrent[1])) { rightCurrent = sq; repaint(); }
+                    return;
+                }
                 if (dragRow < 0) return;
-                if (!dragging && Math.abs(e.getX() - pressX) + Math.abs(e.getY() - pressY) < 6) return;
-                dragging = true; dragX = e.getX(); dragY = e.getY(); repaint();
+                if (!dragging && Math.abs(e.getX() - pressX) + Math.abs(e.getY() - pressY) < 5) return;
+                dragging = true; dragX = e.getX(); dragY = e.getY();
+                hoverSquare = squareAt(e.getX(), e.getY());
+                repaint();
             }
             public void mouseReleased(MouseEvent e) {
+                if (SwingUtilities.isRightMouseButton(e) && rightPress != null) {
+                    int[] from = rightPress, to = squareAt(e.getX(), e.getY());
+                    rightPress = rightCurrent = null;
+                    if (from != null && to != null) {
+                        if (from[0] == to[0] && from[1] == to[1]) {
+                            Integer key = from[0] * 8 + from[1];
+                            if (!userMarks.remove(key)) userMarks.add(key);
+                            BoardPanel.this.listener.rightClicked();
+                        } else toggleUserArrow(new int[]{from[0], from[1], to[0], to[1]});
+                    }
+                    repaint();
+                    return;
+                }
                 if (dragRow < 0) return;
                 int fr = dragRow, fc = dragCol;
                 boolean wasDragging = dragging;
-                dragRow = dragCol = -1; dragging = false;
+                dragRow = dragCol = -1; dragging = false; hoverSquare = null;
                 repaint();
                 if (!wasDragging || !inputEnabled) return;
-                int[] square = squareAt(e.getX(), e.getY());
-                if (square != null && (square[0] != fr || square[1] != fc))
-                    BoardPanel.this.listener.dropped(fr, fc, square[0], square[1]);
+                int[] sq = squareAt(e.getX(), e.getY());
+                if (sq != null && (sq[0] != fr || sq[1] != fc)) BoardPanel.this.listener.dropped(fr, fc, sq[0], sq[1]);
             }
         };
         addMouseListener(mouse);
         addMouseMotionListener(mouse);
     }
+
+    private void toggleUserArrow(int[] a) {
+        for (int i = 0; i < userArrows.size(); i++)
+            if (java.util.Arrays.equals(userArrows.get(i), a)) { userArrows.remove(i); return; }
+        userArrows.add(a);
+    }
+
+    // ====================================================================== Zustand
 
     void setSettings(Settings s) { settings = s; repaint(); }
     void setState(GameState newState) { state = newState; repaint(); }
@@ -85,8 +139,9 @@ final class BoardPanel extends JPanel {
     void setFlipped(boolean flipped) { this.flipped = flipped; repaint(); }
     boolean isFlipped() { return flipped; }
     void setPendingHighlight(Move m) { pendingHighlight = m == null ? null : new int[]{m.fromRow, m.fromCol, m.toRow, m.toCol}; repaint(); }
-
+    void setPremove(int[] p) { premove = p; repaint(); }
     void clearArrows() { arrows.clear(); arrowColors.clear(); repaint(); }
+    void clearUserMarks() { userArrows.clear(); userMarks.clear(); repaint(); }
     void addArrow(Move m, Color color) {
         if (m == null) return;
         arrows.add(new int[]{m.fromRow, m.fromCol, m.toRow, m.toCol});
@@ -94,17 +149,60 @@ final class BoardPanel extends JPanel {
         repaint();
     }
 
-    void stopAnimation() {
-        if (animationTimer != null) {
-            animationTimer.stop();
-            animationTimer = null;
-            animatedPiece = null;
-            Runnable done = animationDone;
-            animationDone = null;
-            repaint();
-            if (done != null) done.run();
-        }
+    // ====================================================================== Overlays
+
+    void showPromotion(int row, int col, Side side, java.util.function.Consumer<PieceType> callback) {
+        promoRow = row; promoCol = col; promoSide = side; promoCallback = callback; repaint();
     }
+
+    void showResult(String title, String subtitle, String[] buttons, java.util.function.IntConsumer callback) {
+        overlayTitle = title; overlaySubtitle = subtitle; overlayButtons = buttons; overlayCallback = callback; repaint();
+    }
+
+    void hideResult() { overlayTitle = null; overlayButtons = null; overlayCallback = null; overlayButtonRects = new Rectangle[0]; repaint(); }
+    boolean resultVisible() { return overlayTitle != null; }
+
+    void toast(String text) {
+        toast = text; toastUntil = System.currentTimeMillis() + 1900;
+        if (toastTimer == null) {
+            toastTimer = new Timer(40, e -> { if (System.currentTimeMillis() > toastUntil + 300) { toast = null; toastTimer.stop(); } repaint(); });
+        }
+        toastTimer.restart();
+        repaint();
+    }
+
+    private static final PieceType[] PROMO = {PieceType.QUEEN, PieceType.KNIGHT, PieceType.ROOK, PieceType.BISHOP};
+
+    private boolean handleOverlayClick(MouseEvent e) {
+        if (promoCallback != null) {
+            int size = squarePixels(), x = boardLeft() + displayCol(promoCol) * size;
+            int dir = displayRow(promoRow) == 0 ? 1 : -1, y0 = boardTop() + displayRow(promoRow) * size;
+            PieceType chosen = null;
+            for (int i = 0; i < 4; i++) {
+                int y = y0 + dir * i * size;
+                if (new Rectangle(x, y, size, size).contains(e.getPoint())) chosen = PROMO[i];
+            }
+            java.util.function.Consumer<PieceType> cb = promoCallback;
+            promoCallback = null; promoRow = promoCol = -1; repaint();
+            cb.accept(chosen);
+            return true;
+        }
+        if (overlayTitle != null) {
+            for (int i = 0; i < overlayButtonRects.length; i++) {
+                if (overlayButtonRects[i] != null && overlayButtonRects[i].contains(e.getPoint())) {
+                    java.util.function.IntConsumer cb = overlayCallback;
+                    hideResult();
+                    if (cb != null) cb.accept(i);
+                    return true;
+                }
+            }
+            hideResult();
+            return true;
+        }
+        return false;
+    }
+
+    // ====================================================================== Animation
 
     /** Bricht eine laufende Animation ab, ohne ihren Abschluss-Callback auszufuehren. */
     void cancelAnimation() {
@@ -113,106 +211,206 @@ final class BoardPanel extends JPanel {
     }
 
     void animate(Piece piece, Move move, final Runnable finished) {
-        stopAnimation();
+        cancelAnimation();
         final int duration = settings == null ? 190 : settings.animationMs;
         if (duration <= 0) { repaint(); finished.run(); return; }
         animatedPiece = piece; animFromRow = move.fromRow; animFromCol = move.fromCol;
         animToRow = move.toRow; animToCol = move.toCol; animationProgress = 0;
         animationDone = finished;
         final long started = System.currentTimeMillis();
-        final Timer timer = new Timer(15, null);
+        final Timer timer = new Timer(10, null);
         animationTimer = timer;
-        timer.addActionListener(new ActionListener() {
-            public void actionPerformed(ActionEvent event) {
-                animationProgress = Math.min(1.0, (System.currentTimeMillis() - started) / (double) duration);
-                repaint();
-                if (animationProgress >= 1.0 && animationTimer == timer) {
-                    timer.stop(); animationTimer = null; animatedPiece = null; repaint();
-                    Runnable done = animationDone; animationDone = null;
-                    if (done != null) done.run();
-                }
+        timer.addActionListener(event -> {
+            animationProgress = Math.min(1.0, (System.currentTimeMillis() - started) / (double) duration);
+            repaint();
+            if (animationProgress >= 1.0 && animationTimer == timer) {
+                timer.stop(); animationTimer = null; animatedPiece = null; repaint();
+                Runnable done = animationDone; animationDone = null;
+                if (done != null) done.run();
             }
         });
         timer.start();
     }
 
-    private int boardPixels() { return Math.max(80, Math.min(getWidth(), getHeight()) - 54); }
-    private int squarePixels() { return boardPixels() / 8; }
+    // ====================================================================== Geometrie
+
+    private int squarePixels() { return Math.max(10, (Math.min(getWidth(), getHeight()) - 2) / 8); }
     private int boardLeft() { return (getWidth() - squarePixels() * 8) / 2; }
     private int boardTop() { return (getHeight() - squarePixels() * 8) / 2; }
     private int displayRow(int modelRow) { return flipped ? 7 - modelRow : modelRow; }
     private int displayCol(int modelCol) { return flipped ? 7 - modelCol : modelCol; }
 
     private int[] squareAt(int x, int y) {
-        int size = squarePixels(), col = (x - boardLeft()) / size, row = (y - boardTop()) / size;
-        if (x < boardLeft() || y < boardTop() || col < 0 || col > 7 || row < 0 || row > 7) return null;
+        int size = squarePixels();
+        if (x < boardLeft() || y < boardTop()) return null;
+        int col = (x - boardLeft()) / size, row = (y - boardTop()) / size;
+        if (col < 0 || col > 7 || row < 0 || row > 7) return null;
         return new int[]{flipped ? 7 - row : row, flipped ? 7 - col : col};
     }
 
+    private static boolean on(int[] a, int r, int c) { return a != null && ((a[0] == r && a[1] == c) || (a[2] == r && a[3] == c)); }
+
+    // ====================================================================== Zeichnen
+
     protected void paintComponent(Graphics graphics) {
-        super.paintComponent(graphics);
-        Graphics2D g = (Graphics2D) graphics.create();
-        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-        int size = squarePixels(), left = boardLeft(), top = boardTop();
-        Color[] theme = Settings.THEMES[settings == null ? 0 : settings.theme];
+        Graphics2D g = (Graphics2D) graphics.create(); Ui.aa(g);
+        int size = squarePixels(), left = boardLeft(), top = boardTop(), full = size * 8;
+        Color[] theme = Settings.THEMES[settings == null ? 0 : Math.max(0, Math.min(Settings.THEMES.length - 1, settings.theme))];
         Color light = theme[0], dark = theme[1];
         boolean showLast = settings == null || settings.showLastMove;
         boolean showTargets = settings == null || settings.showLegalMoves;
-        int[] kingInCheck = null;
-        if (state.isInCheck(state.getTurn())) kingInCheck = findKing(state.getTurn());
-        for (int modelRow = 0; modelRow < 8; modelRow++) for (int modelCol = 0; modelCol < 8; modelCol++) {
-            int row = displayRow(modelRow), col = displayCol(modelCol);
-            int x = left + col * size, y = top + row * size;
-            g.setColor(((modelRow + modelCol) & 1) == 0 ? light : dark); g.fillRect(x, y, size, size);
-            if (showLast && lastMove != null && ((lastMove.fromRow == modelRow && lastMove.fromCol == modelCol)
-                    || (lastMove.toRow == modelRow && lastMove.toCol == modelCol))) {
-                g.setColor(new Color(246, 246, 105, 125)); g.fillRect(x, y, size, size);
+
+        // Schatten und abgerundetes Brett
+        g.setColor(new Color(0, 0, 0, 70));
+        g.fill(new RoundRectangle2D.Float(left + 2, top + 5, full, full, 12, 12));
+        Shape boardClip = new RoundRectangle2D.Float(left, top, full, full, 10, 10);
+        Shape oldClip = g.getClip();
+        g.clip(boardClip);
+
+        int[] kingInCheck = state.isInCheck(state.getTurn()) ? findKing(state.getTurn()) : null;
+        for (int mr = 0; mr < 8; mr++) for (int mc = 0; mc < 8; mc++) {
+            int x = left + displayCol(mc) * size, y = top + displayRow(mr) * size;
+            g.setColor(((mr + mc) & 1) == 0 ? light : dark); g.fillRect(x, y, size, size);
+            if (showLast && lastMove != null && ((lastMove.fromRow == mr && lastMove.fromCol == mc) || (lastMove.toRow == mr && lastMove.toCol == mc))) {
+                g.setColor(LAST_MOVE); g.fillRect(x, y, size, size);
             }
-            if (pendingHighlight != null && ((pendingHighlight[0] == modelRow && pendingHighlight[1] == modelCol)
-                    || (pendingHighlight[2] == modelRow && pendingHighlight[3] == modelCol))) {
-                g.setColor(new Color(90, 160, 255, 140)); g.fillRect(x, y, size, size);
-            }
-            if (selectedRow == modelRow && selectedCol == modelCol) {
-                g.setColor(new Color(255, 215, 55, 130)); g.fillRect(x, y, size, size);
-            }
-            if (kingInCheck != null && kingInCheck[0] == modelRow && kingInCheck[1] == modelCol) {
-                RadialGradientPaint glow = new RadialGradientPaint(new Point2D.Float(x + size / 2f, y + size / 2f), size * 0.62f,
-                        new float[]{0f, 1f}, new Color[]{new Color(255, 30, 30, 200), new Color(255, 30, 30, 0)});
+            if (on(pendingHighlight, mr, mc)) { g.setColor(PENDING); g.fillRect(x, y, size, size); }
+            if (on(premove, mr, mc)) { g.setColor(PREMOVE); g.fillRect(x, y, size, size); }
+            if (selectedRow == mr && selectedCol == mc) { g.setColor(SELECTED); g.fillRect(x, y, size, size); }
+            if (kingInCheck != null && kingInCheck[0] == mr && kingInCheck[1] == mc) {
+                RadialGradientPaint glow = new RadialGradientPaint(new Point2D.Float(x + size / 2f, y + size / 2f), size * 0.7f,
+                        new float[]{0f, 0.45f, 1f}, new Color[]{new Color(255, 20, 20, 235), new Color(230, 20, 20, 160), new Color(230, 20, 20, 0)});
                 Paint old = g.getPaint(); g.setPaint(glow); g.fillRect(x, y, size, size); g.setPaint(old);
             }
-            if (showTargets) for (Move move : targets) if (move.toRow == modelRow && move.toCol == modelCol) {
-                boolean capture = state.get(modelRow, modelCol) != null || move.enPassant;
-                g.setColor(new Color(32, 32, 32, 95));
-                if (capture) { g.setStroke(new BasicStroke(Math.max(4, size / 12))); g.drawOval(x + 5, y + 5, size - 10, size - 10); }
-                else { int d = size / 4; g.fillOval(x + (size - d) / 2, y + (size - d) / 2, d, d); }
-            }
-            Piece p = state.get(modelRow, modelCol);
-            boolean hiddenByAnimation = animatedPiece != null && modelRow == animToRow && modelCol == animToCol;
-            boolean hiddenByDrag = dragging && modelRow == dragRow && modelCol == dragCol;
-            if (p != null && !hiddenByAnimation) {
-                if (hiddenByDrag) {
-                    Composite old = g.getComposite();
-                    g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.3f));
-                    drawPiece(g, p, x, y, size);
-                    g.setComposite(old);
-                } else drawPiece(g, p, x, y, size);
+            if (hoverSquare != null && dragging && hoverSquare[0] == mr && hoverSquare[1] == mc) {
+                g.setColor(new Color(255, 255, 255, 160));
+                g.setStroke(new BasicStroke(Math.max(3f, size / 18f)));
+                float inset = size / 36f + 1.5f;
+                g.draw(new Rectangle2D.Float(x + inset, y + inset, size - 2 * inset, size - 2 * inset));
             }
         }
-        if (settings == null || settings.showCoordinates) drawCoordinates(g, left, top, size);
+        if (settings == null || settings.showCoordinates) drawCoordinates(g, left, top, size, light, dark);
+
+        // Ziele der ausgewaehlten Figur
+        if (showTargets) for (Move move : targets) {
+            int x = left + displayCol(move.toCol) * size, y = top + displayRow(move.toRow) * size;
+            boolean capture = state.get(move.toRow, move.toCol) != null || move.enPassant;
+            g.setColor(new Color(0, 0, 0, 40));
+            if (capture) {
+                Area donut = new Area(new Ellipse2D.Float(x + 1, y + 1, size - 2, size - 2));
+                donut.subtract(new Area(new Ellipse2D.Float(x + size * 0.1f, y + size * 0.1f, size * 0.8f, size * 0.8f)));
+                g.fill(donut);
+            } else {
+                float d = size * 0.32f;
+                g.fill(new Ellipse2D.Float(x + (size - d) / 2, y + (size - d) / 2, d, d));
+            }
+        }
+
+        // Figuren
+        for (int mr = 0; mr < 8; mr++) for (int mc = 0; mc < 8; mc++) {
+            Piece p = state.get(mr, mc);
+            if (p == null) continue;
+            if (animatedPiece != null && mr == animToRow && mc == animToCol) continue;
+            if (promoCallback != null && mr == promoRow && mc == promoCol) continue;
+            int x = left + displayCol(mc) * size, y = top + displayRow(mr) * size;
+            boolean ghost = dragging && mr == dragRow && mc == dragCol;
+            if (ghost) {
+                Composite old = g.getComposite();
+                g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.3f));
+                Ui.drawPiece(g, p.getType(), p.getSide(), x, y, size, false);
+                g.setComposite(old);
+            } else Ui.drawPiece(g, p.getType(), p.getSide(), x, y, size, true);
+        }
+
+        // Eigene Feldmarkierungen
+        g.setStroke(new BasicStroke(Math.max(2.5f, size / 16f)));
+        for (Integer key : userMarks) {
+            int r = key / 8, c = key % 8;
+            int x = left + displayCol(c) * size, y = top + displayRow(r) * size;
+            g.setColor(USER_MARK);
+            float inset = size * 0.06f;
+            g.draw(new Ellipse2D.Float(x + inset, y + inset, size - 2 * inset, size - 2 * inset));
+        }
+        g.setClip(oldClip);
         for (int i = 0; i < arrows.size(); i++) drawArrow(g, arrows.get(i), arrowColors.get(i), left, top, size);
+        for (int[] a : userArrows) drawArrow(g, a, USER_ARROW, left, top, size);
+        if (rightPress != null && rightCurrent != null && (rightPress[0] != rightCurrent[0] || rightPress[1] != rightCurrent[1]))
+            drawArrow(g, new int[]{rightPress[0], rightPress[1], rightCurrent[0], rightCurrent[1]}, new Color(21, 120, 27, 140), left, top, size);
+
+        // Bewegte Figuren
         if (animatedPiece != null) {
-            double eased = animationProgress * animationProgress * (3 - 2 * animationProgress);
+            double t = animationProgress, eased = 1 - Math.pow(1 - t, 3);
             int fromX = left + displayCol(animFromCol) * size, fromY = top + displayRow(animFromRow) * size;
             int toX = left + displayCol(animToCol) * size, toY = top + displayRow(animToRow) * size;
-            drawPiece(g, animatedPiece, (int)(fromX + (toX - fromX) * eased),
-                    (int)(fromY + (toY - fromY) * eased), size);
+            Ui.drawPiece(g, animatedPiece.getType(), animatedPiece.getSide(), fromX + (toX - fromX) * eased,
+                    fromY + (toY - fromY) * eased, size, true);
         }
         if (dragging && dragRow >= 0) {
             Piece p = state.get(dragRow, dragCol);
-            if (p != null) drawPiece(g, p, dragX - size / 2, dragY - size / 2, (int) (size * 1.08));
+            int s = (int) (size * 1.1);
+            if (p != null) Ui.drawPiece(g, p.getType(), p.getSide(), dragX - s / 2.0, dragY - s / 2.0, s, true);
         }
+
+        if (promoCallback != null) drawPromotion(g, left, top, size, full);
+        if (overlayTitle != null) drawResult(g, left, top, full);
+        if (toast != null) drawToast(g, left, top, full);
         g.dispose();
+    }
+
+    private void drawPromotion(Graphics2D g, int left, int top, int size, int full) {
+        g.setColor(new Color(0, 0, 0, 120)); g.fill(new RoundRectangle2D.Float(left, top, full, full, 10, 10));
+        int x = left + displayCol(promoCol) * size;
+        int dir = displayRow(promoRow) == 0 ? 1 : -1, y0 = top + displayRow(promoRow) * size;
+        for (int i = 0; i < 4; i++) {
+            int y = y0 + dir * i * size;
+            g.setColor(i == 0 ? new Color(0xf4f3ee) : new Color(0xe2e0d9));
+            g.fill(new Ellipse2D.Float(x + 3, y + 3, size - 6, size - 6));
+            Ui.drawPiece(g, PROMO[i], promoSide, x + size * 0.1, y + size * 0.1, (int) (size * 0.8), false);
+        }
+    }
+
+    private void drawResult(Graphics2D g, int left, int top, int full) {
+        g.setColor(new Color(0, 0, 0, 110)); g.fill(new RoundRectangle2D.Float(left, top, full, full, 10, 10));
+        int cw = Math.min(full - 40, 360), ch = 190;
+        int cx = left + (full - cw) / 2, cy = top + (full - ch) / 2;
+        g.setColor(new Color(0, 0, 0, 90)); g.fill(new RoundRectangle2D.Float(cx + 3, cy + 6, cw, ch, 18, 18));
+        g.setColor(Ui.PANEL); g.fill(new RoundRectangle2D.Float(cx, cy, cw, ch, 18, 18));
+        g.setColor(Ui.ACCENT_DARK); g.fill(new RoundRectangle2D.Float(cx, cy, cw, 66, 18, 18));
+        g.fillRect(cx, cy + 40, cw, 26);
+        g.setFont(Ui.font(Font.BOLD, 24)); g.setColor(Color.WHITE);
+        FontMetrics fm = g.getFontMetrics();
+        g.drawString(overlayTitle, cx + (cw - fm.stringWidth(overlayTitle)) / 2, cy + 42);
+        g.setFont(Ui.font(Font.PLAIN, 14)); g.setColor(Ui.MUTED);
+        fm = g.getFontMetrics();
+        if (overlaySubtitle != null) g.drawString(overlaySubtitle, cx + (cw - fm.stringWidth(overlaySubtitle)) / 2, cy + 96);
+        int n = overlayButtons == null ? 0 : overlayButtons.length;
+        overlayButtonRects = new Rectangle[n];
+        int bw = n == 0 ? 0 : (cw - 40 - (n - 1) * 10) / n, bh = 42, by = cy + ch - bh - 22;
+        g.setFont(Ui.font(Font.BOLD, 14));
+        fm = g.getFontMetrics();
+        for (int i = 0; i < n; i++) {
+            int bx = cx + 20 + i * (bw + 10);
+            overlayButtonRects[i] = new Rectangle(bx, by, bw, bh);
+            g.setColor(i == 0 ? Ui.ACCENT : Ui.CARD2);
+            g.fill(new RoundRectangle2D.Float(bx, by, bw, bh, 12, 12));
+            g.setColor(Color.WHITE);
+            g.drawString(overlayButtons[i], bx + (bw - fm.stringWidth(overlayButtons[i])) / 2, by + 27);
+        }
+    }
+
+    private void drawToast(Graphics2D g, int left, int top, int full) {
+        long remaining = toastUntil - System.currentTimeMillis();
+        float alpha = remaining > 0 ? 1f : Math.max(0f, 1f + remaining / 300f);
+        if (alpha <= 0) return;
+        g.setFont(Ui.font(Font.BOLD, 14));
+        FontMetrics fm = g.getFontMetrics();
+        int w = fm.stringWidth(toast) + 36, h = 38;
+        int x = left + (full - w) / 2, y = top + full - h - 18;
+        Composite old = g.getComposite();
+        g.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
+        g.setColor(new Color(20, 20, 18, 225)); g.fill(new RoundRectangle2D.Float(x, y, w, h, h, h));
+        g.setColor(Color.WHITE); g.drawString(toast, x + 18, y + 24);
+        g.setComposite(old);
     }
 
     private int[] findKing(Side side) {
@@ -227,114 +425,84 @@ final class BoardPanel extends JPanel {
         double x1 = left + displayCol(a[1]) * size + size / 2.0, y1 = top + displayRow(a[0]) * size + size / 2.0;
         double x2 = left + displayCol(a[3]) * size + size / 2.0, y2 = top + displayRow(a[2]) * size + size / 2.0;
         double angle = Math.atan2(y2 - y1, x2 - x1);
-        double head = size * 0.42, width = size * 0.16;
-        double len = Math.hypot(x2 - x1, y2 - y1) - head * 0.55;
+        double head = size * 0.42, width = size * 0.17;
+        double start = size * 0.28, len = Math.hypot(x2 - x1, y2 - y1) - head * 0.35;
         Path2D path = new Path2D.Double();
-        path.moveTo(0, -width / 2); path.lineTo(len - head * 0.4, -width / 2); path.lineTo(len - head * 0.4, -head / 2);
-        path.lineTo(len + head * 0.45, 0); path.lineTo(len - head * 0.4, head / 2); path.lineTo(len - head * 0.4, width / 2);
-        path.lineTo(0, width / 2); path.closePath();
+        path.moveTo(start, -width / 2); path.lineTo(len - head * 0.7, -width / 2); path.lineTo(len - head * 0.7, -head / 2);
+        path.lineTo(len + head * 0.3, 0); path.lineTo(len - head * 0.7, head / 2); path.lineTo(len - head * 0.7, width / 2);
+        path.lineTo(start, width / 2); path.closePath();
         AffineTransform t = new AffineTransform(); t.translate(x1, y1); t.rotate(angle);
         g.setColor(color);
         g.fill(t.createTransformedShape(path));
     }
 
-    private void drawCoordinates(Graphics2D g, int left, int top, int size) {
-        g.setFont(new Font("SansSerif", Font.BOLD, Math.max(12, size / 6)));
-        g.setColor(new Color(210, 210, 205));
+    /** Koordinaten innen am Rand, jeweils in der Farbe des anderen Feldes. */
+    private void drawCoordinates(Graphics2D g, int left, int top, int size, Color light, Color dark) {
+        g.setFont(Ui.font(Font.BOLD, Math.max(10, size / 7f)));
         FontMetrics fm = g.getFontMetrics();
         for (int d = 0; d < 8; d++) {
             int modelCol = flipped ? 7 - d : d, modelRow = flipped ? 7 - d : d;
-            String file = String.valueOf((char)('a' + modelCol));
-            String rank = String.valueOf((char)('8' - modelRow));
-            int x = left + d * size + (size - fm.stringWidth(file)) / 2;
-            g.drawString(file, x, top + size * 8 + fm.getAscent() + 5);
-            int y = top + d * size + (size + fm.getAscent()) / 2 - 2;
-            g.drawString(rank, left - fm.stringWidth(rank) - 9, y);
+            String file = String.valueOf((char) ('a' + modelCol));
+            String rank = String.valueOf((char) ('8' - modelRow));
+            int bottomModelRow = flipped ? 0 : 7, leftModelCol = flipped ? 7 : 0;
+            g.setColor(((bottomModelRow + modelCol) & 1) == 0 ? dark : light);
+            g.drawString(file, left + d * size + size - fm.stringWidth(file) - size / 16, top + 8 * size - size / 16 - fm.getDescent() + 1);
+            g.setColor(((modelRow + leftModelCol) & 1) == 0 ? dark : light);
+            g.drawString(rank, left + size / 16 + 1, top + d * size + fm.getAscent() + size / 32);
         }
-    }
-
-    private static Font pieceFont;
-    private static int pieceFontSize = -1;
-
-    private void drawPiece(Graphics2D g, Piece piece, int x, int y, int size) {
-        int fontSize = Math.max(28, (int)(size * .78));
-        if (pieceFont == null || pieceFontSize != fontSize) {
-            pieceFont = new Font(pickFontFamily(), Font.PLAIN, fontSize);
-            pieceFontSize = fontSize;
-        }
-        // Immer die gefuellte Figurform nehmen und selbst einfaerben: weisse Figuren bekommen eine
-        // weisse Fuellung mit dunklem Rand (die hohlen Weiss-Zeichen sehen in vielen Schriften blass aus).
-        String symbol = new Piece(piece.getType(), Side.BLACK).symbol();
-        java.awt.font.GlyphVector gv = pieceFont.createGlyphVector(g.getFontRenderContext(), symbol);
-        java.awt.Rectangle bounds = gv.getVisualBounds().getBounds();
-        float px = x + (size - bounds.width) / 2f - bounds.x;
-        float py = y + (size - bounds.height) / 2f - bounds.y;
-        Shape shape = gv.getOutline(px, py);
-        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        g.setColor(new Color(0, 0, 0, 70));
-        g.fill(java.awt.geom.AffineTransform.getTranslateInstance(2, 3).createTransformedShape(shape));
-        boolean white = piece.getSide() == Side.WHITE;
-        g.setColor(white ? new Color(252, 252, 248) : new Color(32, 32, 30));
-        g.fill(shape);
-        g.setStroke(new BasicStroke(Math.max(1.2f, size / 48f), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-        g.setColor(white ? new Color(25, 25, 25) : new Color(110, 110, 105));
-        g.draw(shape);
-        g.setStroke(new BasicStroke(1f));
-    }
-
-    private static String family;
-    private static String pickFontFamily() {
-        if (family != null) return family;
-        String[] preferred = {"Segoe UI Symbol", "DejaVu Sans", "Noto Sans Symbols2", "Arial Unicode MS", "SansSerif"};
-        java.util.Set<String> available = new java.util.HashSet<String>(java.util.Arrays.asList(
-                GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames()));
-        for (String f : preferred) if (available.contains(f) && new Font(f, Font.PLAIN, 20).canDisplay('♚')) { family = f; return f; }
-        family = "SansSerif";
-        return family;
     }
 }
 
-/** Bewertungsbalken: weisser Anteil = Gewinnchance fuer Weiss. */
+/** Bewertungsbalken: weisser Anteil = Gewinnchance fuer Weiss, gleitet weich zum neuen Wert. */
 final class EvalBar extends JComponent {
-    private double whiteShare = 0.5;
+    private double target = 0.5, shown = 0.5;
     private String text = "0.0";
     private boolean flipped;
+    private final Timer timer;
 
-    EvalBar() { setPreferredSize(new Dimension(26, 400)); setToolTipText("Bewertung (Engine)"); }
+    EvalBar() {
+        setPreferredSize(new Dimension(24, 400));
+        setToolTipText("Bewertung (Engine)");
+        timer = new Timer(16, e -> {
+            double diff = target - shown;
+            if (Math.abs(diff) < 0.002) { shown = target; ((Timer) e.getSource()).stop(); }
+            else shown += diff * 0.18;
+            repaint();
+        });
+    }
 
     void setFlipped(boolean f) { flipped = f; repaint(); }
 
     /** cp aus Sicht von Weiss; mate != null: Zuege bis Matt (positiv = Weiss setzt matt). */
     void setEval(int cp, Integer mate) {
         if (mate != null) {
-            whiteShare = mate > 0 ? 1.0 : mate < 0 ? 0.0 : 0.5;
+            target = mate > 0 ? 1.0 : mate < 0 ? 0.0 : 0.5;
             text = mate == 0 ? "#" : "M" + Math.abs(mate);
         } else {
-            whiteShare = 1.0 / (1.0 + Math.exp(-cp / 250.0));
+            target = 1.0 / (1.0 + Math.exp(-cp / 250.0));
             double pawns = Math.abs(cp) / 100.0;
             text = pawns >= 10 ? String.format("%.0f", pawns) : String.format("%.1f", pawns);
         }
-        repaint();
+        if (!timer.isRunning()) timer.start();
     }
 
-    void reset() { whiteShare = 0.5; text = "0.0"; repaint(); }
+    void reset() { target = 0.5; text = "0.0"; if (!timer.isRunning()) timer.start(); }
 
     protected void paintComponent(Graphics graphics) {
-        Graphics2D g = (Graphics2D) graphics.create();
-        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-        int w = getWidth(), h = getHeight(), margin = 27;
-        int barH = Math.max(10, h - 2 * margin);
-        int whiteH = (int) Math.round(barH * whiteShare);
-        g.setColor(new Color(40, 40, 38)); g.fillRect(3, margin, w - 6, barH);
-        g.setColor(new Color(240, 240, 236));
-        if (!flipped) g.fillRect(3, margin + barH - whiteH, w - 6, whiteH);
-        else g.fillRect(3, margin, w - 6, whiteH);
-        g.setFont(new Font("SansSerif", Font.BOLD, 10));
+        Graphics2D g = (Graphics2D) graphics.create(); Ui.aa(g);
+        int w = getWidth(), h = getHeight();
+        g.setClip(new RoundRectangle2D.Float(0, 0, w, h, 8, 8));
+        g.setColor(new Color(0x403d39)); g.fillRect(0, 0, w, h);
+        int whiteH = (int) Math.round(h * shown);
+        g.setColor(new Color(0xf1f0ea));
+        if (!flipped) g.fillRect(0, h - whiteH, w, whiteH); else g.fillRect(0, 0, w, whiteH);
+        g.setColor(new Color(0, 0, 0, 50)); g.fillRect(0, h / 2, w, 1);
+        g.setFont(Ui.font(Font.BOLD, 10));
         FontMetrics fm = g.getFontMetrics();
-        boolean whiteAhead = whiteShare >= 0.5;
+        boolean whiteAhead = target >= 0.5;
         boolean textAtBottom = whiteAhead != flipped;
-        int ty = textAtBottom ? margin + barH - 4 : margin + fm.getAscent() + 2;
-        g.setColor(whiteAhead ? new Color(40, 40, 38) : new Color(240, 240, 236));
+        int ty = textAtBottom ? h - 6 : fm.getAscent() + 4;
+        g.setColor(whiteAhead ? new Color(0x403d39) : new Color(0xf1f0ea));
         g.drawString(text, (w - fm.stringWidth(text)) / 2, ty);
         g.dispose();
     }

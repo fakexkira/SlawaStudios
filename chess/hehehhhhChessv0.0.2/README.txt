@@ -1,4 +1,4 @@
-hehehhhhChessv0.0.2 - BlueJ Chess (Gambit Edition)
+hehehhhhChessv0.0.2 - BlueJ Chess (Gambit Edition, Stand 0.0.3)
 
 WICHTIG VOR DEM ERSTEN START:
 stockfish.exe ist NICHT im Repository (die Datei ist zu gross fuer GitHub).
@@ -15,6 +15,22 @@ TEST:
 Rechtsklick auf TestRunner > main starten. Prueft Zuggenerator (Perft), FEN, SAN,
 PGN, Uhr, alle Buchlinien, die interne Engine und ob Stockfish antwortet.
 
+NEU IN 0.0.3
+- Die KI antwortet jetzt in etwa 1 Sekunde statt 4-50 Sekunden (vorher bekam Stockfish
+  die volle Uhrzeit und plante bei 10+0 bis zu 50 s pro Zug). Einstellbar unter
+  KI > KI-Tempo: Blitzschnell (~0,3 s), Schnell (~1 s, Standard), Normal (~3 s),
+  Gruendlich (~8 s) und Turnier (teilt die Uhr ein, am staerksten, aber langsam).
+  Steht der beste Zug frueh fest, zieht die KI sofort; ein einziger legaler Zug kommt sofort.
+- Neue Oberflaeche: dunkles Design, Spielerleisten mit Uhr, geschlagenen Figuren und
+  Materialvorteil, Zugliste mit Klick-Navigation, Bewertungsverlauf (anklickbar),
+  Engine-Karte mit Bewertung, Tiefe und Hauptvariante.
+- Fenster "Neue Partie" mit Farbe, Staerke-Regler, Stil, Gegner, Bedenkzeit und Tempo.
+- Vorzuege: waehrend die KI rechnet, kannst du deinen naechsten Zug schon eingeben (rot).
+- Pfeile und Markierungen mit der rechten Maustaste, Umwandlungsauswahl direkt auf dem Brett.
+- Ergebnis-Karte am Partieende (Neue Partie / Revanche / Ansehen) und Klaenge
+  (abschaltbar unter Extras).
+- Opfer der KI werden in der Zugliste mit !? markiert.
+
 NEU IN 0.0.2
 Bedienung
 - Zug zuruecknehmen (Strg+Z) - auch waehrend die KI schon rechnet. Strg+Y stellt wieder her.
@@ -30,8 +46,7 @@ Bedienung
 - Alle Einstellungen werden gespeichert und beim naechsten Start wieder geladen.
 
 Engine
-- Maximum spielt jetzt nach der Uhr (wtime/btime) statt fest 3,5 s pro Zug - kein
-  Zeitverlust mehr in Blitzpartien, mehr Bedenkzeit in langen Partien.
+- Maximum denkt nach dem KI-Tempo (siehe 0.0.3); "Turnier" spielt nach der Uhr.
 - Threads und Hash einstellbar (Einstellungen > Stockfish). Mehr = staerker.
 - Neue interne Java-Engine (Alpha-Beta mit Transpositionstabelle, Nullzug, LMR,
   Ruhesuche, PeSTO-Bewertung, Koenigssicherheit) fuer die Stufen ohne Stockfish.
@@ -50,7 +65,8 @@ Stil und Gambits
   Gambit fest eingestellt werden.
 
 GEGEN ANDERE BOTS (z.B. chess.com Maximum)
-Staerke "Maximum", Gegner "Engine/Bot". Als deine Farbe die Farbe des fremden Bots
+Staerke "Maximum", Gegner "Engine/Bot", KI-Tempo "Gruendlich" oder "Turnier".
+Als deine Farbe die Farbe des fremden Bots
 waehlen, dessen Zuege hier eingeben und die Antworten dort nachspielen.
 In diesem Modus weicht die KI nie vom besten Zug ab und spielt nur korrekte,
 scharfe Eroeffnungen (keine wilden Gambits). Ehrlich gesagt: auf diesem Niveau

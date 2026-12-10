@@ -14,12 +14,15 @@ final class SettingsDialog extends JDialog {
     private final JCheckBox useBook = new JCheckBox("Gambit-Eroeffnungsbuch benutzen");
     private final JComboBox<String> gambit = new JComboBox<String>();
     private final JSpinner engineSeconds;
+    private final JComboBox<String> tempo = new JComboBox<String>(Settings.TEMPO_NAMES);
     private final JCheckBox background = new JCheckBox("Analyse waehrend du nachdenkst (Bewertungsbalken)");
     // Partie
     private final JSpinner minutes, increment;
     private final JCheckBox autoQueen = new JCheckBox("Automatisch zur Dame umwandeln");
     private final JCheckBox confirm = new JCheckBox("Jeden Zug bestaetigen (Schutz vor Fehlklicks)");
     private final JCheckBox twoPlayers = new JCheckBox("Zwei Spieler / Analyse (KI zieht nicht selbst)");
+    private final JCheckBox premoves = new JCheckBox("Vorzuege erlauben (Zug eingeben, waehrend die KI rechnet)");
+    private final JCheckBox sound = new JCheckBox("Klaenge");
     // Brett
     private final JComboBox<String> theme = new JComboBox<String>(Settings.THEME_NAMES);
     private final JCheckBox coords = new JCheckBox("Koordinaten anzeigen");
@@ -92,7 +95,7 @@ final class SettingsDialog extends JDialog {
 
     private JComponent note(String text) {
         JLabel l = new JLabel("<html><body style='width:400px'>" + text + "</body></html>");
-        l.setForeground(new Color(95, 95, 95));
+        l.setForeground(Ui.MUTED);
         l.setFont(l.getFont().deriveFont(11f));
         return l;
     }
@@ -107,8 +110,11 @@ final class SettingsDialog extends JDialog {
                 + "<b>Engine/Bot:</b> nur der objektiv beste Zug und nur korrekte, scharfe Eroeffnungen - fuer Partien gegen andere Bots."));
         row(p, y++, null, useBook);
         row(p, y++, "Bevorzugtes Gambit", gambit);
-        row(p, y++, "Sekunden pro Zug", engineSeconds);
-        row(p, y++, null, note("0 = automatisch nach Uhr (empfohlen, staerkste Einstellung)."));
+        row(p, y++, "KI-Tempo (Maximum)", tempo);
+        row(p, y++, null, note("Wie lange die staerkste Stufe pro Zug nachdenkt. Schon \"Schnell\" ist weit staerker als jeder Mensch; "
+                + "\"Turnier\" teilt die Uhr wie in Engine-Turnieren ein (am staerksten, aber langsam)."));
+        row(p, y++, "Feste Sekunden pro Zug", engineSeconds);
+        row(p, y++, null, note("0 = Tempo-Einstellung benutzen. Sonst denkt die KI genau so lange (gedeckelt durch die Uhr)."));
         row(p, y++, null, background);
         difficulty.addActionListener(e -> customElo.setEnabled(difficulty.getSelectedItem() == Difficulty.CUSTOM));
         return p;
@@ -122,6 +128,8 @@ final class SettingsDialog extends JDialog {
         row(p, y++, null, autoQueen);
         row(p, y++, null, confirm);
         row(p, y++, null, twoPlayers);
+        row(p, y++, null, premoves);
+        row(p, y++, null, sound);
         row(p, y++, null, note("Fehlklick? Strg+Z nimmt jederzeit zurueck, auch waehrend die KI rechnet."));
         return p;
     }
@@ -173,6 +181,9 @@ final class SettingsDialog extends JDialog {
         autoQueen.setSelected(s.autoQueen);
         confirm.setSelected(s.confirmMoves);
         twoPlayers.setSelected(s.twoPlayers);
+        premoves.setSelected(s.premoves);
+        sound.setSelected(s.sound);
+        tempo.setSelectedIndex(clamp(s.tempo, 0, Settings.TEMPO_NAMES.length - 1));
         theme.setSelectedIndex(clamp(s.theme, 0, Settings.THEME_NAMES.length - 1));
         coords.setSelected(s.showCoordinates);
         legal.setSelected(s.showLegalMoves);
@@ -201,6 +212,9 @@ final class SettingsDialog extends JDialog {
         settings.autoQueen = autoQueen.isSelected();
         settings.confirmMoves = confirm.isSelected();
         settings.twoPlayers = twoPlayers.isSelected();
+        settings.premoves = premoves.isSelected();
+        settings.sound = sound.isSelected();
+        settings.tempo = tempo.getSelectedIndex();
         settings.theme = theme.getSelectedIndex();
         settings.showCoordinates = coords.isSelected();
         settings.showLegalMoves = legal.isSelected();

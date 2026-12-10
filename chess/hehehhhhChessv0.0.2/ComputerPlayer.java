@@ -48,6 +48,11 @@ final class ComputerPlayer {
         if (legal.isEmpty()) return d;
         Side engineSide = state.getTurn();
         int elo = s.elo();
+        if (legal.size() == 1) {           // nur ein legaler Zug: nicht nachdenken
+            d.move = legal.get(0);
+            d.source = "Einziger Zug";
+            return d;
+        }
 
         // ---------- 1. Eroeffnungsbuch
         if (s.useBook && elo >= 1000) {
@@ -113,12 +118,30 @@ final class ComputerPlayer {
         // 1200er-Stufe: wie bisher gelegentlich ein Anfaengerzug
         if (elo < 1320 && random.nextInt(100) < 16) return null;
 
+        // Fruehzeitig aufhoeren, wenn der beste Zug ueber viele Tiefen stabil ist (wie ein
+        // Turnierspieler, der einen klaren Zug nicht minutenlang prueft).
+        // Gegen Engines zaehlt jede Tiefe: dort die volle Bedenkzeit nutzen.
+        final long budget = s.opponent == OpponentType.ENGINE ? -1 : budgetMs(s, state, whiteMs, blackMs, incMs, unlimited);
+        final long started = System.currentTimeMillis();
+        final int[] track = new int[3];          // [letzte Tiefe, stabile Tiefen, schon gestoppt]
+        final String[] lastBest = {""};
         StockfishEngine.Result result = stockfish.search(state, go, multiPv, eloLimit, skill, line -> {
-            if (listener != null && line.multipv == 1) {
+            if (line.multipv != 1) return;
+            if (listener != null) {
                 int cp = side == Side.WHITE ? line.score : -line.score;
                 Integer mate = line.mate ? Integer.valueOf(side == Side.WHITE ? line.score : -line.score) : null;
                 listener.info(line.mate ? 0 : cp, mate, line.depth, line.pv);
             }
+            if (budget <= 0 || track[2] != 0) return;
+            if (line.depth > track[0]) {
+                track[1] = line.move.equals(lastBest[0]) ? track[1] + 1 : 0;
+                track[0] = line.depth;
+                lastBest[0] = line.move;
+            }
+            long elapsed = System.currentTimeMillis() - started;
+            boolean mateFound = line.mate && line.score > 0 && line.depth >= 8;
+            boolean stable = track[0] >= 12 && track[1] >= 6 && elapsed >= budget * 3 / 10;
+            if (mateFound || stable) { track[2] = 1; stockfish.stopSearch(); }
         });
         if (result == null || result.bestMove == null) return null;
         Decision d = new Decision();
@@ -163,50 +186,45 @@ final class ComputerPlayer {
         else { d.scoreCp = l.score; d.mateIn = null; }
     }
 
-    /** UCI-"go"-Argumente: nach Uhr oder feste Zeit pro Zug. */
+    /** UCI-"go"-Argumente: feste Bedenkzeit je Zug (schnell) oder im Turniermodus nach Uhr. */
     private String goCommand(Settings s, GameState state, long whiteMs, long blackMs, long incMs, boolean unlimited) {
-        boolean maximum = s.maximum();
-        if (s.engineSeconds > 0) {
-            long ms = s.engineSeconds * 1000L;
-            if (!unlimited) {
-                long own = state.getTurn() == Side.WHITE ? whiteMs : blackMs;
-                ms = Math.min(ms, Math.max(100, own / 12 + incMs / 2));
-            }
-            return "movetime " + ms;
-        }
-        if (!maximum) {
-            // Begrenzte Stufen sollen zuegig ziehen.
-            long ms = s.elo() < 1700 ? 400 : s.elo() < 2300 ? 900 : 1500;
-            if (!unlimited) {
-                long own = state.getTurn() == Side.WHITE ? whiteMs : blackMs;
-                ms = Math.min(ms, Math.max(80, own / 25));
-            }
-            return "movetime " + ms;
-        }
-        if (unlimited) return "movetime 6000";
+        long budget = budgetMs(s, state, whiteMs, blackMs, incMs, unlimited);
+        if (budget > 0) return "movetime " + budget;
         return "wtime " + Math.max(50, whiteMs) + " btime " + Math.max(50, blackMs) + " winc " + incMs + " binc " + incMs;
     }
 
-    private long internalTime(Settings s, GameState state, long whiteMs, long blackMs, long incMs, boolean unlimited) {
+    /** Bedenkzeit in ms fuer diesen Zug, oder -1 = Stockfish teilt die Uhr selbst ein (Turnier). */
+    long budgetMs(Settings s, GameState state, long whiteMs, long blackMs, long incMs, boolean unlimited) {
+        long own = state.getTurn() == Side.WHITE ? whiteMs : blackMs;
         if (s.engineSeconds > 0) {
             long ms = s.engineSeconds * 1000L;
-            if (!unlimited) {
-                long own = state.getTurn() == Side.WHITE ? whiteMs : blackMs;
-                ms = Math.min(ms, Math.max(100, own / 12 + incMs / 2));
-            }
-            return ms;
+            return unlimited ? ms : Math.min(ms, Math.max(100, own / 12 + incMs / 2));
         }
-        if (unlimited) return s.elo() >= 2400 ? 5000 : 1500;
+        if (!s.maximum()) {
+            // Begrenzte Stufen sind ohnehin schwaecher: zuegig ziehen.
+            long ms = s.elo() < 1700 ? 250 : s.elo() < 2300 ? 500 : 800;
+            return unlimited ? ms : Math.min(ms, Math.max(60, own / 25));
+        }
+        int cap = Settings.TEMPO_CAP_MS[Math.max(0, Math.min(Settings.TEMPO_CAP_MS.length - 1, s.tempo))];
+        if (cap < 0) return unlimited ? 6000 : -1;
+        if (unlimited) return cap;
+        int movesLeft = Math.max(25, 50 - state.getFullmoveNumber() / 2);
+        long share = own / movesLeft + incMs * 3 / 4;
+        return Math.max(60, Math.min(cap, Math.min(share, own / 8)));
+    }
+
+    private long internalTime(Settings s, GameState state, long whiteMs, long blackMs, long incMs, boolean unlimited) {
+        long budget = budgetMs(s, state, whiteMs, blackMs, incMs, unlimited);
+        if (budget > 0) return budget;
         long own = state.getTurn() == Side.WHITE ? whiteMs : blackMs;
         int movesLeft = Math.max(20, 45 - state.getFullmoveNumber() / 2);
-        long t = own / movesLeft + incMs * 3 / 4;
-        return Math.max(50, Math.min(t, own / 4));
+        return Math.max(50, Math.min(own / movesLeft + incMs * 3 / 4, own / 4));
     }
 
     /** Buchzuege nicht in 0 ms spielen (wirkt menschlicher), aber nie viel Zeit verschwenden. */
     private void sleepForHumanFeel(Settings s, boolean unlimited, long whiteMs, long blackMs, Side side) {
         long own = side == Side.WHITE ? whiteMs : blackMs;
-        long ms = unlimited ? 350 : Math.min(350, own / 200);
+        long ms = unlimited ? 150 : Math.min(150, own / 300);
         try { Thread.sleep(ms); } catch (InterruptedException ex) { Thread.currentThread().interrupt(); }
     }
 
