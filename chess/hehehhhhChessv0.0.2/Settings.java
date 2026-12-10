@@ -18,6 +18,7 @@ final class Settings {
     boolean sound = true;
     /** Vorzuege: waehrend die KI rechnet, kann man schon den naechsten eigenen Zug eingeben. */
     boolean premoves = true;
+    boolean coach = false;          // Live-Coach: erklaert Zuege waehrend der Partie
     boolean backgroundAnalysis = true;
 
     // ---- Partie
@@ -62,7 +63,7 @@ final class Settings {
     Settings copy() {
         Settings s = new Settings();
         s.difficulty = difficulty; s.customElo = customElo; s.style = style; s.opponent = opponent;
-        s.useBook = useBook; s.preferredGambit = preferredGambit; s.engineSeconds = engineSeconds; s.tempo = tempo; s.sound = sound; s.premoves = premoves;
+        s.useBook = useBook; s.preferredGambit = preferredGambit; s.engineSeconds = engineSeconds; s.tempo = tempo; s.sound = sound; s.premoves = premoves; s.coach = coach;
         s.backgroundAnalysis = backgroundAnalysis; s.clockMinutes = clockMinutes; s.incrementSeconds = incrementSeconds;
         s.autoQueen = autoQueen; s.confirmMoves = confirmMoves; s.twoPlayers = twoPlayers; s.theme = theme;
         s.showCoordinates = showCoordinates; s.showLegalMoves = showLegalMoves; s.showLastMove = showLastMove;
@@ -89,6 +90,7 @@ final class Settings {
             s.tempo = clamp(p.getInt("tempo", s.tempo), 0, TEMPO_NAMES.length - 1);
             s.sound = p.getBoolean("sound", s.sound);
             s.premoves = p.getBoolean("premoves", s.premoves);
+            s.coach = p.getBoolean("coach", s.coach);
             s.backgroundAnalysis = p.getBoolean("backgroundAnalysis", s.backgroundAnalysis);
             s.clockMinutes = clamp(p.getInt("clockMinutes", s.clockMinutes), 0, 600);
             s.incrementSeconds = clamp(p.getInt("incrementSeconds", s.incrementSeconds), 0, 600);
@@ -124,6 +126,7 @@ final class Settings {
             p.putInt("tempo", tempo);
             p.putBoolean("sound", sound);
             p.putBoolean("premoves", premoves);
+            p.putBoolean("coach", coach);
             p.putInt("clockMinutes", clockMinutes);
             p.putInt("incrementSeconds", incrementSeconds);
             p.putBoolean("autoQueen", autoQueen);

@@ -47,6 +47,11 @@ final class BoardPanel extends JPanel {
 
     private int[] pendingHighlight, premove;
 
+    // Bewertungssymbol (Analyse/Coach/Puzzle) und Tipp-Feld
+    private int badgeRow = -1, badgeCol = -1; private Review.Kind badgeKind;
+    private int[] hintSquare;
+    private static final Color HINT = new Color(90, 160, 255, 150);
+
     // Overlays
     private int promoRow = -1, promoCol = -1; private Side promoSide;
     private java.util.function.Consumer<PieceType> promoCallback;
@@ -141,6 +146,11 @@ final class BoardPanel extends JPanel {
     void setPendingHighlight(Move m) { pendingHighlight = m == null ? null : new int[]{m.fromRow, m.fromCol, m.toRow, m.toCol}; repaint(); }
     void setPremove(int[] p) { premove = p; repaint(); }
     void clearArrows() { arrows.clear(); arrowColors.clear(); repaint(); }
+    /** Bewertungssymbol oben rechts auf einem Feld (null = keins). */
+    void setBadge(int row, int col, Review.Kind kind) { badgeRow = row; badgeCol = col; badgeKind = kind; repaint(); }
+    void clearBadge() { badgeKind = null; repaint(); }
+    /** Feld blau hervorheben (Tipp im Puzzle), null = aus. */
+    void setHintSquare(int[] sq) { hintSquare = sq; repaint(); }
     void clearUserMarks() { userArrows.clear(); userMarks.clear(); repaint(); }
     void addArrow(Move m, Color color) {
         if (m == null) return;
@@ -275,6 +285,7 @@ final class BoardPanel extends JPanel {
                 g.setColor(LAST_MOVE); g.fillRect(x, y, size, size);
             }
             if (on(pendingHighlight, mr, mc)) { g.setColor(PENDING); g.fillRect(x, y, size, size); }
+            if (hintSquare != null && hintSquare[0] == mr && hintSquare[1] == mc) { g.setColor(HINT); g.fillRect(x, y, size, size); }
             if (on(premove, mr, mc)) { g.setColor(PREMOVE); g.fillRect(x, y, size, size); }
             if (selectedRow == mr && selectedCol == mc) { g.setColor(SELECTED); g.fillRect(x, y, size, size); }
             if (kingInCheck != null && kingInCheck[0] == mr && kingInCheck[1] == mc) {
@@ -336,6 +347,14 @@ final class BoardPanel extends JPanel {
         for (int[] a : userArrows) drawArrow(g, a, USER_ARROW, left, top, size);
         if (rightPress != null && rightCurrent != null && (rightPress[0] != rightCurrent[0] || rightPress[1] != rightCurrent[1]))
             drawArrow(g, new int[]{rightPress[0], rightPress[1], rightCurrent[0], rightCurrent[1]}, new Color(21, 120, 27, 140), left, top, size);
+
+        // Bewertungssymbol am Zielfeld (erst nach der Animation)
+        if (badgeKind != null && animatedPiece == null && badgeRow >= 0) {
+            double bs = Math.max(16, size * 0.36);
+            double bx = left + displayCol(badgeCol) * size + size - bs * 0.72, by = top + displayRow(badgeRow) * size - bs * 0.28;
+            bx = Math.min(bx, left + full - bs + 2); by = Math.max(by, top - 2);
+            ReviewUi.badge(g, badgeKind, bx, by, bs);
+        }
 
         // Bewegte Figuren
         if (animatedPiece != null) {

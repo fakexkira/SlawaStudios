@@ -18,6 +18,9 @@ final class ChessTests {
         pgnRoundTrip();
         clock();
         engineFindsMate();
+        openingTheory();
+        classification();
+        puzzles();
         System.out.println("Alle " + passed + " Tests bestanden (" + (System.currentTimeMillis() - start) + " ms)");
     }
 
@@ -175,5 +178,65 @@ final class ChessTests {
         check(m != null && m.toUci().equals("h5f7"), "Interne Engine findet Qxf7#");
         GameState back = Fen.decode("6k1/5ppp/8/8/8/8/8/3R2K1 w - - 0 1");
         check("d1d8".equals(e.choose(back, 3000, 1000, 0, 0, null).toUci()), "Interne Engine findet Grundreihenmatt");
+    }
+    private static void openingTheory() {
+        for (OpeningTheory.Line l : OpeningTheory.lines())
+            check(l.error == null, "Eroeffnungslinie legal: " + l.id() + (l.error == null ? "" : " - " + l.error));
+        GameState s = GameState.initial();
+        for (String san : "e4 c5 Nf3 d6 d4 cxd4 Nxd4 Nf6 Nc3 a6".split(" ")) s.makeMove(San.parse(s, san));
+        check(OpeningTheory.identify(s).contains("Najdorf"), "Najdorf erkannt (" + OpeningTheory.identify(s) + ")");
+        GameState t = GameState.initial(); t.makeMove(San.parse(t, "e4")); t.makeMove(San.parse(t, "e5"));
+        check(OpeningTheory.isBook(t.getMoveHistory(), "g1f3"), "Nf3 ist Theorie nach 1.e4 e5");
+        check(!OpeningTheory.isBook(t.getMoveHistory(), "h2h4"), "h4 ist keine Theorie nach 1.e4 e5");
+        check(OpeningTheory.identify(t).equals("Offene Spiele"), "1.e4 e5 = Offene Spiele (" + OpeningTheory.identify(t) + ")");
+    }
+
+    /** Bewertung mit festen Werten (uci, cp, uci, cp ...) fuer Tests ohne Engine. */
+    private static Analyzer.Eval ev(Object... uciCp) {
+        Analyzer.Eval e = new Analyzer.Eval();
+        for (int i = 0; i < uciCp.length; i += 2) {
+            Analyzer.Line l = new Analyzer.Line();
+            l.uci = (String) uciCp[i]; l.cp = (Integer) uciCp[i + 1]; l.pv = l.uci;
+            e.lines.add(l);
+        }
+        return e;
+    }
+
+    private static void classification() {
+        GameState s = Fen.decode("r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4");
+        Analyzer.Eval before = ev("e1g1", 30, "d2d3", 25);
+        Review.Kind best = Review.classify(s, Move.fromUci("e1g1", s), before, ev("d7d6", -30), null, null, 0).kind;
+        check(best == Review.Kind.BEST, "Bester Zug erkannt (" + best + ")");
+        Review.Kind exc = Review.classify(s, Move.fromUci("d2d3", s), before, ev("f8c5", -25), null, null, 0).kind;
+        check(exc == Review.Kind.EXCELLENT, "Fast gleich guter Zug = Exzellent (" + exc + ")");
+        Review.Kind mistake = Review.classify(s, Move.fromUci("f3g5", s), before, ev("d7d5", 150), null, null, 0).kind;
+        check(mistake == Review.Kind.MISTAKE, "Verlust von ~16 % = Fehler (" + mistake + ")");
+        Review.Kind blunder = Review.classify(s, Move.fromUci("c4f7", s), before, ev("e8f7", 500), null, null, 0).kind;
+        check(blunder == Review.Kind.BLUNDER, "Figur weg = Patzer (" + blunder + ")");
+        GameState forcedPos = Fen.decode("7k/8/8/8/8/8/6q1/7K w - - 0 1");
+        Review.Kind forced = Review.classify(forcedPos, forcedPos.legalMoves().get(0), ev(forcedPos.legalMoves().get(0).toUci(), -900),
+                ev("g2g1", 900), null, null, 0).kind;
+        check(forced == Review.Kind.FORCED, "Einziger Zug = Erzwungen (" + forced + ")");
+        check(Review.accuracy(60, 60) > 99 && Review.accuracy(60, 20) < 30, "Genauigkeit pro Zug");
+        check(Analyzer.winChance(0) > 0.49 && Analyzer.winChance(0) < 0.51 && Analyzer.winChance(800) > 0.9, "Gewinnchance-Formel");
+        check(Analyzer.format(150).equals("+1.50") && Analyzer.format(-100000 + 300).equals("-M3"), "Bewertungstext (" + Analyzer.format(-100000 + 300) + ")");
+        GameState hang = Fen.decode("4k3/8/8/3n4/8/8/8/3QK3 w - - 0 1");
+        check(Tactics.hanging(hang, 3, 3), "Ungedeckter Springer wird erkannt");
+    }
+
+    private static void puzzles() {
+        Puzzles.Puzzle p = Puzzles.Puzzle.parse("t1;6k1/5ppp/8/8/8/8/5PPP/3R2K1 b - - 0 1;g8h8 d1d8;800;Matt in 1,Grundreihe");
+        check(p != null && p.solver() == Side.WHITE && p.solverMoves() == 1, "Puzzle-Zeile wird gelesen");
+        check(Puzzles.Puzzle.parse("t2;6k1/5ppp/8/8/8/8/5PPP/3R2K1 b - - 0 1;g8h8 d1d9;800;x") == null, "Illegale Puzzle-Zeile wird abgelehnt");
+        GameState s = Fen.decode(p.fen); s.makeMove(Move.fromUci("g8h8", s));
+        check(Puzzles.accepts(s, Move.fromUci("d1d8", s), "d1d8"), "Loesungszug wird akzeptiert");
+        check(!Puzzles.accepts(s, Move.fromUci("d1d7", s), "d1d8"), "Falscher Zug wird abgelehnt");
+        java.util.List<Puzzles.Puzzle> all = Puzzles.builtIn();
+        if (all.isEmpty()) { System.out.println("Hinweis: puzzles.txt nicht gefunden - Puzzle-Sammlung nicht geprueft"); return; }
+        java.util.Set<String> ids = new java.util.HashSet<String>();
+        for (Puzzles.Puzzle q : all) {
+            check(ids.add(q.id), "Puzzle-ID eindeutig: " + q.id);
+            check(q.moves.size() >= 2 && q.moves.size() % 2 == 0, "Puzzle " + q.id + " endet mit einem Loesungszug");
+        }
     }
 }

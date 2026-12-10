@@ -82,6 +82,7 @@ final class MoveListPanel extends JComponent implements Scrollable {
     private static final int ROW = 30, NUM_W = 46;
     private java.util.List<String> sans = new java.util.ArrayList<String>();
     private java.util.List<Boolean> marks = new java.util.ArrayList<Boolean>();
+    private java.util.List<Review.Kind> kinds = new java.util.ArrayList<Review.Kind>();
     private int startNumber = 1, cursor;
     private boolean blackStarts;
     private int hoverPly = -1;
@@ -107,6 +108,9 @@ final class MoveListPanel extends JComponent implements Scrollable {
             SwingUtilities.invokeLater(() -> scrollRectToVisible(new Rectangle(0, Math.max(0, row * ROW - ROW), 10, ROW * 3)));
         }
     }
+
+    /** Bewertungssymbole pro Halbzug (Eintraege duerfen null sein). */
+    void setKinds(java.util.List<Review.Kind> kinds) { this.kinds = kinds == null ? new java.util.ArrayList<Review.Kind>() : kinds; repaint(); }
 
     private int rows() { int n = sans.size() + (blackStarts ? 1 : 0); return (n + 1) / 2; }
     private int rowOf(int ply) { return (ply - 1 + (blackStarts ? 1 : 0)) / 2; }
@@ -152,7 +156,12 @@ final class MoveListPanel extends JComponent implements Scrollable {
             g.setColor(ply == cursor ? Color.WHITE : new Color(0xdcdad4));
             String text = sans.get(i);
             g.drawString(text, x + 6, y + 20);
-            if (i < marks.size() && Boolean.TRUE.equals(marks.get(i))) {
+            Review.Kind kind = i < kinds.size() ? kinds.get(i) : null;
+            if (kind != null) {
+                int tw = g.getFontMetrics().stringWidth(text);
+                ReviewUi.badge(g, kind, Math.min(x + 12 + tw, x + colW - 22), y + 7, 16);
+                g.setFont(move);
+            } else if (i < marks.size() && Boolean.TRUE.equals(marks.get(i))) {
                 g.setColor(Ui.GOLD);
                 g.drawString("!?", x + 10 + g.getFontMetrics().stringWidth(text), y + 20);
             }
@@ -172,6 +181,7 @@ final class MoveListPanel extends JComponent implements Scrollable {
 final class EvalGraph extends JComponent {
     interface Listener { void select(int ply); }
     private final java.util.Map<Integer, Integer> evals = new java.util.HashMap<Integer, Integer>();
+    private final java.util.Map<Integer, Color> markers = new java.util.HashMap<Integer, Color>();
     private int plies, cursor;
     private final Listener listener;
 
@@ -189,7 +199,9 @@ final class EvalGraph extends JComponent {
         setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
     }
 
-    void clear() { evals.clear(); plies = 0; cursor = 0; repaint(); }
+    void clear() { evals.clear(); markers.clear(); plies = 0; cursor = 0; repaint(); }
+    /** Farbige Punkte fuer besondere Zuege (Fehler, Brillant ...). */
+    void setMarkers(java.util.Map<Integer, Color> m) { markers.clear(); if (m != null) markers.putAll(m); repaint(); }
     void put(int ply, int whiteCp) { evals.put(ply, whiteCp); repaint(); }
     void truncate(int maxPly) { evals.keySet().removeIf(k -> k > maxPly); }
     void setRange(int plies, int cursor) { this.plies = plies; this.cursor = cursor; repaint(); }
@@ -211,10 +223,21 @@ final class EvalGraph extends JComponent {
             double x = p / (double) n * (w - 1), y = h - share(v) * h;
             area.lineTo(x, y);
         }
+        if (plies == 0) area.lineTo(w, h - share(last) * h);
         area.lineTo(plies == 0 ? w : (w - 1), h);
         area.closePath();
         g.setColor(new Color(0xe9e7e1)); g.fill(area);
         g.setColor(new Color(255, 255, 255, 40)); g.drawLine(0, h / 2, w, h / 2);
+        for (java.util.Map.Entry<Integer, Color> e : markers.entrySet()) {
+            int p = e.getKey();
+            if (p < 0 || p > plies) continue;
+            Integer v = null;
+            for (int q = p; q >= 0 && v == null; q--) v = evals.get(q);
+            double mx = p / (double) n * (w - 1), my = h - share(v == null ? 0 : v) * h;
+            my = Math.max(5, Math.min(h - 5, my));
+            g.setColor(new Color(0, 0, 0, 90)); g.fill(new Ellipse2D.Double(mx - 4.5, my - 3.5, 9, 9));
+            g.setColor(e.getValue()); g.fill(new Ellipse2D.Double(mx - 4, my - 4, 8, 8));
+        }
         if (plies > 0) {
             int cx = (int) Math.round(cursor / (double) n * (w - 1));
             g.setColor(Ui.ACCENT); g.setStroke(new BasicStroke(2f)); g.drawLine(cx, 0, cx, h);

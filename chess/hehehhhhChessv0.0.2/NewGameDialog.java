@@ -78,6 +78,7 @@ final class NewGameDialog extends JDialog {
     private final JSlider strength = new JSlider(0, Difficulty.values().length - 2);
     private final JLabel strengthLabel = Ui.label("", Font.BOLD, 16, Ui.TEXT);
     private final JComboBox<String> tempo = new JComboBox<String>(Settings.TEMPO_NAMES);
+    private final JCheckBox coach = new JCheckBox("Mit Coach spielen: erklaert deine Zuege und warnt vor Drohungen");
 
     static final int[][] TIME_CONTROLS = {{0, 0}, {1, 0}, {2, 1}, {3, 0}, {3, 2}, {5, 0}, {5, 3}, {10, 0}, {10, 5}, {15, 10}, {30, 0}, {60, 30}};
 
@@ -158,6 +159,11 @@ final class NewGameDialog extends JDialog {
         tempo.setAlignmentX(Component.LEFT_ALIGNMENT);
         tempo.setMaximumSize(new Dimension(1000, 32));
         root.add(tempo);
+        root.add(Box.createVerticalStrut(10));
+        coach.setSelected(settings.coach);
+        coach.setOpaque(false); coach.setForeground(Ui.TEXT); coach.setFont(Ui.font(Font.BOLD, 13));
+        coach.setAlignmentX(Component.LEFT_ALIGNMENT);
+        root.add(coach);
 
         root.add(Box.createVerticalStrut(20));
         JPanel buttons = new JPanel(new BorderLayout(10, 0)); buttons.setOpaque(false);
@@ -217,6 +223,7 @@ final class NewGameDialog extends JDialog {
         Object tc = selected(times);
         if (tc != null) { settings.clockMinutes = ((int[]) tc)[0]; settings.incrementSeconds = ((int[]) tc)[1]; }
         settings.tempo = tempo.getSelectedIndex();
+        settings.coach = coach.isSelected();
         settings.twoPlayers = false;
         accepted = true;
         dispose();

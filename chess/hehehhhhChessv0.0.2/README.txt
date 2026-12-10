@@ -1,4 +1,4 @@
-hehehhhhChessv0.0.2 - BlueJ Chess (Gambit Edition, Stand 0.0.3)
+hehehhhhChessv0.0.2 - BlueJ Chess (Gambit Edition, Stand 0.0.4)
 
 WICHTIG VOR DEM ERSTEN START:
 stockfish.exe ist NICHT im Repository (die Datei ist zu gross fuer GitHub).
@@ -13,7 +13,48 @@ START:
 
 TEST:
 Rechtsklick auf TestRunner > main starten. Prueft Zuggenerator (Perft), FEN, SAN,
-PGN, Uhr, alle Buchlinien, die interne Engine und ob Stockfish antwortet.
+PGN, Uhr, alle Buch- und Theorielinien, die Zugbewertung (Brillant ... Patzer),
+die Puzzle-Sammlung, die interne Engine und ob Stockfish antwortet.
+
+NEU IN 0.0.4 - Lernen wie auf chess.com (die Spiel-KI ist unveraendert)
+Oben gibt es jetzt vier Bereiche: Spielen | Analyse | Training | Puzzles.
+
+- ANALYSE (Strg+R, oder "Analyse" auf der Ergebnis-Karte):
+  Jeder Zug bekommt ein Symbol wie auf chess.com: Brillant !!, Starker Zug !, Bester Zug,
+  Exzellent, Gut, Theorie, Erzwungen, Ungenauigkeit ?!, Fehler ?, Chance verpasst, Patzer ??.
+  Uebersicht mit Genauigkeit pro Seite, geschaetzter Spielstaerke (Elo) und Noten fuer
+  Eroeffnung, Mittelspiel und Endspiel. Danach Zug fuer Zug: Erklaerung des Coachs, bester
+  Zug als gruener Pfeil, Bewertungsverlauf mit markierten Fehlern, "Naechster Fehler",
+  "Nochmal" (den Zug selbst noch einmal versuchen) und "Weiterspielen" ab jeder Stellung.
+  "Fehler als Puzzles" speichert deine eigenen Fehler als Aufgaben (Puzzles > Eigene).
+  Schnell = 0,3 s pro Stellung, Gruendlich = 1 s. Auch PGN-Partien koennen analysiert werden.
+  Grundlage ist wie bei chess.com der Verlust an Gewinnwahrscheinlichkeit gegenueber dem
+  besten Zug; die Analyse laeuft in einem eigenen Stockfish-Prozess.
+
+- LIVE-COACH (Lernen > Live-Coach, oder Haken im Fenster "Neue Partie"):
+  Waehrend der Partie bewertet der Coach jeden deiner Zuege sofort (Symbol auf dem Brett und
+  in der Zugliste) und erklaert ihn: was der Zug macht, was er einstellt, was besser war.
+  Bei Fehlern: "Zuruecknehmen" zeigt danach den besseren Zug als Pfeil. Ausserdem warnt er vor
+  Drohungen des Gegners und meldet, wenn die KI selbst ungenau gespielt hat.
+  Der Coach rechnet mit nur einem Thread nebenher, damit die KI nicht gebremst wird.
+
+- TRAINING (Strg+T): Eroeffnungen lernen. Ueber 45 Hauptvarianten (Italienisch, Spanisch,
+  Sizilianisch, Franzoesisch, Caro-Kann, Damengambit, Koenigsindisch, Nimzo, Englisch ...) und
+  alle Gambits der KI. "Lernen" zeigt jeden Zug mit Pfeil und Erklaerung, "Ueben" fragt ihn ab.
+  Falsche Zuege bewertet die Engine (Ungenauigkeit/Fehler/Patzer) und der Coach erklaert die
+  Theorie; der Zug wird zurueckgenommen. Fortschritt wird gespeichert (gelber/gruener Punkt).
+  Am Ende: "Gegen KI" spielt die Stellung mit Coach gegen die KI weiter.
+
+- PUZZLES (Strg+P): Mitgelieferte Taktik-Aufgaben (puzzles.txt, mit Stockfish erzeugt und
+  auf eindeutige Loesung geprueft). Bewertet (eigene Puzzle-Wertung, startet bei 1200),
+  Themen (Matt in 1/2/3, Gabel, Fesselung, Abzugsschach, Opfer, Grundreihe, Endspiel ...),
+  Puzzle-Rush (3 Minuten, wird immer schwerer, 3 Fehler = Ende) und Eigene (aus deinen
+  analysierten Partien). Tipp (erst Figur, dann Zug), Loesung, Nochmal.
+  Neue Puzzles erzeugen: Rechtsklick auf PuzzleGenerator > main, z.B. {"500", "puzzles.txt", "3"}.
+
+Hinweise: Die Erklaerungen entstehen regelbasiert aus der Engine-Bewertung und erkannten
+Mustern (Gabel, Fesselung, haengende Figur, Matt, Entwicklung ...) - offline, ohne Internet.
+Die Elo-Schaetzung und die Puzzle-Wertungen sind Naeherungen.
 
 NEU IN 0.0.3
 - Die KI antwortet jetzt in etwa 1 Sekunde statt 4-50 Sekunden (vorher bekam Stockfish
@@ -27,7 +68,7 @@ NEU IN 0.0.3
 - Fenster "Neue Partie" mit Farbe, Staerke-Regler, Stil, Gegner, Bedenkzeit und Tempo.
 - Vorzuege: waehrend die KI rechnet, kannst du deinen naechsten Zug schon eingeben (rot).
 - Pfeile und Markierungen mit der rechten Maustaste, Umwandlungsauswahl direkt auf dem Brett.
-- Ergebnis-Karte am Partieende (Neue Partie / Revanche / Ansehen) und Klaenge
+- Ergebnis-Karte am Partieende (Analyse / Neue Partie / Revanche) und Klaenge
   (abschaltbar unter Extras).
 - Opfer der KI werden in der Zugliste mit !? markiert.
 

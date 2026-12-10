@@ -63,6 +63,27 @@ final class ChessGame extends JFrame {
     private final java.util.Map<String, AbstractButton> menuItems = new java.util.HashMap<String, AbstractButton>();
     private JPanel boardArea;
 
+    // Analyse, Coach, Training, Puzzles
+    private final Analyzer analyzer = new Analyzer();          // volle Kraft: Analyse, Training, Puzzles
+    private final Analyzer coachAnalyzer = new Analyzer();     // Live-Coach: 1 Thread nebenher
+    private final java.util.concurrent.ExecutorService coachWorker = java.util.concurrent.Executors.newSingleThreadExecutor(ReviewUi.DAEMON);
+    private final ReviewUi.CoachCard coachCard = new ReviewUi.CoachCard(222);
+    private Ui.Card engineCard;
+    /** Bewertung einer Stellung fuer den Coach (key = positionKey, schuetzt vor veralteten Ergebnissen). */
+    private static final class CoachEval { String key; Analyzer.Eval eval, threat; }
+    private final java.util.Map<Integer, CoachEval> coachEvals = new java.util.HashMap<Integer, CoachEval>();
+    private final java.util.Map<Integer, String> coachRequested = new java.util.HashMap<Integer, String>();
+    private final java.util.Map<Integer, Review.PlyInfo> coachInfo = new java.util.HashMap<Integer, Review.PlyInfo>();
+    private int coachGeneration;
+    private final ReviewUi.ModeBar modeBar = new ReviewUi.ModeBar();
+    private final CardLayout modes = new CardLayout();
+    private final JPanel modeHolder = new JPanel(modes);
+    private ReviewView reviewView;
+    private TrainingView trainingView;
+    private PuzzleView puzzleView;
+    private String mode = "";
+    private boolean clockPausedByMode;
+
     static void launch() {
         SwingUtilities.invokeLater(() -> {
             Ui.install();
@@ -94,13 +115,30 @@ final class ChessGame extends JFrame {
         content.setBorder(BorderFactory.createEmptyBorder(10, 12, 12, 14));
         content.add(createBoardArea(), BorderLayout.CENTER);
         content.add(createSidebar(), BorderLayout.EAST);
-        setContentPane(content);
+        analyzer.configure(settings, false);
+        coachAnalyzer.configure(settings, true);
+        reviewView = new ReviewView(reviewHost());
+        trainingView = new TrainingView(trainingHost());
+        puzzleView = new PuzzleView(new PuzzleView.Host() {
+            public Analyzer analyzer() { return analyzer; }
+            public Settings settings() { return settings; }
+        });
+        modeHolder.add(content, "play");
+        modeHolder.add(reviewView, "review");
+        modeHolder.add(trainingView, "train");
+        modeHolder.add(puzzleView, "puzzle");
+        modeBar.onSelect(i -> setMode(new String[]{"play", "review", "train", "puzzle"}[i]));
+        JPanel root = new JPanel(new BorderLayout());
+        root.setBackground(Ui.BG);
+        root.add(modeBar, BorderLayout.NORTH);
+        root.add(modeHolder, BorderLayout.CENTER);
+        setContentPane(root);
         setJMenuBar(createMenuBar());
         installKeyBindings();
 
         new Timer(100, e -> updateClock()).start();
         addWindowListener(new WindowAdapter() {
-            public void windowClosed(WindowEvent e) { settings.save(); computer.close(); }
+            public void windowClosed(WindowEvent e) { settings.save(); computer.close(); analyzer.close(); coachAnalyzer.close(); }
         });
         startNewGame();
         // Stockfish im Hintergrund starten, damit der erste Zug nicht wartet
@@ -163,6 +201,7 @@ final class ChessGame extends JFrame {
 
         // ---- Engine
         Ui.Card engine = new Ui.Card(new BorderLayout(0, 6), Ui.PANEL);
+        engineCard = engine;
         engine.setBorder(BorderFactory.createEmptyBorder(12, 16, 12, 16));
         JPanel evalRow = new JPanel(new BorderLayout(10, 0)); evalRow.setOpaque(false);
         evalRow.add(evalLabel, BorderLayout.WEST);
@@ -177,7 +216,8 @@ final class ChessGame extends JFrame {
         JPanel north = new JPanel(); north.setOpaque(false);
         north.setLayout(new BoxLayout(north, BoxLayout.Y_AXIS));
         head.setAlignmentX(Component.LEFT_ALIGNMENT); engine.setAlignmentX(Component.LEFT_ALIGNMENT);
-        north.add(head); north.add(Box.createVerticalStrut(10)); north.add(engine);
+        coachCard.setAlignmentX(Component.LEFT_ALIGNMENT);
+        north.add(head); north.add(Box.createVerticalStrut(10)); north.add(coachCard); north.add(Box.createVerticalStrut(10)); north.add(engine);
         side.add(north, BorderLayout.NORTH);
 
         // ---- Zugliste
@@ -243,6 +283,11 @@ final class ChessGame extends JFrame {
 
     private JPopupMenu moreMenu() {
         JPopupMenu m = new JPopupMenu();
+        addItem(m, "Partie analysieren", e -> openReview());
+        JCheckBoxMenuItem coachItem = new JCheckBoxMenuItem("Live-Coach", settings.coach);
+        coachItem.addActionListener(e -> setCoach(coachItem.isSelected()));
+        m.add(coachItem);
+        m.addSeparator();
         addItem(m, "Computer zieht jetzt fuer die Seite am Zug", e -> forceEngineMove());
         addItem(m, "Seiten tauschen", e -> switchSides());
         JCheckBoxMenuItem two = new JCheckBoxMenuItem("Zwei Spieler / Analyse", settings.twoPlayers);
@@ -383,6 +428,15 @@ final class ChessGame extends JFrame {
         view.add(anim);
         bar.add(view);
 
+        JMenu learn = new JMenu("Lernen");
+        item(learn, "Partie analysieren", KeyStroke.getKeyStroke(KeyEvent.VK_R, mask), e -> openReview());
+        item(learn, "Eroeffnungstraining", KeyStroke.getKeyStroke(KeyEvent.VK_T, mask), e -> setMode("train"));
+        item(learn, "Puzzles", KeyStroke.getKeyStroke(KeyEvent.VK_P, mask), e -> setMode("puzzle"));
+        learn.addSeparator();
+        check(learn, "coach", "Live-Coach: erklaert Zuege waehrend der Partie", settings.coach, e -> setCoach(sel(e)));
+        item(learn, "Zurueck zur Partie", null, e -> setMode("play"));
+        bar.add(learn);
+
         JMenu extras = new JMenu("Extras");
         item(extras, "Einstellungen ...", KeyStroke.getKeyStroke(KeyEvent.VK_COMMA, mask), e -> openSettings());
         check(extras, "sound", "Klaenge", settings.sound, e -> { settings.sound = sel(e); settingsChanged(); });
@@ -418,15 +472,29 @@ final class ChessGame extends JFrame {
         JRootPane root = getRootPane();
         InputMap im = root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
         ActionMap am = root.getActionMap();
-        bind(im, am, "LEFT", "back", () -> goTo(cursor - 1));
-        bind(im, am, "RIGHT", "forward", () -> goTo(cursor + 1));
-        bind(im, am, "HOME", "start", () -> goTo(0));
-        bind(im, am, "END", "end", () -> goTo(plies.size()));
-        bind(im, am, "ENTER", "confirm", this::confirmPending);
-        bind(im, am, "ESCAPE", "escape", () -> {
-            if (pendingMove != null) discardPending();
-            else { clearPremove(); deselect(); board.clearArrows(); board.clearUserMarks(); board.hideResult(); }
-        });
+        bind(im, am, "LEFT", "back", () -> key("back"));
+        bind(im, am, "RIGHT", "forward", () -> key("forward"));
+        bind(im, am, "HOME", "start", () -> key("start"));
+        bind(im, am, "END", "end", () -> key("end"));
+        bind(im, am, "ENTER", "confirm", () -> key("confirm"));
+        bind(im, am, "ESCAPE", "escape", () -> key("escape"));
+    }
+
+    /** Tasten gehen an die gerade sichtbare Ansicht. */
+    private void key(String k) {
+        if (mode.equals("review")) { reviewView.key(k); return; }
+        if (mode.equals("train")) { trainingView.key(k); return; }
+        if (mode.equals("puzzle")) { puzzleView.key(k); return; }
+        switch (k) {
+            case "back": goTo(cursor - 1); break;
+            case "forward": goTo(cursor + 1); break;
+            case "start": goTo(0); break;
+            case "end": goTo(plies.size()); break;
+            case "confirm": confirmPending(); break;
+            default:
+                if (pendingMove != null) discardPending();
+                else { clearPremove(); deselect(); board.clearArrows(); board.clearUserMarks(); board.hideResult(); }
+        }
     }
 
     private void bind(InputMap im, ActionMap am, String key, String name, final Runnable r) {
@@ -444,7 +512,7 @@ final class ChessGame extends JFrame {
         setSelected("theme." + settings.theme, true);
         setSelected("anim." + settings.animationMs, true);
         for (String k : new String[]{"useBook", "backgroundAnalysis", "twoPlayers", "showCoordinates", "showLegalMoves",
-                "showLastMove", "showEvalBar", "showEngineLine", "confirmMoves", "autoQueen", "sound", "premoves"}) {
+                "showLastMove", "showEvalBar", "showEngineLine", "confirmMoves", "autoQueen", "sound", "premoves", "coach"}) {
             boolean v;
             switch (k) {
                 case "useBook": v = settings.useBook; break;
@@ -458,6 +526,7 @@ final class ChessGame extends JFrame {
                 case "confirmMoves": v = settings.confirmMoves; break;
                 case "autoQueen": v = settings.autoQueen; break;
                 case "sound": v = settings.sound; break;
+                case "coach": v = settings.coach; break;
                 default: v = settings.premoves;
             }
             setSelected(k, v);
@@ -474,6 +543,8 @@ final class ChessGame extends JFrame {
         syncControls();
         board.setSettings(settings);
         computer.configure(settings);
+        analyzer.configure(settings, false);
+        coachAnalyzer.configure(settings, true);
         settings.save();
         if (boardArea != null) { boardArea.doLayout(); boardArea.repaint(); }
         refresh();
@@ -669,6 +740,7 @@ final class ChessGame extends JFrame {
             // Ab hier weiterspielen: spaetere Zuege verwerfen, Uhr auf den Stand dieser Stellung
             while (plies.size() > cursor) plies.remove(plies.size() - 1);
             evalGraph.truncate(cursor);
+            coachTruncate(cursor);
             restoreClockForCursor();
             if (result.isOver()) { result = GameResult.ONGOING; resultAnnounced = false; }
             if (!clock.isActive()) clock.start();
@@ -682,7 +754,7 @@ final class ChessGame extends JFrame {
         clock.moveMade(before.getTurn());
         plies.add(new Ply(move, san, after, clock.get(Side.WHITE), clock.get(Side.BLACK), note));
         cursor = plies.size();
-        String id = OpeningBook.identify(after);
+        String id = identifyOpening(after);
         if (!id.isEmpty()) openingName = id;
         board.setLastMove(move); board.setState(after); board.setInputEnabled(false);
         result = after.result();
@@ -700,6 +772,7 @@ final class ChessGame extends JFrame {
     /** Entscheidet nach jeder Aenderung, wer jetzt dran ist. */
     private void afterPositionChange() {
         board.setInputEnabled(true);
+        coachTick();
         if (result.isOver() && isLive()) { refresh(); stopAnalysis(); announceResult(); return; }
         if (premove != null && tryExecutePremove()) return;
         if (computerToMove() && !engineThinking && pendingMove == null) startComputer();
@@ -717,9 +790,10 @@ final class ChessGame extends JFrame {
             if (settings.twoPlayers) title = winner.displayName() + " gewinnt";
             else title = winner == humanSide ? "Du hast gewonnen!" : "Die KI gewinnt";
         }
-        board.showResult(title, result.reason + "  (" + result.pgnScore() + ")", new String[]{"Neue Partie", "Revanche", "Ansehen"}, i -> {
-            if (i == 0) newGameAsked();
-            else if (i == 1) { humanSide = humanSide.opposite(); startNewGame(); }
+        board.showResult(title, result.reason + "  (" + result.pgnScore() + ")", new String[]{"Analyse", "Neue Partie", "Revanche"}, i -> {
+            if (i == 0) openReview();
+            else if (i == 1) newGameAsked();
+            else { humanSide = humanSide.opposite(); startNewGame(); }
         });
     }
 
@@ -914,6 +988,7 @@ final class ChessGame extends JFrame {
         clearPremove();
         if (pendingMove != null) discardPending();
         computer.newGame();
+        coachReset();
         startState = start;
         plies.clear();
         cursor = 0;
@@ -938,7 +1013,7 @@ final class ChessGame extends JFrame {
             s = after;
         }
         cursor = plies.size();
-        String id = OpeningBook.identify(s);
+        String id = identifyOpening(s);
         if (!id.isEmpty()) openingName = id;
         board.setFlipped(humanSide == Side.BLACK);
         evalBar.setFlipped(humanSide == Side.BLACK);
@@ -948,6 +1023,7 @@ final class ChessGame extends JFrame {
         clock.set(initialMs, initialMs, s.getTurn());
         if (!result.isOver()) clock.start();
         syncControls();
+        setMode("play");
         refresh();
         afterPositionChange();
     }
@@ -1112,7 +1188,9 @@ final class ChessGame extends JFrame {
                 + "Staerke <i>Maximum</i>, Gegner <i>Engine/Bot</i>, KI-Tempo <i>Gruendlich</i> oder <i>Turnier</i>. "
                 + "Waehle als deine Farbe die Farbe des fremden Bots, gib dessen Zuege hier ein und spiele die Antworten dort nach.<br>"
                 + "<h3>Tasten</h3>Strg+N neu, Strg+Z/Y zurueck/vor, Strg+H Tipp, Strg+F drehen, Strg+M KI zieht, "
-                + "Strg+L FEN, Strg+O PGN laden, Strg+S PGN speichern, Strg+Komma Einstellungen, Esc abbrechen, F1 Hilfe."
+                + "Strg+L FEN, Strg+O PGN laden, Strg+S PGN speichern, Strg+Komma Einstellungen, Esc abbrechen, F1 Hilfe.<br>"
+                + "<h3>Lernen</h3>Strg+R Partie analysieren, Strg+T Eroeffnungstraining, Strg+P Puzzles. "
+                + "Der Live-Coach (Lernen > Live-Coach) bewertet und erklaert deine Zuege waehrend der Partie."
                 + "</body></html>";
         JOptionPane.showMessageDialog(this, text, "Hilfe", JOptionPane.INFORMATION_MESSAGE);
     }
@@ -1197,6 +1275,14 @@ final class ChessGame extends JFrame {
         java.util.List<Boolean> marks = new java.util.ArrayList<Boolean>();
         for (Ply p : plies) { sans.add(p.san); marks.add(p.sacrifice()); }
         moveList.setData(sans, marks, startState.getFullmoveNumber(), startState.getTurn() == Side.BLACK, cursor);
+        java.util.List<Review.Kind> kinds = new java.util.ArrayList<Review.Kind>();
+        for (int i = 1; i <= plies.size(); i++) { Review.PlyInfo p = coachShown(i); kinds.add(p == null ? null : p.kind); }
+        moveList.setKinds(kinds);
+        Review.PlyInfo badge = coachShown(cursor);
+        if (badge != null && pendingMove == null) board.setBadge(badge.move.toRow, badge.move.toCol, badge.kind); else board.clearBadge();
+        coachCard.setVisible(settings.coach && !settings.twoPlayers);
+        coachShow();
+        engineCard.setVisible(!(settings.coach && !settings.twoPlayers));
         evalGraph.setRange(plies.size(), cursor);
 
         if (pendingMove != null) { /* Text bleibt */ }
@@ -1222,5 +1308,277 @@ final class ChessGame extends JFrame {
             balance += p.getSide() == Side.WHITE ? p.getType().centipawns() : -p.getType().centipawns();
         }
         return balance;
+    }
+
+    // ====================================================================== Ansichten: Spielen, Analyse, Training, Puzzles
+
+    private void setMode(String m) {
+        if (m.equals(mode)) return;
+        if (mode.equals("play") && clock.isActive() && isLive() && !result.isOver()) { clock.stop(); clockPausedByMode = true; }
+        mode = m;
+        modes.show(modeHolder, m);
+        modeBar.select(m.equals("play") ? 0 : m.equals("review") ? 1 : m.equals("train") ? 2 : 3);
+        if (m.equals("play")) {
+            if (clockPausedByMode && isLive() && !result.isOver() && !clock.isUnlimited()) clock.start();
+            clockPausedByMode = false;
+            refresh();
+        } else if (m.equals("review")) reviewView.openEmpty();
+        else if (m.equals("train")) trainingView.activated();
+        else puzzleView.activated();
+        updateModeStatus();
+    }
+
+    private void updateModeStatus() {
+        modeBar.status = clockPausedByMode ? "Partie pausiert - zurueck unter \"Spielen\"" : settings.coach && !settings.twoPlayers ? "Live-Coach an" : "";
+        modeBar.repaint();
+    }
+
+    /** Analysiert die aktuelle Partie (oder oeffnet die leere Analyse-Ansicht). */
+    private void openReview() {
+        if (pendingMove != null) discardPending();
+        ReviewView.Game g = currentGameData();
+        setMode("review");
+        if (!g.moves.isEmpty()) reviewView.open(g);
+    }
+
+    private ReviewView.Game currentGameData() {
+        ReviewView.Game g = new ReviewView.Game();
+        g.start = startState.copy();
+        for (Ply p : plies) g.moves.add(p.move);
+        String bot = settings.difficulty == Difficulty.CUSTOM ? "KI " + settings.customElo : "KI " + settings.difficulty.label.split(" - ")[0];
+        if (settings.twoPlayers) { g.white = "Weiss"; g.black = "Schwarz"; }
+        else {
+            g.perspective = humanSide;
+            g.white = humanSide == Side.WHITE ? "Du" : bot; g.black = humanSide == Side.BLACK ? "Du" : bot;
+            g.whiteBot = humanSide != Side.WHITE; g.blackBot = humanSide != Side.BLACK;
+        }
+        GameResult r = plies.isEmpty() ? GameResult.ONGOING : plies.get(plies.size() - 1).after.result();
+        g.result = result.isOver() ? result.pgnScore() : r.isOver() ? r.pgnScore() : "laufend";
+        return g;
+    }
+
+    private ReviewView.Host reviewHost() {
+        return new ReviewView.Host() {
+            public ReviewView.Game currentGame() { return currentGameData(); }
+            public Analyzer analyzer() { return analyzer; }
+            public Settings settings() { return settings; }
+            public void continueFrom(GameState start, java.util.List<Move> moves, Side human) { playFrom(start, moves, human, settings.coach); }
+            public void loadPgnForReview() { pgnForReview(); }
+        };
+    }
+
+    private TrainingView.Host trainingHost() {
+        return new TrainingView.Host() {
+            public Analyzer analyzer() { return analyzer; }
+            public Settings settings() { return settings; }
+            public void continueFrom(GameState start, java.util.List<Move> moves, Side human) { playFrom(start, moves, human, true); }
+        };
+    }
+
+    /** Ab einer Stellung gegen die KI weiterspielen (aus Analyse oder Training). */
+    private void playFrom(GameState start, java.util.List<Move> moves, Side human, boolean coach) {
+        humanSide = human;
+        settings.twoPlayers = false;
+        settings.coach = coach;
+        settingsChanged();
+        startFrom(start, moves);
+        board.toast(coach ? "Weiterspielen gegen die KI - der Coach ist an" : "Weiterspielen gegen die KI");
+    }
+
+    private void pgnForReview() {
+        Object[] options = {"PGN-Datei waehlen ...", "PGN einfuegen ...", "Abbrechen"};
+        int choice = JOptionPane.showOptionDialog(this, "Welche Partie soll analysiert werden?", "PGN analysieren",
+                JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, options, options[0]);
+        String text = null;
+        try {
+            if (choice == 0) {
+                JFileChooser chooser = new JFileChooser();
+                if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
+                text = new String(java.nio.file.Files.readAllBytes(chooser.getSelectedFile().toPath()), java.nio.charset.StandardCharsets.UTF_8);
+            } else if (choice == 1) {
+                JTextArea area = new JTextArea(12, 50);
+                int ok = JOptionPane.showConfirmDialog(this, new JScrollPane(area), "PGN oder Zugfolge einfuegen (z.B. 1.e4 c6 2.d4 d5)",
+                        JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+                if (ok != JOptionPane.OK_OPTION) return;
+                text = area.getText();
+            } else return;
+            GameState[] start = new GameState[1];
+            java.util.List<Move> moves = PgnWriter.parse(text, start);
+            if (moves.isEmpty()) { JOptionPane.showMessageDialog(this, "Keine Zuege gefunden.", "PGN", JOptionPane.WARNING_MESSAGE); return; }
+            ReviewView.Game g = new ReviewView.Game();
+            g.start = start[0]; g.moves = moves;
+            g.white = pgnTag(text, "White", "Weiss"); g.black = pgnTag(text, "Black", "Schwarz");
+            g.result = pgnTag(text, "Result", "*");
+            reviewView.start(g);
+        } catch (Exception ex) { JOptionPane.showMessageDialog(this, ex.getMessage(), "PGN-Fehler", JOptionPane.ERROR_MESSAGE); }
+    }
+
+    private static String pgnTag(String pgn, String tag, String fallback) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\[" + tag + "\\s+\"([^\"]*)\"\\]").matcher(pgn);
+        return m.find() && !m.group(1).trim().isEmpty() && !m.group(1).equals("?") ? m.group(1).trim() : fallback;
+    }
+
+    private static String identifyOpening(GameState s) {
+        String id = OpeningTheory.identify(s);
+        return id.isEmpty() ? OpeningBook.identify(s) : id;
+    }
+
+    // ====================================================================== Live-Coach
+
+    private void setCoach(boolean on) {
+        settings.coach = on;
+        if (on && settings.twoPlayers) { settings.twoPlayers = false; }
+        settingsChanged();
+        updateModeStatus();
+        if (on) { coachShow(); coachTick(); }
+    }
+
+    private void coachReset() {
+        coachGeneration++;
+        coachEvals.clear(); coachRequested.clear(); coachInfo.clear();
+        coachCard.idle("Ich schaue dir ueber die Schulter: Nach jedem Zug sage ich dir, wie gut er war und warum - "
+                + "und ich warne dich, wenn der Gegner etwas droht.");
+        coachCard.note(""); coachCard.actions();
+    }
+
+    private void coachTruncate(int keep) {
+        coachEvals.keySet().removeIf(k -> k > keep);
+        coachRequested.keySet().removeIf(k -> k > keep);
+        coachInfo.keySet().removeIf(k -> k > keep);
+    }
+
+    private boolean coachActive() { return settings.coach && !settings.twoPlayers; }
+
+    /** Fordert die noetigen Bewertungen an: vor dem eigenen Zug (mit Drohung) und nach dem eigenen Zug. */
+    private void coachTick() {
+        if (!coachActive()) return;
+        int n = plies.size();
+        GameState live = stateAt(n);
+        if (live.result().isOver()) { if (n >= 1 && stateAt(n - 1).getTurn() == humanSide) requestCoachEval(n, 300, false); return; }
+        if (live.getTurn() == humanSide) {
+            if (n >= 1) requestCoachEval(n - 1, 500, false);    // fuer die Bewertung des KI-Zuges (falls noch nicht da)
+            requestCoachEval(n, 700, true);
+        } else if (n >= 1) {
+            requestCoachEval(n - 1, 500, false);
+            requestCoachEval(n, 450, false);                     // nach dem eigenen Zug (laeuft neben der KI)
+        }
+    }
+
+    private void requestCoachEval(final int n, final long ms, final boolean threat) {
+        if (n < 0 || n > plies.size()) return;
+        final GameState s = stateAt(n).copy();
+        final String key = s.positionKey();
+        String stored = coachRequested.get(n);
+        if (stored != null && (stored.equals(key + "+t") || (!threat && stored.equals(key)))) return;
+        coachRequested.put(n, threat ? key + "+t" : key);
+        final int gen = coachGeneration;
+        coachWorker.submit(() -> {
+            if (gen != coachGeneration) return;
+            Analyzer.Eval e = coachAnalyzer.evaluate(s, ms, 2);
+            Analyzer.Eval t = null;
+            if (threat) { GameState nm = Analyzer.nullMove(s); if (nm != null && !nm.legalMoves().isEmpty()) t = coachAnalyzer.evaluate(nm, 250, 1); }
+            final Analyzer.Eval threatEval = t;
+            SwingUtilities.invokeLater(() -> {
+                if (gen != coachGeneration) return;
+                CoachEval ce = coachEvals.get(n);
+                if (ce == null || !ce.key.equals(key)) { ce = new CoachEval(); ce.key = key; coachEvals.put(n, ce); }
+                if (ce.eval == null || e.best() != null && (ce.eval.best() == null || e.best().depth >= ce.eval.best().depth)) ce.eval = e;
+                if (threatEval != null) ce.threat = threatEval;
+                coachClassify();
+            });
+        });
+    }
+
+    private CoachEval coachEvalFor(int n) {
+        if (n < 0 || n > plies.size()) return null;
+        CoachEval ce = coachEvals.get(n);
+        return ce != null && ce.eval != null && ce.key.equals(stateAt(n).positionKey()) ? ce : null;
+    }
+
+    /** Gueltige Bewertung des Halbzugs k (1-basiert) oder null. */
+    private Review.PlyInfo coachValid(int k) {
+        if (k < 1 || k > plies.size()) return null;
+        Review.PlyInfo p = coachInfo.get(k);
+        if (p == null || !p.move.toUci().equals(plies.get(k - 1).move.toUci()) || !p.before.positionKey().equals(stateAt(k - 1).positionKey())) return null;
+        return p;
+    }
+
+    /** Symbol fuer Brett und Zugliste: eigene Zuege immer, KI-Zuege nur wenn besonders. */
+    private Review.PlyInfo coachShown(int k) {
+        if (!coachActive()) return null;
+        Review.PlyInfo p = coachValid(k);
+        if (p == null) return null;
+        if (p.mover == humanSide) return p;
+        return p.kind.bad() && p.kind != Review.Kind.INACCURACY || p.kind.great() ? p : null;
+    }
+
+    private void coachClassify() {
+        boolean changed = false;
+        for (int k = 1; k <= plies.size(); k++) {
+            if (coachValid(k) != null) continue;
+            CoachEval a = coachEvalFor(k - 1), b = coachEvalFor(k);
+            if (a == null || b == null) continue;
+            Review.PlyInfo prev = coachValid(k - 1);
+            Review.PlyInfo p = Review.classify(stateAt(k - 1), plies.get(k - 1).move, a.eval, b.eval,
+                    k >= 2 ? plies.get(k - 2).move : null, prev == null ? null : prev.kind, prev == null ? 0 : prev.loss);
+            p.ply = k;
+            Coach.explain(p);
+            coachInfo.put(k, p);
+            changed = true;
+        }
+        coachShow();
+        if (changed) refresh();
+    }
+
+    /** Text der Coach-Karte: der eigene letzte Zug, dazu Hinweise zum Zug der KI und Drohungen. */
+    private void coachShow() {
+        if (!coachActive()) return;
+        int n = isLive() ? plies.size() : cursor;
+        int mine = -1;
+        for (int k = n; k >= 1; k--) if (plies.get(k - 1).after.getTurn() != humanSide) { mine = k; break; }
+        Review.PlyInfo p = coachValid(mine);
+        if (mine < 0) {
+            coachCard.idle(humanSide == currentState().getTurn()
+                    ? "Du bist am Zug. Nach jedem Zug sage ich dir, wie gut er war und warum."
+                    : "Die KI beginnt. Danach kommentiere ich deine Zuege.");
+            coachCard.note(coachNoteForBot(n));
+            coachCard.actions();
+            return;
+        }
+        if (p == null) {
+            coachCard.say(null, "Ich pruefe " + plies.get(mine - 1).san + " ...", "");
+            coachCard.note(""); coachCard.actions();
+            return;
+        }
+        coachCard.say(p.kind, p.headline, p.text);
+        coachCard.note(mine == n ? "" : coachNoteForBot(n));
+        boolean takeBackable = p.kind.bad() && isLive() && mine >= plies.size() - 1 && !settings.twoPlayers;
+        if (takeBackable) {
+            final Review.PlyInfo info = p;
+            coachCard.actions(button("Zuruecknehmen", Ui.Glyph.UNDO, Ui.Kind.PRIMARY, "Zug zuruecknehmen und den besseren Zug zeigen", e -> {
+                undo();
+                Move best = Move.fromUci(info.bestUci, currentState());
+                if (best != null) board.addArrow(best, new Color(129, 182, 76, 200));
+            }), button("Weiterspielen", Ui.Glyph.NEXT, Ui.Kind.NORMAL, null, e -> coachCard.actions()));
+        } else coachCard.actions();
+    }
+
+    /** Kommentar zum letzten KI-Zug (Halbzug n) und zur Drohung in der Stellung. */
+    private String coachNoteForBot(int n) {
+        if (n < 1 || plies.get(n - 1).after.getTurn() != humanSide) return "";
+        StringBuilder sb = new StringBuilder();
+        Review.PlyInfo bot = coachValid(n);
+        if (bot != null) {
+            if (bot.kind == Review.Kind.BLUNDER || bot.kind == Review.Kind.MISTAKE)
+                sb.append("Die KI hat mit ").append(bot.san).append(" daneben gegriffen - such die Bestrafung! ");
+            else if (bot.kind == Review.Kind.BRILLIANT) sb.append("Achtung, ").append(bot.san).append(" ist ein brillantes Opfer der KI. ");
+            else if (bot.kind == Review.Kind.GREAT) sb.append("Starker Zug der KI: ").append(bot.san).append(". ");
+        }
+        CoachEval ce = coachEvalFor(n);
+        if (ce != null && ce.threat != null) {
+            String t = Coach.threatText(stateAt(n), ce.threat);
+            if (!t.isEmpty()) sb.append(t);
+        }
+        return sb.toString().trim();
     }
 }
