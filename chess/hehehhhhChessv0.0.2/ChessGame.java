@@ -24,7 +24,9 @@ final class ChessGame extends JFrame {
 
     private static final Color HINT_ARROW = new Color(255, 170, 0, 190);
 
-    private final Settings settings = Settings.load();
+    private final Settings settings = withPieceSet(Settings.load());
+
+    private static Settings withPieceSet(Settings s) { Ui.pieceSet = s.pieceSet; return s; }
     private final ComputerPlayer computer = new ComputerPlayer();
     private final BoardPanel board;
     private final EvalBar evalBar = new EvalBar();
@@ -364,8 +366,10 @@ final class ChessGame extends JFrame {
         ButtonGroup g2 = new ButtonGroup();
         for (final PlayStyle s : PlayStyle.values()) {
             JRadioButtonMenuItem r = new JRadioButtonMenuItem(s.label);
+            r.setToolTipText("<html><body style='width:320px'>" + s.description + "</body></html>");
             r.addActionListener(e -> { settings.style = s; settingsChanged(); });
             g2.add(r); style.add(r); menuItems.put("style." + s.name(), r);
+            if (s == PlayStyle.GAMBIT_CHAOS) style.addSeparator();
         }
         ai.add(style);
         JMenu opp = new JMenu("Gegner");
@@ -410,6 +414,15 @@ final class ChessGame extends JFrame {
             g6.add(r); theme.add(r); menuItems.put("theme." + i, r);
         }
         view.add(theme);
+        JMenu pieces = new JMenu("Figuren");
+        ButtonGroup gPieces = new ButtonGroup();
+        for (int i = 0; i < Settings.PIECE_SET_NAMES.length; i++) {
+            final int idx = i;
+            JRadioButtonMenuItem r = new JRadioButtonMenuItem(Settings.PIECE_SET_NAMES[i]);
+            r.addActionListener(e -> { settings.pieceSet = idx; settingsChanged(); });
+            gPieces.add(r); pieces.add(r); menuItems.put("pieces." + i, r);
+        }
+        view.add(pieces);
         check(view, "showCoordinates", "Koordinaten", settings.showCoordinates, e -> { settings.showCoordinates = sel(e); settingsChanged(); });
         check(view, "showLegalMoves", "Moegliche Zuege anzeigen", settings.showLegalMoves, e -> { settings.showLegalMoves = sel(e); settingsChanged(); });
         check(view, "showLastMove", "Letzten Zug markieren", settings.showLastMove, e -> { settings.showLastMove = sel(e); settingsChanged(); });
@@ -510,6 +523,8 @@ final class ChessGame extends JFrame {
         setSelected("opp." + settings.opponent.name(), true);
         setSelected("gambit." + settings.preferredGambit, true);
         setSelected("theme." + settings.theme, true);
+        setSelected("pieces." + settings.pieceSet, true);
+        Ui.pieceSet = settings.pieceSet;
         setSelected("anim." + settings.animationMs, true);
         for (String k : new String[]{"useBook", "backgroundAnalysis", "twoPlayers", "showCoordinates", "showLegalMoves",
                 "showLastMove", "showEvalBar", "showEngineLine", "confirmMoves", "autoQueen", "sound", "premoves", "coach"}) {
@@ -548,6 +563,7 @@ final class ChessGame extends JFrame {
         settings.save();
         if (boardArea != null) { boardArea.doLayout(); boardArea.repaint(); }
         refresh();
+        getRootPane().repaint();
     }
 
     private void askCustomElo() {
@@ -1107,13 +1123,13 @@ final class ChessGame extends JFrame {
         if (result.isOver() || engineThinking) return;
         int elo = settings.elo();
         int score = lastEngineScore != null ? lastEngineScore : -materialBalance() * (engineSide() == Side.WHITE ? -1 : 1);
-        boolean solid = settings.style == PlayStyle.SOLID || settings.opponent == OpponentType.ENGINE;
+        boolean solid = settings.style.drawFriendly || settings.opponent == OpponentType.ENGINE;
         boolean accepted = settings.twoPlayers || elo < 1000
                 || (elo < 1600 && score <= 150)
                 || (plies.size() >= 30 && score <= (solid ? 15 : -80));
         if (accepted) {
             result = new GameResult(GameResult.Kind.DRAW, "Remis vereinbart"); clock.stop(); stopAnalysis(); refresh(); announceResult();
-        } else board.toast(settings.style == PlayStyle.SOLID ? "Die KI lehnt das Remis ab" : "Abgelehnt - die KI will dich mattsetzen");
+        } else board.toast(settings.style.drawFriendly ? "Die KI lehnt das Remis ab" : "Abgelehnt - die KI will dich mattsetzen");
     }
 
     private void loadFen() {
@@ -1174,6 +1190,13 @@ final class ChessGame extends JFrame {
         } catch (Exception ex) { JOptionPane.showMessageDialog(this, text); }
     }
 
+    private static String styleHelp() {
+        StringBuilder sb = new StringBuilder();
+        for (PlayStyle ps : PlayStyle.values())
+            sb.append("<b>").append(ps.label.split(" - ")[0]).append(":</b> ").append(ps.description).append("<br>");
+        return sb.toString();
+    }
+
     private void showHelp() {
         String text = "<html><body style='width:440px'>"
                 + "<h3>Bedienung</h3>"
@@ -1191,6 +1214,8 @@ final class ChessGame extends JFrame {
                 + "Strg+L FEN, Strg+O PGN laden, Strg+S PGN speichern, Strg+Komma Einstellungen, Esc abbrechen, F1 Hilfe.<br>"
                 + "<h3>Lernen</h3>Strg+R Partie analysieren, Strg+T Eroeffnungstraining, Strg+P Puzzles. "
                 + "Der Live-Coach (Lernen > Live-Coach) bewertet und erklaert deine Zuege waehrend der Partie."
+                + "<h3>Spielstile (KI > Stil oder Neue Partie)</h3>" + styleHelp()
+                + "<h3>Figuren</h3>Ansicht > Figuren: Neo (plastisch), Klassisch (flach) oder die alten Schrift-Figuren."
                 + "</body></html>";
         JOptionPane.showMessageDialog(this, text, "Hilfe", JOptionPane.INFORMATION_MESSAGE);
     }
@@ -1246,7 +1271,7 @@ final class ChessGame extends JFrame {
         if (settings.twoPlayers) { bar.name = side.displayName(); bar.subtitle = ""; }
         else if (bot) {
             bar.name = settings.difficulty == Difficulty.CUSTOM ? "KI " + settings.customElo : "KI " + settings.difficulty.label.split(" - ")[0];
-            bar.subtitle = settings.style.label.split(" - ")[0];
+            bar.subtitle = settings.style.shortName + (settings.style.book == PlayStyle.Book.THEORY && settings.style != PlayStyle.OPENING_EXPERT ? " · wie " + settings.style.persona : "");
         } else { bar.name = "Du"; bar.subtitle = side.displayName(); }
         bar.bot = bot;
         bar.thinking = bot && engineThinking;
@@ -1267,7 +1292,7 @@ final class ChessGame extends JFrame {
         String time = settings.clockMinutes == 0 ? "ohne Uhr" : settings.clockMinutes + "+" + settings.incrementSeconds;
         String strength = settings.difficulty == Difficulty.CUSTOM ? settings.customElo + " Elo" : settings.difficulty.label.split(" - ")[0];
         configLabel.setText(settings.twoPlayers ? "Zwei Spieler / Analyse  ·  " + time
-                : strength + "  ·  " + settings.style.label.split(" - ")[0] + "  ·  gegen "
+                : strength + "  ·  " + settings.style.shortName + "  ·  gegen "
                 + (settings.opponent == OpponentType.HUMAN ? "Mensch" : "Engine") + "  ·  " + time
                 + (settings.maximum() ? "  ·  Tempo " + Settings.TEMPO_NAMES[settings.tempo].split(" ")[0] : ""));
 

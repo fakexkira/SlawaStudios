@@ -293,8 +293,20 @@ final class Ui {
         return shape;
     }
 
-    /** Zeichnet eine Figur: weisse Fuellung mit dunklem Rand oder dunkle Fuellung mit hellem Saum. */
+    /** Figurensatz: 0 = Neo (plastisch), 1 = Klassisch (flach), 2 = Schrift (alt). Wird aus den Einstellungen gesetzt. */
+    static volatile int pieceSet = 0;
+
+    /** Zeichnet eine Figur im eingestellten Figurensatz. */
     static void drawPiece(Graphics2D g0, PieceType type, Side side, double x, double y, int size, boolean shadow) {
+        if (pieceSet == 0 || pieceSet == 1) {
+            PieceArt.draw(g0, type, side, x, y, size, shadow, pieceSet == 0 ? PieceArt.Look.NEO : PieceArt.Look.CLASSIC);
+            return;
+        }
+        drawFontPiece(g0, type, side, x, y, size, shadow);
+    }
+
+    /** Alter Figurensatz aus Schriftzeichen: weisse Fuellung mit dunklem Rand oder dunkle Fuellung. */
+    static void drawFontPiece(Graphics2D g0, PieceType type, Side side, double x, double y, int size, boolean shadow) {
         Graphics2D g = (Graphics2D) g0.create(); aa(g);
         g.translate(x, y);
         Shape shape = pieceShape(type, size);

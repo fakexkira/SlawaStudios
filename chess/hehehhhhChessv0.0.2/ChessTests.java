@@ -21,6 +21,8 @@ final class ChessTests {
         openingTheory();
         classification();
         puzzles();
+        playStyles();
+        pieceArt();
         System.out.println("Alle " + passed + " Tests bestanden (" + (System.currentTimeMillis() - start) + " ms)");
     }
 
@@ -139,6 +141,108 @@ final class ChessTests {
         }
         check(found, "Alien-Gambit spielt 5.Ng5");
         check(OpeningBook.identify(alien).length() > 0, "Eroeffnung wird erkannt");
+    }
+
+    /** Neue Spielstile: Buecher, Repertoires und Stilbewertung. */
+    private static void playStyles() {
+        check(PlayStyle.values().length >= 10, "Mindestens 10 Spielstile");
+        java.util.Random r = new java.util.Random(7);
+        int classic = 0;
+        for (OpeningBook.Line l : OpeningBook.lines()) if (l.family == OpeningBook.Family.CLASSIC) classic++;
+        check(classic >= 30, "Klassisches Gambitbuch hat mindestens 30 Linien");
+        for (PlayStyle ps : PlayStyle.values()) {
+            check(ps.description != null && ps.description.length() > 20, "Beschreibung fuer " + ps);
+            for (Side side : Side.values()) {
+                // Eine Eroeffnung nach Buch durchspielen: jeder Buchzug muss legal sein
+                GameState s = GameState.initial();
+                for (int ply = 0; ply < 24; ply++) {
+                    OpeningBook.Choice c = s.getTurn() == side
+                            ? OpeningBook.choose(s, side, ps, OpponentType.HUMAN, "", r) : null;
+                    Move m = c == null ? null : Move.fromUci(c.uci, s);
+                    if (c != null) check(m != null, ps + ": Buchzug " + c.uci + " ist legal");
+                    if (m == null) {
+                        // Gegner (oder Buchende): Theoriezug, sonst erster legaler Zug
+                        java.util.List<OpeningTheory.Line> cont = OpeningTheory.continuations(s.getMoveHistory());
+                        m = cont.isEmpty() ? s.legalMoves().get(0) : Move.fromUci(cont.get(r.nextInt(cont.size())).uci.get(s.plyCount()), s);
+                    }
+                    s.makeMove(m);
+                    if (s.legalMoves().isEmpty()) break;
+                }
+            }
+        }
+        check(OpeningBook.choose(GameState.initial(), Side.WHITE, PlayStyle.SOLID, OpponentType.HUMAN, "", r) == null, "Solide spielt ohne Buch");
+        check(OpeningBook.choose(GameState.initial(), Side.WHITE, PlayStyle.OPENING_EXPERT, OpponentType.ENGINE, "", r) != null, "Theoretiker hat Buch auch gegen Engines");
+        for (int i = 0; i < 200; i++) {
+            OpeningBook.Choice c = OpeningBook.choose(GameState.initial(), Side.WHITE, PlayStyle.BEGINNER_GAMBITS, OpponentType.ENGINE, "", r);
+            check(c == null || c.line.soundness == OpeningBook.Soundness.SHARP, "Anfaenger-Gambits gegen Engine nur korrekte Linien");
+        }
+        // Repertoire: Verteidiger als Schwarz gegen 1.e4 spielt meistens Caro-Kann / e5-Systeme, nie Gambits
+        GameState e4 = GameState.initial(); e4.makeMove(San.parse(e4, "e4"));
+        java.util.Map<String, Integer> replies = new java.util.HashMap<String, Integer>();
+        for (int i = 0; i < 300; i++) {
+            OpeningBook.Choice c = OpeningBook.choose(e4, Side.BLACK, PlayStyle.DEFENSIVE, OpponentType.HUMAN, "", r);
+            check(c != null, "Verteidiger kennt eine Antwort auf 1.e4");
+            Integer n = replies.get(c.uci); replies.put(c.uci, n == null ? 1 : n + 1);
+        }
+        int solidReplies = (replies.containsKey("c7c6") ? replies.get("c7c6") : 0) + (replies.containsKey("e7e5") ? replies.get("e7e5") : 0);
+        check(solidReplies > 240, "Verteidiger antwortet meist mit 1...c6 oder 1...e5 (" + replies + ")");
+        // Klassisches Buch: Stafford-Gambit als Schwarz
+        GameState pet = GameState.initial();
+        for (String san : "e4 e5 Nf3".split(" ")) pet.makeMove(San.parse(pet, san));
+        boolean nf6 = false;
+        for (int i = 0; i < 60 && !nf6; i++) {
+            OpeningBook.Choice c = OpeningBook.choose(pet, Side.BLACK, PlayStyle.BEGINNER_GAMBITS, OpponentType.HUMAN, "Stafford-Gambit", r);
+            nf6 = c != null && c.uci.equals("g8f6");
+        }
+        check(nf6, "Bevorzugtes Stafford-Gambit spielt 2...Nf6");
+
+        // Stilbewertung
+        GameState it = GameState.initial();
+        for (String san : "e4 e5 Nf3 Nc6 Bc4 Bc5".split(" ")) it.makeMove(San.parse(it, san));
+        int castle = StyleScorer.bonus(it, San.parse(it, "O-O"), PlayStyle.DEFENSIVE, 20, null);
+        int edge = StyleScorer.bonus(it, San.parse(it, "a3"), PlayStyle.DEFENSIVE, 20, null);
+        check(castle > edge + 15, "Verteidiger bevorzugt die Rochade");
+        int check1 = StyleScorer.bonus(it, San.parse(it, "Bxf7+"), PlayStyle.TACTICIAN, 0, null);
+        int quiet = StyleScorer.bonus(it, San.parse(it, "d3"), PlayStyle.TACTICIAN, 0, null);
+        check(check1 > quiet + 20, "Taktiker liebt Schach und Opfer");
+        int dev = StyleScorer.bonus(it, San.parse(it, "Nc3"), PlayStyle.POSITIONAL, 0, null);
+        int rook = StyleScorer.bonus(it, San.parse(it, "Rg1"), PlayStyle.POSITIONAL, 0, null);
+        check(dev > rook, "Positionsspieler entwickelt Figuren");
+        GameState q = Fen.decode("3qk3/8/8/3Q4/8/8/4PPPP/4K3 w - - 0 30");
+        int trade = StyleScorer.bonus(q, San.parse(q, "Qxd8+"), PlayStyle.ENDGAME, 900, null);
+        int keep = StyleScorer.bonus(q, San.parse(q, "Qxd8+"), PlayStyle.MIDDLEGAME, 900, null);
+        check(trade > 0, "Endspiel-Spezialist mag Abtausch");
+        GameState qt = Fen.decode("r2qk2r/ppp2ppp/2n5/3Q4/8/2N5/PPP2PPP/R3K2R w KQkq - 0 12");
+        GameState qt2 = Fen.decode("r3k2r/ppp2ppp/2n5/3q4/3Q4/2N5/PPP2PPP/R3K2R w KQkq - 0 12");
+        int endQ = StyleScorer.bonus(qt2, San.parse(qt2, "Qxd5"), PlayStyle.ENDGAME, 0, null);
+        int midQ = StyleScorer.bonus(qt2, San.parse(qt2, "Qxd5"), PlayStyle.MIDDLEGAME, 0, null);
+        check(endQ > 30 && midQ < -20, "Damentausch: Endspieler ja, Mittelspieler nein");
+        GameState pp = Fen.decode("8/5k2/8/1P6/8/8/5K2/8 w - - 0 50");
+        check(StyleScorer.bonus(pp, San.parse(pp, "b6"), PlayStyle.ENDGAME, 300, null) > 20, "Endspieler schiebt den Freibauern");
+        check(StyleScorer.bonus(pp, San.parse(pp, "Ke3"), PlayStyle.ENDGAME, 300, null)
+                > StyleScorer.bonus(pp, San.parse(pp, "Kg1"), PlayStyle.ENDGAME, 300, null), "Endspieler aktiviert den Koenig");
+        // Die alten Stile benutzen unveraendert den AggressionScorer
+        check(StyleScorer.bonus(it, San.parse(it, "Bxf7+"), PlayStyle.AGGRESSIVE, 0, null)
+                == AggressionScorer.bonus(it, San.parse(it, "Bxf7+"), PlayStyle.AGGRESSIVE, null), "Aggressiv unveraendert");
+        check(StyleScorer.bonus(it, San.parse(it, "Bxf7+"), PlayStyle.SOLID, 0, null) == 0, "Solide ohne Stilbonus");
+    }
+
+    /** Vektorfiguren: alle Pfade lesbar und innerhalb des 45er-Rasters. */
+    private static void pieceArt() {
+        java.awt.geom.Rectangle2D b = PieceArt.path("M 1,2 L 3,4 h 2 v 2 c 1,1 2,2 3,3 z").getBounds2D();
+        check(Math.abs(b.getMaxX() - 8) < 1e-9 && Math.abs(b.getMaxY() - 9) < 1e-9, "SVG-Pfad relativ/absolut");
+        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(90, 90, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        for (int set = 0; set < 2; set++) for (PieceType t : PieceType.values()) for (Side side : Side.values()) {
+            java.awt.Graphics2D g = img.createGraphics();
+            g.setComposite(java.awt.AlphaComposite.Clear); g.fillRect(0, 0, 90, 90); g.setComposite(java.awt.AlphaComposite.SrcOver);
+            PieceArt.draw(g, t, side, 0, 0, 90, true, set == 0 ? PieceArt.Look.NEO : PieceArt.Look.CLASSIC);
+            g.dispose();
+            int filled = 0, edge = 0;
+            for (int y = 0; y < 90; y++) for (int x = 0; x < 90; x++) {
+                if ((img.getRGB(x, y) >>> 24) > 128) { filled++; if (x == 0 || y == 0 || x == 89 || y == 89) edge++; }
+            }
+            check(filled > 600 && edge == 0, "Figur " + t + " " + side + " gezeichnet und im Feld (" + filled + ")");
+        }
     }
 
     private static void pgnRoundTrip() {

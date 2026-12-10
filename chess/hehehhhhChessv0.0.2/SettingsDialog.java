@@ -25,6 +25,7 @@ final class SettingsDialog extends JDialog {
     private final JCheckBox sound = new JCheckBox("Klaenge");
     // Brett
     private final JComboBox<String> theme = new JComboBox<String>(Settings.THEME_NAMES);
+    private final JComboBox<String> pieceSet = new JComboBox<String>(Settings.PIECE_SET_NAMES);
     private final JCheckBox coords = new JCheckBox("Koordinaten anzeigen");
     private final JCheckBox legal = new JCheckBox("Moegliche Zuege anzeigen");
     private final JCheckBox lastMove = new JCheckBox("Letzten Zug markieren");
@@ -137,6 +138,7 @@ final class SettingsDialog extends JDialog {
     private JPanel boardPanel() {
         JPanel p = form(); int y = 0;
         row(p, y++, "Farben", theme);
+        row(p, y++, "Figuren", pieceSet);
         row(p, y++, null, coords);
         row(p, y++, null, legal);
         row(p, y++, null, lastMove);
@@ -185,6 +187,7 @@ final class SettingsDialog extends JDialog {
         sound.setSelected(s.sound);
         tempo.setSelectedIndex(clamp(s.tempo, 0, Settings.TEMPO_NAMES.length - 1));
         theme.setSelectedIndex(clamp(s.theme, 0, Settings.THEME_NAMES.length - 1));
+        pieceSet.setSelectedIndex(clamp(s.pieceSet, 0, Settings.PIECE_SET_NAMES.length - 1));
         coords.setSelected(s.showCoordinates);
         legal.setSelected(s.showLegalMoves);
         lastMove.setSelected(s.showLastMove);
@@ -216,6 +219,7 @@ final class SettingsDialog extends JDialog {
         settings.sound = sound.isSelected();
         settings.tempo = tempo.getSelectedIndex();
         settings.theme = theme.getSelectedIndex();
+        settings.pieceSet = pieceSet.getSelectedIndex();
         settings.showCoordinates = coords.isSelected();
         settings.showLegalMoves = legal.isSelected();
         settings.showLastMove = lastMove.isSelected();

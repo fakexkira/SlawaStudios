@@ -130,10 +130,15 @@ final class OpeningTheory {
             if (g.error != null) continue;
             String key = g.name + "|" + g.san;
             if (!seen.add(key)) continue;
-            String idea = g.soundness == OpeningBook.Soundness.WILD
+            boolean classic = g.family == OpeningBook.Family.CLASSIC;
+            String idea = classic
+                    ? (g.san.endsWith("#") || g.san.endsWith("+")
+                        ? "Klassisches Gambit mit einer beruehmten Falle am Ende - lerne sie, um sie zu stellen und zu vermeiden."
+                        : "Klassisches Einsteiger-Gambit: ein Bauer fuer schnelle Entwicklung und Angriff.")
+                    : g.soundness == OpeningBook.Soundness.WILD
                     ? "Wildes Gambit aus dem Buch der KI: objektiv fragwuerdig, aber gegen Menschen sehr gefaehrlich."
                     : "Scharfes Gambit aus dem Buch der KI: Material fuer Initiative und Angriff.";
-            out.add(build(new Line("Gambits der KI", g.name, g.side, g.san, idea, true)));
+            out.add(build(new Line(classic ? "Klassische Gambits" : "Gambits der KI", g.name, g.side, g.san, idea, true)));
         }
         lines = out;
         return lines;

@@ -11,17 +11,20 @@
  */
 final class OpeningBook {
     enum Soundness { SHARP, WILD }
+    /** ALIEN = seltene Gambits (Aggressiv, Gambit-Chaos), CLASSIC = bekannte Anfaenger-Gambits und Fallen. */
+    enum Family { ALIEN, CLASSIC }
 
     static final class Line {
         final String name;
         final Side side;          // fuer welche Farbe die Linie gedacht ist
         final Soundness soundness;
         final String san;
+        final Family family;
         final java.util.List<String> uci = new java.util.ArrayList<String>();
         String error;             // != null, wenn die Linie nicht legal ist
 
-        Line(String name, Side side, Soundness soundness, String san) {
-            this.name = name; this.side = side; this.soundness = soundness; this.san = san;
+        Line(String name, Side side, Soundness soundness, String san, Family family) {
+            this.name = name; this.side = side; this.soundness = soundness; this.san = san; this.family = family;
         }
     }
 
@@ -120,13 +123,65 @@ final class OpeningBook {
         {"Geier-Gambit (Vulture)", B, WILD, "d4 Nf6 c4 c5 d5 Ne4 Nf3 Qa5+"},
     };
 
+
+    /**
+     * Klassische Gambits und Fallen fuer den Stil "Anfaenger-Gambits": genau die Eroeffnungen,
+     * die man in jedem Schachbuch fuer Einsteiger findet. Endet eine Linie mit Matt, ist es eine
+     * bekannte Falle - der Gegner muss sie nicht hineinlaufen, dann spielt die Engine normal weiter.
+     */
+    private static final Object[][] CLASSIC = {
+        // ======================= Weiss =======================
+        {"Koenigsgambit", W, SHARP, "e4 e5 f4 exf4 Nf3 g5 h4 g4 Ne5 Nf6 Bc4 d5 exd5 Bd6 d4"},
+        {"Koenigsgambit", W, SHARP, "e4 e5 f4 exf4 Nf3 d6 d4 g5 h4 g4 Ng1"},
+        {"Koenigsgambit", W, SHARP, "e4 e5 f4 d5 exd5 exf4 Nf3 Nf6 Bc4"},
+        {"Koenigsgambit", W, SHARP, "e4 e5 f4 Bc5 Nf3 d6 c3 Nf6 d4 exd4 cxd4 Bb4+ Bd2"},
+        {"Daenisches Gambit", W, WILD, "e4 e5 d4 exd4 c3 dxc3 Bc4 cxb2 Bxb2 d5 Bxd5 Nf6 Bxf7+ Kxf7 Qxd8 Bb4+ Qd2 Bxd2+ Nxd2"},
+        {"Daenisches Gambit", W, WILD, "e4 e5 d4 exd4 c3 d5 exd5 Qxd5 cxd4 Nc6 Nf3 Bg4 Be2"},
+        {"Evans-Gambit", W, SHARP, "e4 e5 Nf3 Nc6 Bc4 Bc5 b4 Bxb4 c3 Ba5 d4 exd4 O-O Nge7 cxd4 d5 exd5 Nxd5"},
+        {"Evans-Gambit", W, SHARP, "e4 e5 Nf3 Nc6 Bc4 Bc5 b4 Bb6 a4 a6 Nc3"},
+        {"Moeller-Angriff", W, SHARP, "e4 e5 Nf3 Nc6 Bc4 Bc5 c3 Nf6 d4 exd4 cxd4 Bb4+ Nc3 Nxe4 O-O Bxc3 d5 Bf6 Re1 Ne7 Rxe4 d6 Bg5 Bxg5 Nxg5"},
+        {"Schottisches Gambit", W, SHARP, "e4 e5 Nf3 Nc6 d4 exd4 Bc4 Bc5 c3 Nf6 cxd4 Bb4+ Bd2 Bxd2+ Nbxd2 d5"},
+        {"Schottisches Gambit", W, SHARP, "e4 e5 Nf3 Nc6 d4 exd4 Bc4 Nf6 e5 d5 Bb5 Ne4 Nxd4"},
+        {"Fried Liver", W, WILD, "e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Nxd5 Nxf7 Kxf7 Qf3+ Ke6 Nc3 Nb4 Qe4 c6 a3 Na6 d4"},
+        {"Fried Liver", W, WILD, "e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Na5 Bb5+ c6 dxc6 bxc6 Qf3"},
+        {"Smith-Morra-Gambit", W, SHARP, "e4 c5 d4 cxd4 c3 dxc3 Nxc3 Nc6 Nf3 d6 Bc4 e6 O-O Nf6 Qe2 Be7 Rd1 e5 h3"},
+        {"Smith-Morra-Gambit", W, SHARP, "e4 c5 d4 cxd4 c3 Nf6 e5 Nd5 cxd4 d6 Nf3"},
+        {"Blackmar-Diemer-Gambit", W, WILD, "d4 d5 e4 dxe4 Nc3 Nf6 f3 exf3 Nxf3 e6 Bg5 Be7 Bd3 h6 Bxf6 Bxf6 O-O"},
+        {"Blackmar-Diemer-Gambit", W, WILD, "d4 d5 e4 dxe4 Nc3 Nf6 f3 exf3 Nxf3 Bg4 h3 Bxf3 Qxf3 c6 Be3"},
+        {"Staunton-Gambit", W, WILD, "d4 f5 e4 fxe4 Nc3 Nf6 Bg5 Nc6 d5 Ne5 Qd4"},
+        {"Staunton-Gambit", W, WILD, "d4 f5 e4 fxe4 Nc3 Nf6 f3 exf3 Nxf3"},
+
+        // ======================= Schwarz =======================
+        {"Stafford-Gambit", B, WILD, "e4 e5 Nf3 Nf6 Nxe5 Nc6 Nxc6 dxc6 d3 Bc5 Bg5 Nxe4 Bxd8 Bxf2+ Ke2 Bg4#"},
+        {"Stafford-Gambit", B, WILD, "e4 e5 Nf3 Nf6 Nxe5 Nc6 Nxc6 dxc6 d3 Bc5 Be2 h5 O-O Ng4"},
+        {"Stafford-Gambit", B, WILD, "e4 e5 Nf3 Nf6 Nxe5 Nc6 Nxc6 dxc6 e5 Ne4 d3 Bc5"},
+        {"Stafford-Gambit", B, WILD, "e4 e5 Nf3 Nf6 Nxe5 Nc6 Nxc6 dxc6 Nc3 Bc5 Bc4 Ng4"},
+        {"Blackburne-Shilling-Gambit", B, WILD, "e4 e5 Nf3 Nc6 Bc4 Nd4 Nxe5 Qg5 Nxf7 Qxg2 Rf1 Qxe4+ Be2 Nf3#"},
+        {"Blackburne-Shilling-Gambit", B, WILD, "e4 e5 Nf3 Nc6 Bc4 Nd4 Nxd4 exd4 O-O Bc5"},
+        {"Blackburne-Shilling-Gambit", B, WILD, "e4 e5 Nf3 Nc6 Bc4 Nd4 c3 Nxf3+ Qxf3 Nf6"},
+        {"Lettisches Gambit", B, WILD, "e4 e5 Nf3 f5 Nxe5 Qf6 d4 d6 Nc4 fxe4 Nc3 Qg6"},
+        {"Zweispringerspiel", B, SHARP, "e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Na5 Bb5+ c6 dxc6 bxc6 Be2 h6 Nf3 e4 Ne5 Bd6"},
+        {"Zweispringerspiel", B, SHARP, "e4 e5 Nf3 Nc6 Bc4 Nf6 d3 Bc5 O-O d6 c3 O-O"},
+        {"Koenigsgambit angenommen", B, SHARP, "e4 e5 f4 exf4 Nf3 g5 h4 g4 Ne5 Nf6 Bc4 d5 exd5 Bd6"},
+        {"Daenisch abgelehnt", B, SHARP, "e4 e5 d4 exd4 c3 d5 exd5 Qxd5 cxd4 Nc6 Nf3 Bg4"},
+        {"Englund-Gambit", B, WILD, "d4 e5 dxe5 Nc6 Nf3 Qe7 Bf4 Qb4+ Bd2 Qxb2 Bc3 Bb4 Qd2 Bxc3 Qxc3 Qc1#"},
+        {"Englund-Gambit", B, WILD, "d4 e5 dxe5 Nc6 Nf3 Qe7 Qd5 f6 exf6 Nxf6"},
+        {"Albin-Gegengambit", B, SHARP, "d4 d5 c4 e5 dxe5 d4 e3 Bb4+ Bd2 dxe3 Bxb4 exf2+ Ke2 fxg1=N+"},
+        {"Albin-Gegengambit", B, SHARP, "d4 d5 c4 e5 dxe5 d4 Nf3 Nc6 g3 Be6 Nbd2 Qd7"},
+        {"Budapester Gambit", B, SHARP, "d4 Nf6 c4 e5 dxe5 Ng4 Bf4 Nc6 Nf3 Bb4+ Nbd2 Qe7 e3 Ngxe5 Nxe5 Nxe5 Be2 O-O O-O"},
+        {"Benko-Gambit", B, SHARP, "d4 Nf6 c4 c5 d5 b5 cxb5 a6 bxa6 Bxa6 Nc3 d6 e4 Bxf1 Kxf1 g6"},
+    };
+
     private static java.util.List<Line> lines;
 
     static synchronized java.util.List<Line> lines() {
         if (lines == null) {
             java.util.List<Line> result = new java.util.ArrayList<Line>();
-            for (Object[] raw : RAW) {
-                Line line = new Line((String) raw[0], (Side) raw[1], (Soundness) raw[2], (String) raw[3]);
+            java.util.List<Object[]> all = new java.util.ArrayList<Object[]>();
+            for (Object[] raw : RAW) all.add(new Object[]{raw[0], raw[1], raw[2], raw[3], Family.ALIEN});
+            for (Object[] raw : CLASSIC) all.add(new Object[]{raw[0], raw[1], raw[2], raw[3], Family.CLASSIC});
+            for (Object[] raw : all) {
+                Line line = new Line((String) raw[0], (Side) raw[1], (Soundness) raw[2], (String) raw[3], (Family) raw[4]);
                 GameState state = GameState.initial();
                 for (String token : line.san.trim().split("\\s+")) {
                     Move move = San.parse(state, token);
@@ -150,11 +205,22 @@ final class OpeningBook {
 
     /** Alle Buchzuege in dieser Stellung, die zum Stil und Gegner passen. */
     static java.util.List<Choice> candidates(GameState state, Side engineSide, PlayStyle style, OpponentType opponent) {
+        return candidates(state, engineSide, style, opponent, "");
+    }
+
+    /**
+     * Wie oben; zusaetzlich zaehlt die bevorzugte Linie ('preferred') auch dann, wenn sie aus der
+     * anderen Familie stammt (z.B. Stafford-Gambit im Stil "Aggressiv").
+     */
+    static java.util.List<Choice> candidates(GameState state, Side engineSide, PlayStyle style, OpponentType opponent, String preferred) {
         java.util.List<Choice> out = new java.util.ArrayList<Choice>();
-        if (!state.isFromInitialPosition() || state.getTurn() != engineSide || style == PlayStyle.SOLID) return out;
+        if (!state.isFromInitialPosition() || state.getTurn() != engineSide) return out;
+        if (style.book != PlayStyle.Book.ALIEN && style.book != PlayStyle.Book.CLASSIC) return out;
+        Family family = style.book == PlayStyle.Book.CLASSIC ? Family.CLASSIC : Family.ALIEN;
         java.util.List<String> history = state.getMoveHistory();
         for (Line l : lines()) {
             if (l.error != null || l.side != engineSide) continue;
+            if (l.family != family && (preferred == null || !l.name.equals(preferred))) continue;
             if (l.soundness == Soundness.WILD && opponent == OpponentType.ENGINE) continue;
             if (history.size() >= l.uci.size()) continue;
             boolean match = true;
@@ -167,7 +233,8 @@ final class OpeningBook {
     /** Waehlt zufaellig (gewichtet) einen Buchzug, oder null, wenn die Stellung nicht im Buch ist. */
     static Choice choose(GameState state, Side engineSide, PlayStyle style, OpponentType opponent,
                          String preferred, java.util.Random random) {
-        java.util.List<Choice> candidates = candidates(state, engineSide, style, opponent);
+        if (style.book == PlayStyle.Book.THEORY) return chooseTheory(state, engineSide, style, random);
+        java.util.List<Choice> candidates = candidates(state, engineSide, style, opponent, preferred);
         if (candidates.isEmpty()) return null;
         double total = 0;
         double[] weights = new double[candidates.size()];
@@ -188,6 +255,56 @@ final class OpeningBook {
             if (pick <= 0) return candidates.get(i);
         }
         return candidates.get(candidates.size() - 1);
+    }
+
+
+    // ====================================================================== Theorie-Repertoires
+
+    /** Lieblingslinien je Stil (Teilstrings von "Gruppe: Name" aus OpeningTheory). */
+    static String[] repertoire(PlayStyle style) {
+        switch (style) {
+            case DEFENSIVE: return new String[]{"Caro-Kann: Hauptvariante", "Slawische", "Berliner", "Petroff", "Londoner",
+                    "Abgelehntes", "Damenindisch", "Philidor", "Meraner", "Spanisch: Abtausch"};
+            case POSITIONAL: return new String[]{"Katalanisch", "Geschlossene Variante", "Englisch", "Reti", "Damenindisch",
+                    "Nimzoindisch", "Abgelehntes", "Caro-Kann: Hauptvariante", "Pianissimo", "Rossolimo", "Meraner", "Tarrasch"};
+            case TACTICIAN: return new String[]{"Schottische", "Wiener", "Koenigsgambit", "Evans", "Najdorf", "Drachen",
+                    "Zweispringer", "Benoni", "Wolga", "Smith-Morra", "Giuoco Piano", "Aljechin", "Pirc", "Winawer"};
+            case MIDDLEGAME: return new String[]{"Koenigsindisch", "Gruenfeld", "Najdorf", "Sweschnikow", "Taimanow",
+                    "Geschlossene Variante", "Leningrader", "Katalanisch", "Moderne", "Winawer", "Pianissimo"};
+            case ENDGAME: return new String[]{"Abtauschvariante", "Berliner", "Petroff", "Slawische", "Vierspringer",
+                    "Abgelehntes", "Londoner", "Caro-Kann: Hauptvariante", "Alapin", "Skandinavisch", "Angenommenes"};
+            default: return new String[0];
+        }
+    }
+
+    /** Ist die Theorie-Linie Teil des Repertoires dieses Stils? */
+    static boolean inRepertoire(PlayStyle style, OpeningTheory.Line l) {
+        for (String key : repertoire(style)) if (l.id().contains(key)) return true;
+        return false;
+    }
+
+    /**
+     * Theorie-Buch fuer die neuen Stile: folgt jeder passenden Hauptvariante aus OpeningTheory und
+     * bevorzugt an Verzweigungen das Repertoire des Stils. Theorie ist korrekt, also auch gegen Engines.
+     */
+    static Choice chooseTheory(GameState state, Side engineSide, PlayStyle style, java.util.Random random) {
+        if (!state.isFromInitialPosition() || state.getTurn() != engineSide) return null;
+        java.util.List<String> history = state.getMoveHistory();
+        java.util.List<OpeningTheory.Line> lines = new java.util.ArrayList<OpeningTheory.Line>();
+        for (OpeningTheory.Line l : OpeningTheory.continuations(history)) if (!l.gambitBook) lines.add(l);
+        if (lines.isEmpty()) return null;
+        double[] weights = new double[lines.size()];
+        double total = 0;
+        for (int i = 0; i < lines.size(); i++) {
+            OpeningTheory.Line l = lines.get(i);
+            double w = style == PlayStyle.OPENING_EXPERT ? 1.0 + l.uci.size() / 10.0 : inRepertoire(style, l) ? 10.0 : 0.3;
+            weights[i] = w; total += w;
+        }
+        double pick = random.nextDouble() * total;
+        OpeningTheory.Line chosen = lines.get(lines.size() - 1);
+        for (int i = 0; i < lines.size(); i++) { pick -= weights[i]; if (pick <= 0) { chosen = lines.get(i); break; } }
+        Line wrapper = new Line(chosen.id(), engineSide, Soundness.SHARP, chosen.san, Family.CLASSIC);
+        return new Choice(chosen.uci.get(history.size()), wrapper);
     }
 
     /** Name der Eroeffnung, falls die bisherigen Zuege einer Buchlinie folgen (fuer Anzeige/PGN). */

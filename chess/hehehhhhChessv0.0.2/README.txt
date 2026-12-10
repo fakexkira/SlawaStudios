@@ -1,4 +1,4 @@
-hehehhhhChessv0.0.2 - BlueJ Chess (Gambit Edition, Stand 0.0.4)
+hehehhhhChessv0.0.2 - BlueJ Chess (Gambit Edition, Stand 0.0.5)
 
 WICHTIG VOR DEM ERSTEN START:
 stockfish.exe ist NICHT im Repository (die Datei ist zu gross fuer GitHub).
@@ -15,6 +15,36 @@ TEST:
 Rechtsklick auf TestRunner > main starten. Prueft Zuggenerator (Perft), FEN, SAN,
 PGN, Uhr, alle Buch- und Theorielinien, die Zugbewertung (Brillant ... Patzer),
 die Puzzle-Sammlung, die interne Engine und ob Stockfish antwortet.
+
+NEU IN 0.0.5 - Neue Figuren und 10 Spielstile
+- FIGUREN: neue Vektor-Figuren im Staunton-Stil (Umrisse nach dem "cburnett"-Satz,
+  BSD-Lizenz), gestochen scharf in jeder Groesse. Ansicht > Figuren:
+  Neo (plastisch, mit Schattierung), Klassisch (flach) oder Schrift (die alten Figuren).
+- SPIELSTILE: zu Solide / Aggressiv / Gambit-Chaos (unveraendert) kommen 7 neue Stile.
+  Jeder hat ein eigenes Eroeffnungsrepertoire und eigene Vorlieben im Mittel- und Endspiel:
+  * Anfaenger-Gambits: die klassischen Gambits und Fallen fuer Einsteiger - Koenigsgambit,
+    Daenisch, Evans, Moeller, Schottisches Gambit, Fried Liver, Smith-Morra,
+    Blackmar-Diemer, Staunton; als Schwarz Stafford, Blackburne-Shilling, Lettisch,
+    Englund, Albin, Budapester, Benko.
+  * Verteidiger (wie Petrosjan): Rochade, Figuren decken, Abtausch im Vorteil,
+    keine Schwaechen vor dem Koenig. Caro-Kann, Slawisch, Berliner, Londoner.
+  * Positionsspieler (wie Karpow): Entwicklung, Zentrum, Vorposten, Laeuferpaar,
+    gesunde Bauernstruktur. Katalanisch, Spanisch, Englisch, Nimzoindisch.
+  * Taktiker (wie Tal): Schachs, Opfer, forcierende Zuege. Schottisch, Wiener,
+    Koenigsgambit, Najdorf, Drachen, Benoni.
+  * Theoretiker (Eroeffnungsfokus): spielt alle 47 Theorie-Hauptvarianten bis zum Ende
+    und danach praktisch fehlerfrei - auch gegen Engines.
+  * Mittelspiel-Kaempfer (wie Kasparow): keine fruehen Abtausche, Damen bleiben drauf,
+    Raum und Initiative. Koenigsindisch, Gruenfeld, offenes Sizilianisch.
+  * Endspiel-Spezialist (wie Capablanca): tauscht ab (gern die Damen), schiebt
+    Freibauern, aktiviert den Koenig. Abtauschvarianten, Berliner, Petroff.
+  Wie bei "Aggressiv" waehlt die KI nur unter den guten Zuegen von Stockfish (Toleranz
+  0,1 - 0,45 Bauern je nach Stil) und nie gegen Engines. Neu: die neuen Stile wirken auf
+  jeder Stockfish-Stufe ab 1320 Elo; der Stil entscheidet dort nur zwischen Zuegen, die
+  nicht staerker sind als der Zug, den die begrenzte Stockfish-Stufe ohnehin gewaehlt haette.
+- "Neue Partie" ist jetzt zweispaltig, mit allen Stilen und einer Beschreibung.
+  Hilfe > Hilfe und Tastenkuerzel erklaert jeden Stil.
+- Das Training hat eine neue Gruppe "Klassische Gambits" (Filter "Gambits").
 
 NEU IN 0.0.4 - Lernen wie auf chess.com (die Spiel-KI ist unveraendert)
 Oben gibt es jetzt vier Bereiche: Spielen | Analyse | Training | Puzzles.

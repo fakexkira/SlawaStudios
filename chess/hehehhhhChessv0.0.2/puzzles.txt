@@ -128,3 +128,157 @@ ef0a47d;8/8/k7/5Kp1/4B3/5p1p/8/8 w - - 0 76;f5g5 f3f2;1149;Endspiel,Kurz
 8bc4a8;7k/p1p2p1N/2r5/5p2/R7/P4PP1/1r5P/4K3 w - - 3 35;a4g4 c6c1;763;Matt in 1,Grundreihe,Endspiel,Kurz
 5ac30c26;4r3/pr4P1/3k1P2/7K/p7/P4n2/8/8 w - - 0 58;g7g8r e8g8 f6f7 b7f7 h5h6 d6e6 h6h5 f7h7;1432;Matt in 3+,Endspiel,Lang
 32e703e6;2kr3r/ppp1qpp1/3b1B1p/8/8/P3Pn2/1PP1BPPP/RQ2K2R w KQ - 0 13;e1f1 f3d2;895;Gabel,Kurz
+9d7f13;r4kr1/2qn4/3p1p1Q/pPpP1N2/2Bb3P/1P6/2P3PK/1R3R2 b - - 5 30;f8f7 h6h7 g8g7 h7g7 f7e8 g7e7;1391;Matt in 3+,Fesselung,Grundreihe,Lang
+6db3c61c;r5k1/1p3rpp/2p5/3p4/N2R2Pq/8/PP5P/3Q2K1 w - - 1 24;a4c3 f7f2 h2h3 h4g3 g1h1 g3h2;1742;Matt in 3+,Grundreihe,Lang
+4e0f6e1e;r3k1r1/pp3p2/2p2B2/4b2p/P1qnp1p1/N7/1PP2PPP/3RNRK1 w q - 0 18;f6e5 d4e2;871;Kurz
+70c402db;r2k3r/2pb1Rp1/2p5/p1bp2q1/P2BP2p/1B1Q3P/2P3P1/1R4K1 b - - 3 24;d7h3 d3h3;756;Haengende Figur,Kurz
+40b5d2f9;3k4/pp2n1p1/3pP3/5pQ1/1r3P2/1Pq4r/1R6/1K6 w - - 2 41;g5e7 d8e7 b1a2 b4b3 b2b3 c3b3 a2a1 h3h1;1422;Matt in 3+,Dame gewinnen,Grundreihe,Lang
+2f17fbfc;8/p7/Pk2p3/6p1/2p3P1/3r4/6K1/8 w - - 4 49;g2f1 d3d2 f1e1 c4c3 e1f1 c3c2 f1e1 c2c1q;1961;Matt in 3+,Umwandlung,Grundreihe,Endspiel,Lang
+6bbca385;r1b2rk1/2q1p1bp/6p1/pp2p3/3B3P/1PP1QN2/P5P1/2KR3R w - - 0 22;d4e5 f8f3 e3f3 g7e5;1138;Opfer
+2c8ee37b;r7/1QR2pk1/4pbp1/q6p/7P/4B1P1/5PK1/8 b - - 4 35;a8f8 e3c5;1146;Kurz
+29fcd1d;6k1/p4R2/1bp3B1/6pp/1P6/r5P1/7P/4K3 w - - 2 52;g6h5 a3a1 e1e2 a1a2 e2d3 a2h2;1342;Endspiel,Lang
+4e29f0ed;r2qkb1r/pp3ppp/1nn1p3/2pPPb2/Q1p5/2N1BN2/PP2BPPP/R4RK1 w kq - 1 13;a4b5 a7a6 b5b6 d8b6;1494;Opfer,Dame gewinnen
+356002e1;7k/p1Pb2p1/4n2p/q2NQ3/2P2p2/5P2/2B2PKP/8 b - - 4 41;d7c8 e5f5 g7g6 f5f6 e6g7 f6f8 h8h7 d5f6;1972;Matt in 3+,Gabel,Lang
+60b0761f;7k/p2Q4/5qp1/7p/2P1Bp1P/5P2/5PK1/8 b - h3 0 52;f6f7 d7f7 a7a5 f7g6 a5a4 g6h7;1215;Matt in 3+,Dame gewinnen,Grundreihe,Endspiel,Lang
+4228bef5;r4r2/2p3pk/2p4p/2Bqpb2/p7/1PQ5/P1P2PPP/4RR1K b - - 11 23;f5e4 f2f3;1208;Kurz
+27ae8dc2;8/2p1Q3/3r3k/1P4RP/2P5/p4P2/7P/7K b - - 0 45;a3a2 e7g7;801;Matt in 1,Endspiel,Kurz
+51b9fca;2kr3r/ppp2ppp/2q5/8/2P2Pb1/P2PQN2/6PP/R1B1K2R b KQ - 0 16;d8d3 e3d3;686;Haengende Figur,Kurz
+169e6d12;8/pp3r1k/3P3p/2p2pp1/P1P5/1Q2Pq2/1P6/K2R4 b - - 1 38;a7a6 d6d7;1202;Kurz
+14666237;5rr1/1kpq3p/ppp4p/4p3/PPNb4/3P1Q1P/2P2PP1/1R4RK w - - 1 24;f3e2 f8f2;933;Kurz
+334bcb1e;3r1r1k/2qP2p1/p1p4p/2P2n2/2B5/P2Qp1P1/7P/3R1R1K b - - 1 36;f5g3 h2g3;707;Haengende Figur,Kurz
+7dc65462;r1b2n2/1p2n1qk/3B3p/1P6/p2PP2N/2PQ4/P5p1/5RK1 w - - 0 32;f1f6 g7f6;700;Gabel,Haengende Figur,Kurz
+34aa1859;r6k/1p6/3Qn3/1P5p/p2PP3/2P2q2/P7/6K1 w - - 0 45;d4d5 a8g8 d6g3 g8g3 g1h2 f3g2;1425;Matt in 3+,Dame gewinnen,Endspiel,Lang
+59003043;4r3/ppp2p2/7k/5R2/8/2P5/3q2PP/1K6 w - - 3 37;f5e5 e8e5 g2g3 e5e1;1002;Matt in 2,Grundreihe,Endspiel
+17b52188;5krr/p1pb1p2/2n4b/1p5p/2NP3P/2P1pB1N/PP4P1/R3K2R w KQ - 0 21;f3c6 d7c6;662;Haengende Figur,Kurz
+2ec6a119;2r5/p1q1b1k1/2P2ppp/Pb2p3/2p1P3/2Q2N1P/5PP1/R4BK1 w - - 0 31;f1c4 c7c6;720;Fesselung,Haengende Figur,Kurz
+2551f117;2r2knr/2B1bppp/ppQ5/qNp1N3/3p4/2P5/PP3PPP/R3KB1R b KQ - 1 15;a6b5 e5d7 f8e8 d7f6 e8f8 c6e8 c8e8 f6d7;1649;Matt in 3+,Gabel,Abzugsschach,Opfer,Grundreihe,Lang
+15ea6987;rn3rk1/ppp2ppp/3qb3/4N2Q/8/2PP2P1/PP6/R3KB1R b KQ - 2 15;f8d8 h5h7 g8f8 h7h8;1109;
+1a9de674;r4rk1/1Q1b1pbp/2p2pp1/p1P2n2/4qB2/5N2/PP2BPPP/R4RK1 w - - 2 18;a1d1 d7e6;1143;Kurz
+fddc2f3;r3kr2/q3p1n1/3p1pp1/2pQ3p/p1N1P3/R2P3P/2P2PPK/1R6 b q - 3 23;a8d8 b1b7;1182;Kurz
+235fa297;3rr3/1p2bkpp/pN3n2/8/P2p4/7P/RP2RPP1/2B2K2 w - - 1 24;a4a5 d4d3;1233;Kurz
+10ff144c;5k2/prr4p/5pp1/1p5q/1Q1PRP2/P6P/2P2P2/5RK1 b - - 2 27;c7e7 e4e7;921;Kurz
+4239519c;rn2k2r/2p2ppp/p2b4/8/1p6/8/PPbNPPPP/R1B1KB1R w KQkq - 2 15;b2b3 d6e5;1159;Kurz
+6647e1d0;3R4/8/4kBp1/5pPp/2P2P2/4PB1P/5K2/2r5 b - - 10 52;h5h4 f3d5;743;Matt in 1,Endspiel,Kurz
+32fcf35b;7k/1N6/2p2n1p/6p1/P1Pr4/4p2P/1P4P1/2Kb4 w - - 0 30;h3h4 d1b3 g2g3 d4d1;1466;Matt in 2,Grundreihe,Endspiel
+eb9921f;4k3/8/p1PBn3/7p/3p3r/1P3R2/5K2/8 b - - 1 43;h4h1 f3f6 h1c1 f6e6 e8f7 e6e7;1655;Endspiel,Lang
+3c7b4e86;3k4/8/p1PB3R/7p/3p4/1P3K2/1r6/8 b - - 8 49;b2e2 f3e2 d4d3 e2d3 d8e8 h6f6 h5h4 f6f8;1470;Matt in 3+,Grundreihe,Endspiel,Lang
+21e38dbe;r1b2rk1/2qpbppp/2p1pn2/p7/2P1P3/P1B5/1PQ1BPPP/RN2K2R b KQ - 6 12;f8e8 e4e5 f6d5 c4d5;1439;
+5ccadc2d;2kr3r/1pp4p/2bp3n/p7/3Qq1p1/N1P1P1P1/PP2BR1P/R5K1 w - - 0 20;a1f1 e4h1;805;Matt in 1,Grundreihe,Kurz
+500bcc5b;7r/1pBQbpp1/p4k1p/3pp3/P6P/q7/2BpKPP1/7R b - - 2 22;h8e8 d7f5;716;Matt in 1,Kurz
+38d2f2b3;rnb1k1nr/ppp2ppp/4p3/2b3q1/4N3/P2P4/1PP1BPPP/R1BQK1NR b KQkq - 0 6;g5g2 e2f3;1130;Eroeffnung,Kurz
+534bca58;8/6p1/7r/B1k2p2/2P4p/1P3B1P/1P3PP1/3R2K1 b - - 2 30;g7g6 d1d5 c5c6 b3b4 c6b7 d5d8 b7a6 d8a8;1647;Matt in 3+,Abzugsschach,Endspiel,Lang
+5781a4e1;r3k2r/p1p1b2p/2Q3p1/3pp3/2B1P3/8/PPPP1nPP/RNB1K2R b KQkq - 0 12;e8d8 c4b5 f2d3 e1e2 d3c1 h1c1 d5d4 c6a8;1966;Matt in 3+,Opfer,Grundreihe,Lang
+755fb0c;r4k2/1p6/3p3R/p7/1P6/3q1b2/P3R2P/3K4 w - - 10 42;d1e1 d3e2;622;Matt in 1,Haengende Figur,Grundreihe,Kurz
+52d43178;1nk1r3/p4pp1/7p/p2r4/4n3/2P2P2/2P3PP/RR2BK2 w - - 0 30;b1b8 c8b8;692;Haengende Figur,Endspiel,Kurz
+795b1109;r3k2r/1ppqbpp1/p2P2np/8/N4n2/5N2/PPPQ1PPP/R3R1K1 w kq - 0 16;d6e7 d7g4 g2g3 g4f3;1435;
+138cf3e8;2R5/p6k/5qpp/3pP3/1r6/1P4P1/P5BP/1Q3R1K b - - 0 28;f6d6 f1f7;736;Matt in 1,Kurz
+52621f26;r4k1r/1p2qp2/pBp1b3/2P3Pp/Q7/2N5/PP3P2/3RK1R1 b - - 1 25;e6c4 e1d2;1151;Kurz
+27b15457;r1b1k2r/ppp2pp1/2np1q1p/8/1b2P3/2NQ1N2/PPP2PPP/2KR1B1R b kq - 1 9;c6e7 d3b5;875;Gabel,Eroeffnung,Kurz
+33e17701;4k2r/pqp1n1bp/2p1Qp2/3B1p2/5B2/P1N5/1PP2P1P/2KR3R b k - 1 18;b7b2 c1b2 c6d5 c3d5 e8d8 e6e7 d8c8 e7c7;1508;Matt in 3+,Gabel,Dame gewinnen,Grundreihe,Lang
+4814939b;7k/7p/1b6/1p3B2/p4p1P/P1P1Pq2/1P2R3/5K2 w - - 0 50;f1g1 f3e2 b2b3 e2e3 g1g2 e3g3 g2f1 g3f2;1530;Matt in 3+,Grundreihe,Endspiel,Lang
+47f80fce;3rk1r1/4bppp/4pn2/1bp5/p1N5/2PP1N2/PP3PPP/R1B1R1K1 w - - 2 20;e1d1 b5c4;852;Kurz
+385f31bc;r3k1r1/ppp1np2/2q2p1p/4p3/1b1pP2N/PN1P2P1/1PP1BP1P/R4QK1 b q - 0 17;c6c2 e2d1 c2b2 a3b4;1477;
+34bc1da8;8/5k1P/1p1r1n2/5R2/1P3P2/4K3/8/8 b - - 0 58;f7g6 f5f6;904;Gabel,Endspiel,Kurz
+14e14be9;4kr2/bp1R2p1/p6p/p3PB2/5n2/5N1P/5P2/5K2 w - - 2 47;d7c7 f8f5;718;Haengende Figur,Endspiel,Kurz
+2fe7bfe7;8/6p1/p1k5/p1b5/8/4n3/5r2/1R1K4 w - - 4 66;d1c1 f2c2;708;Matt in 1,Grundreihe,Endspiel,Kurz
+43b03410;r3kb1r/1ppbq3/p1nnp1N1/P2p3N/3P1PQ1/1PP5/6PP/R1B2RK1 b - - 7 23;h8h5 g6e7;688;Haengende Figur,Dame gewinnen,Kurz
+32ce3614;2b4k/1pp1r2p/r1n1Pp1Q/b4B2/p7/P1pP4/1PP3PP/R1BK1R2 b - - 1 22;e7f7 e6f7 b7b6 h6f6;907;Matt in 2,Gabel,Grundreihe
+204d1465;7k/1p4pp/3q4/pnpp2P1/8/2PP2QB/P1P2r2/4R2K b - - 3 28;d6f8 g3f2;877;Kurz
+29605263;4Rq1k/1p1Q2pp/8/p1pp2P1/1n6/3P3B/7K/2r5 b - - 3 34;c1h1 h2h1 f8g8 e8g8 h8g8 d7e8;1273;Matt in 3+,Dame gewinnen,Grundreihe,Lang
+794bf44d;3k1r2/6r1/3pQN2/2PPp2p/8/6b1/3q2K1/1R6 w - - 0 47;g2f1 d2f2;771;Matt in 1,Grundreihe,Kurz
+5e9e382e;r3k2r/pbp4p/p2p1p2/8/4P3/7Q/PPqB2PP/R4RK1 b kq - 1 19;c2d2 h3e6 e8d8 e6f6 d8d7 f6g7;1350;Gabel,Lang
+5f1094a0;5k2/8/p1bR4/2r4p/2p2K1N/PnP3P1/4B3/8 b - - 2 47;f8f7 h4f5 c5f5 f4f5;1492;Opfer,Endspiel
+25e6b040;5r1r/1pk1q3/p1p5/2bnPB2/8/5Q2/PP1B2PP/4RR1K b - - 4 26;h8h2 h1h2;640;Haengende Figur,Kurz
+2927a3e2;2k1q3/1p6/pb2P3/3p4/5B1Q/8/PP4PK/2R5 b - - 5 35;b6c5 c1c5 e8c6 h4h8;920;Matt in 2,Grundreihe
+8211a6b;rn1qr2k/pP2bpp1/8/8/3P1pn1/3B1N2/PPP3PP/RNB1K2R w KQ - 2 13;b7a8r e7b4 e1f1 d8d4 c1e3 d4e3 a2a3 e3f2;1643;Matt in 3+,Abzugsschach,Grundreihe,Lang
+208812e4;r2k4/p4p1p/B4qr1/3N4/1Q2P3/B4N2/2P2PPP/b2K3R b - - 0 22;f6d4 f3d4 g6e6 b4f8 d8d7 f8f7 e6e7 f7e7;1430;Matt in 3+,Dame gewinnen,Lang
+4d6bb908;8/8/R1B3p1/2k2p2/3p4/4b1P1/1rn4N/4BK2 w - - 5 49;c6d7 c2e1;931;Endspiel,Kurz
+1b5c9935;r1b1qr1k/pp1pb1pp/2p4N/2n2n2/5B2/1BNP4/PPP1QPPP/R3K2R w KQ - 3 13;b3f7 f8f7 h6f7 e8f7;1113;Opfer
+5da417dc;rnbqkb1r/pp1ppppp/8/2pnP3/2PP4/8/PP3PPP/RNBQKBNR b KQkq c3 0 4;d5b6 d4c5;757;Haengende Figur,Eroeffnung,Kurz
+4b785196;1rkb3r/1p3p2/1q2p1B1/p2pP1P1/P2P1Q1n/2P2NN1/1p3P2/1R3RK1 b - - 0 31;h4g6 f4f7;673;Haengende Figur,Kurz
+65750e57;r1bqk2r/1pp1npp1/2n2b2/3pp2p/p3P3/2NPBNPP/PPP2PB1/R2Q1RK1 w kq d6 0 10;a2a3 d5d4 c3d5 d4e3 d5f6 g7f6;1728;Gabel,Eroeffnung,Lang
+17bf24ce;rnb1kb1r/1pq2ppp/p2Ppn2/8/4P3/P4N2/1PP1BPPP/RNBQK2R b KQkq - 0 7;c7d6 d1d6;936;Dame gewinnen,Eroeffnung,Kurz
+4c8755b6;8/kp6/p6r/8/5p2/3R4/PPP2Ppr/3R2K1 w - - 4 38;d3d4 f4f3 d4h4 h2h1 h4h1 g2h1q;1653;Matt in 3+,Gabel,Opfer,Umwandlung,Grundreihe,Endspiel,Lang
+5a50aea2;r1b2r1k/1pppq2N/2n5/4P1NQ/p3p3/P1P5/1P3bPP/R2K1B1R b - - 0 18;f8f3 h7f6 h8g7 h5h7 g7f8 h7h8;1616;Matt in 3+,Abzugsschach,Grundreihe,Lang
+501ec15c;r1b1k1nr/pppp1ppp/2n5/2b5/3NP2q/8/PPP1BPPP/RNBQK2R w KQkq - 3 6;g2g3 h4e4;662;Fesselung,Haengende Figur,Eroeffnung,Kurz
+5281cde4;3r1bk1/5p2/4p1p1/6Pp/1nRN4/rP2P3/4QPBq/3R1K2 w - - 9 30;d4c2 d8d1;898;Kurz
+30f1b31b;5r1k/P4q1p/3p3P/2p1p3/R1B5/1pP1BbQ1/1P3P2/2N1K3 b - - 6 42;f7d7 g3f3 f8f3 a7a8q d7e8 a8e8 f3f8 e8f8;1638;Matt in 3+,Gabel,Opfer,Dame gewinnen,Umwandlung,Grundreihe,Lang
+61458c84;5bk1/p4ppp/8/7r/2B1Q3/6qP/PP4P1/3R3K b - - 2 39;a7a6 c4f7;915;Gabel,Kurz
+538eae43;4r1k1/2pr2pp/2b5/p1p1n3/2P5/3PB2P/PP3PP1/1RNR2K1 b - - 1 22;e5f3 g2f3;660;Haengende Figur,Kurz
+6af473d1;N1b1r3/pp3k1p/2nb1Pp1/3p4/5q2/1Q5P/PPPP1PP1/R1B2RK1 w - - 3 18;b3d5 c8e6;1142;Kurz
+3422b3d2;r1bk4/3p2Rp/1pn5/3N4/p1P5/2B1P1P1/3P3P/R5K1 b - - 4 30;d8e8 a1f1 d7d6 d5c7 e8d8 f1f8;1655;Matt in 3+,Gabel,Grundreihe,Lang
+2868c89;rnb1k2r/1pp1qpp1/p4n1p/4p3/3Q1B2/8/PPP1BPPP/R3K1NR w KQkq - 0 10;f4e5 b8c6 e5f6 c6d4 f6e7 d4c2 e1d2 c2a1;1932;Gabel,Opfer,Dame gewinnen,Eroeffnung,Lang
+79239f3c;4r1k1/6p1/2Q5/3pq3/1P2p1p1/2R4r/p1P2P2/K7 w - - 1 39;c6e6 e8e6 f2f3 e5c3 a1a2 c3c2 a2a1 h3h1;1461;Matt in 3+,Dame gewinnen,Grundreihe,Lang
+10f519c8;rnb1kb1r/pp3ppp/2pp4/3N4/Q1P2P2/P7/1q2PB2/R3KBN1 w Qkq - 0 14;f2d4 b2d4;677;Gabel,Haengende Figur,Kurz
+ec356a8;rn1qr3/pp2kp2/1Pp5/3PQ3/8/2NB1N2/1PP2PPP/4R1K1 b - - 0 23;e7f8 e5h8;783;Matt in 1,Grundreihe,Kurz
+7b11d468;r1bqkbnr/pppp2pp/8/4pp2/3NP3/8/PPP2PPP/RNBQKB1R b KQkq - 0 5;f8b4 c2c3 e5d4 c3b4;1413;Opfer,Eroeffnung
+13fa7701;r7/1p3Rk1/8/2PBp1N1/2P4P/7K/6P1/8 b - - 8 57;g7h8 f7h7;740;Matt in 1,Grundreihe,Endspiel,Kurz
+674d1778;r1b1k1nr/1ppn1ppp/4p1q1/p3b3/2PPN1PP/P7/1P2QP2/R1B1KB1R b KQkq h3 0 13;e5d4 h4h5 g6e4 e2e4;1457;Opfer,Dame gewinnen
+446465b5;3r2k1/p4pp1/8/1p6/3b4/1PN5/1Pn2PPP/R3B1K1 w - - 4 31;a1d1 b5b4;1176;Endspiel,Kurz
+3a8631d3;R2b4/3r4/2pN1pkP/2P2N2/1P4P1/8/1P3P2/5K2 b - - 1 50;d8e7 a8g8 g6h7 g8g7 h7h8 d6f7;1329;Matt in 3+,Fesselung,Grundreihe,Endspiel,Lang
+5f6b8582;r4rk1/1pp2p1p/p1nq2p1/8/3P2nP/3BBb2/PP3PP1/2RQ1RK1 w - - 0 18;d1e2 d6h2;765;Matt in 1,Grundreihe,Kurz
+77d0d381;1k6/1pp2p2/p2r2p1/P1q1p3/P1P5/1K2P2p/1R2B2P/2B3R1 w - - 0 33;c1d2 d6d2 b2d2 c5e3;1100;Gabel,Opfer
+6d4d92d0;1rb3k1/2R2pp1/2p1r2p/8/8/3N1p1P/5PP1/2R3K1 w - - 0 48;c1c6 e6c6 c7c6 f3g2;1217;Endspiel
+22398d74;4rknQ/1pN2b1p/6p1/P7/P3p3/8/1P3PPP/RNB1KB1R b KQ a3 0 17;e8c8 c1h6 f8e7 h8e5 f7e6 e5e6 e7d8 e6d6;1581;Matt in 3+,Gabel,Grundreihe,Lang
+164dab28;r4r2/pp5p/2q5/k3B1Q1/1b1pN3/1R6/PPP3PP/2K1R3 b - - 8 31;a8c8 e5c7 a5a6 b3a3 c6a4 a3a4 b4a5 g5a5;1610;Matt in 3+,Gabel,Abzugsschach,Dame gewinnen,Lang
+573ba1d8;4r3/3N1R2/p1p3k1/P5pp/4nb2/1BP1p2P/3r4/4R1K1 w - - 4 45;f7e7 f4h2 g1f1 e4g3;1173;Matt in 2,Grundreihe
+148ef45f;8/2k5/4RP2/2p1B3/p3N2p/3r4/1P3P1K/8 b - - 4 60;c7d7 e4c5 d7d8 f6f7 d3h3 h2h3 a4a3 f7f8q;1429;Matt in 3+,Gabel,Umwandlung,Grundreihe,Endspiel,Lang
+7b8e0943;1n3rk1/1q2bp2/2b1p2p/Rp1P2p1/5B2/4P3/4BPPP/1Q3R1K b - - 0 21;c6d5 a5b5;855;Kurz
+4b62852a;2r1b3/1Q4pk/7p/4N3/pb1P3P/3R2P1/2r2PK1/8 b - - 3 42;e8c6 e5c6;897;Kurz
+2a8259f9;4Q2k/8/7p/8/2B5/3n1K2/7P/8 b - - 16 51;h8h7 e8g8;784;Matt in 1,Endspiel,Kurz
+e5a990;r2qk2r/1p1b1ppp/2n1p3/pBbpP3/P1nP4/2B2NP1/1P3P1P/2RQ1K1R w kq - 0 19;b5c6 d7c6;658;Haengende Figur,Kurz
+31a9b227;2q2rk1/1p2pp2/1n4pp/pQ2P3/P3N3/2P2N1b/1P3PKP/3RR3 w - - 1 25;g2g1 c8g4 e4g3 g4f3 b5f1 h3f1;1396;Gabel,Fesselung,Dame gewinnen,Lang
+3e5fe971;5r1k/4p3/4p1pp/1p2R3/p4n2/2PR2Nq/1P5P/6K1 w - - 0 40;e5e2 f4e2 g1h1 f8f1 g3f1 h3f1;1230;Matt in 3+,Grundreihe,Lang
+22ec7dc7;8/8/2B1pkbp/3p4/P3nP2/2P5/2K5/1R6 b - - 0 55;e4c3 c2c3;740;Haengende Figur,Endspiel,Kurz
+5c61f1a1;7r/5pk1/bq2Rnpp/p2PB3/Ppp3P1/1P3Q2/NP3P1P/2R3K1 b - - 4 27;b6e6 d5e6 g7f8 f3f6 f8e8 f6f7 e8d8 f7d7;1438;Matt in 3+,Dame gewinnen,Grundreihe,Lang
+1fee9cf5;Q7/2pk4/2p2p2/3Pb1p1/8/1P6/P4KP1/4R3 b - - 0 40;e5g3 f2g3 g5g4 a8e8 d7d6 e8c6;1272;Matt in 3+,Endspiel,Lang
+4c91e363;r4rk1/pppb2pp/2n1pq2/b7/2P1B3/P1pQ2P1/1R2N2P/2B1K2R w K - 0 17;b2c2 f6f2 e1d1 f2f1 h1f1 f8f1;1404;Matt in 3+,Fesselung,Opfer,Grundreihe,Lang
+6168bba4;rn1k1r2/1b1p1Bpp/pb2p3/4N3/7P/2P5/P1QK4/q7 w - - 2 25;f7g8 f8f2 d2d3 a1f1 c2e2 f1e2;1364;Matt in 3+,Gabel,Dame gewinnen,Lang
+19cf063c;rn2kb1r/ppp2ppp/5n2/3q4/3p2b1/5N1P/PPP1BPP1/RNBQ1RK1 b kq - 0 7;g4f3 e2f3;724;Haengende Figur,Eroeffnung,Kurz
+3a88c02c;r2q1rk1/ppp1bppp/2n5/3p1b2/2PPn3/3B1N2/PPQ2PPP/RNB1K2R w KQ - 3 10;c4d5 c6b4;1232;Eroeffnung,Kurz
+6ec0c3b5;2r3k1/5P1p/p5p1/8/1p2Pq2/1P2p2P/P3Q1P1/3R2K1 b - - 0 32;g8f7 d1f1;1202;Fesselung,Kurz
+172e6847;8/7p/p3k3/6p1/1p2PR2/1P2Q1KP/P5P1/7r b - - 4 37;h1a1 e3b6 e6e7 b6c7 e7e8 f4f7 g5g4 c7e7;1848;Matt in 3+,Grundreihe,Endspiel,Lang
+5837388b;4rrk1/p1p2pp1/8/1b1Q2p1/4P1PP/5q2/PP1B4/RN5K w - - 0 28;h1h2 b5f1 e4e5 f3d5 a2a3 d5g2;1724;Matt in 3+,Dame gewinnen,Lang
+75d78b5f;q4rk1/1b3Npp/pP2pn2/6N1/1bP4P/8/1BQ2PP1/R5K1 b - - 2 28;a8c8 b2f6 b7e4 c2e4 f8f7 e4h7 g8f8 h7h8;1724;Matt in 3+,Grundreihe,Lang
+719cdbb6;r1bq1b1r/pppp1kpp/2n5/1B3p2/3N4/2n5/PPP2PPP/R1BQR1K1 w - - 0 9;d1h5 g7g6;1234;Eroeffnung,Kurz
+4296fff0;r1bqkbnr/pppp1p1p/2n5/1B2p3/4P1p1/5N2/PPPP1PPP/RNBQ1RK1 w kq - 0 5;d2d4 g4f3;697;Haengende Figur,Eroeffnung,Kurz
+3b77adb7;r2qk2r/ppp2ppp/2n1b3/3np1N1/2BP4/2P5/P1P2PPP/R1BQR1K1 b kq - 2 10;d5c3 g5e6 c3d1 e6d8;1103;Opfer,Dame gewinnen,Eroeffnung
+7b7a26e5;4k3/7p/1p2BB1n/8/5P2/1R1R1p2/2P5/6K1 b - - 0 35;b6b5 d3d8;736;Matt in 1,Grundreihe,Endspiel,Kurz
+387c7cfc;r1bqk2r/pp2Bppp/2p5/n2p4/Q2P4/2P1P3/P4PPP/1R2KBNR b Kkq - 0 10;d8e7 a4a5;702;Haengende Figur,Eroeffnung,Kurz
+2f67a710;1rb2rk1/2p1qppp/p7/2n1N3/2Pp1B2/Q7/5PPP/R4RK1 b - - 0 20;e7d6 e5d3 d6g6 d3c5;1497;
+bc3045c;rnbqk2r/ppp2ppp/8/3P4/1b2nP2/8/PPP1Q1PP/RNB1KBNR w KQkq - 2 7;b1d2 e8g8;1179;Eroeffnung,Kurz
+28ac83cf;r1b1r3/pppk1Qpp/3q4/4PP2/8/5B2/PPP3PP/R1B2R1K b - - 0 21;d6e7 f1d1;796;Matt in 1,Kurz
+be6098e;7k/pQ2p3/4Rp1q/4n3/4N3/6P1/PP1r2K1/8 w - - 3 30;e4f2 d2f2 g2f2 h6d2;1170;Opfer
+29902edc;r1b5/ppppqkp1/1bn2n1p/8/PP1pP3/2P5/5PPP/RNBQ1RK1 w - - 0 12;b4b5 c6a5;1167;Eroeffnung,Kurz
+53494912;3k3r/3nb2p/5p2/p5p1/Pp6/5BBP/5PP1/3R2K1 b - - 1 27;h8f8 f3c6;1130;Endspiel,Kurz
+36efd497;8/8/PR4bk/6n1/8/rB3PK1/P7/8 b - - 4 73;a3a5 b3c2;1182;Endspiel,Kurz
+39bb8ed8;8/8/P1R5/7k/5K2/1r3B2/8/8 b - - 7 82;h5h4 c6h6;806;Matt in 1,Endspiel,Kurz
+225b08c;1k4r1/p7/3Q4/8/B3N2p/5P2/2n2N1P/7K b - - 2 52;b8a8 a4c6;783;Matt in 1,Grundreihe,Endspiel,Kurz
+3f94192c;3r2k1/2q2pp1/p6r/3p3p/Q3pb1N/2P4P/PP4R1/R2K1B2 w - - 6 28;a4d4 f4e5;1172;Kurz
+4033e59;2kr4/p1p1q2p/1pb5/2p5/4pnNP/P3Q3/1PB2P2/1K4R1 b - - 1 25;e7f7 g4e5;1126;Gabel,Kurz
+638502f9;r1q1k1nr/2pbppb1/np1p2p1/QB1P3p/4P2P/P1N2N2/1PP2PP1/R1B1K2R w KQkq - 0 12;b5d7 c8d7;663;Haengende Figur,Eroeffnung,Kurz
+426d1afe;1rb1k2r/4bppp/pB1qpn2/P3N3/1nP5/5B2/1P3PPP/RN1QK2R w KQk - 3 17;d1e2 d6e5 e2e5 b4d3 e1f1 d3e5;1363;Gabel,Fesselung,Opfer,Dame gewinnen,Lang
+1ff5131c;2br2k1/5p1p/p3p1p1/P1n5/1bP5/3B4/5rPP/R2KN2R w - - 2 30;h2h4 d8d3 e1d3 c5d3 a1a2 f2a2 g2g3 a2d2;1628;Matt in 3+,Opfer,Grundreihe,Lang
+35d9c365;5rrk/2R1Q1p1/1Pp4p/3Np3/6R1/4P2P/1PP3PK/5q2 b - - 4 32;f1c4 g4g7 c4f4 d5f4 f8f7 f4g6 h8g7 e7f7;1738;Matt in 3+,Dame gewinnen,Lang
+691914e0;8/5P1p/b7/p2pK3/1p6/P1p4k/8/6R1 b - - 0 47;d5d4 f7f8q h3h2 f8f2 h2h3 f2g3;1643;Matt in 3+,Umwandlung,Endspiel,Lang
+5ddd3039;2k1nb2/pp4rq/3p1N2/2p3QP/2PnP3/7P/PP3NB1/R3K2R b KQ - 2 25;g7g5 f6h7;744;Gabel,Haengende Figur,Dame gewinnen,Kurz
+5e6acdc7;2r4k/5R2/p5pP/5N2/PP1p4/8/7P/5RK1 b - - 0 40;d4d3 f5e7 c8c6 f7g7 c6f6 f1f6 d3d2 e7g6;1917;Matt in 3+,Grundreihe,Endspiel,Lang
+7f34df2c;8/7p/2p5/8/1k1r1q1P/5pK1/Qp3p2/5B2 w - - 9 53;g3h3 f4h4;736;Matt in 1,Endspiel,Kurz
+2d127537;5k2/1R4N1/1p2r2p/p3p3/2P2n2/rP3P2/P4P1P/R4K2 b - - 0 31;e6e7 b7e7;925;Endspiel,Kurz
+6238515a;6k1/ppn5/4r3/3p1R1p/r2P4/2P5/P2B3P/R6K b - - 1 33;e6e2 a1g1 e2g2 g1g2 g8h8 f5h5;1397;Matt in 3+,Grundreihe,Endspiel,Lang
+69538402;7r/1p2kp2/2n1p3/2Pp4/5N1P/1p6/r1P2PP1/1R1K3R w - - 0 27;b1b3 a2a1 d1d2 a1h1;1096;Endspiel
+7407dfb4;2r2rk1/R1b1qp2/4pp1p/1p1pN3/3P4/1pP1P3/4Q1PP/5RK1 w - - 0 25;e5c6 e7d6;1214;Kurz
+3dfe6d99;8/1p6/5k2/2P1np2/8/4K3/2r5/8 w - - 6 52;e3f4 c2c3 c5c6 e5g6;1480;Matt in 2,Endspiel
+22f6d9c4;1rb2rk1/p2n1pbp/1qN3p1/4p3/3NBP2/R1P1Q2P/1P4P1/4K2R w K e6 0 20;c6b8 e5d4 b8d7 c8d7;951;
+6faafb25;3r2k1/P5p1/2q1p2p/4Q3/1P2P3/5P1P/6PK/8 w - - 1 40;b4b5 c6b6;1148;Endspiel,Kurz
+bab422e;6k1/r1q3p1/4p2p/1P6/Q3P3/5PPP/7K/8 w - - 0 46;a4c2 c7c2 h2g1 a7a1;952;Matt in 2,Dame gewinnen,Grundreihe,Endspiel
+1f6c2c46;6k1/1bp5/3q2p1/1PRp4/1p5p/r3QP1P/2P3PN/6K1 w - - 4 33;e3e8 g8g7 c5c7 d6c7;1463;
+1a264b88;r3r1k1/ppqn1pp1/2pb1n1p/8/3P4/P1NQBN1P/1P3PP1/3RK2R w K - 3 14;f3h4 e8e3 f2e3 d6g3 e1d2 g3h4;1417;Gabel,Opfer,Lang
+47f0316d;7k/ppp4p/7p/8/P4pQ1/1P3Nb1/2KN4/4r3 b - - 2 36;e1e5 f3e5 f4f3 e5f7;975;Matt in 2,Grundreihe,Endspiel
+7f4edfa7;rnbqkb1r/1p4pp/p2p4/1N2p3/2P1p3/2N5/PP3PPP/R1BQ1RK1 w kq - 0 11;d1h5 g7g6;1210;Eroeffnung,Kurz
+13aab1ce;6r1/1pR2k2/1P2pP2/pB1pP1pp/3p4/7P/1P1R2P1/K7 b - - 2 35;f7g6 b5d3 g6h6 c7h7;1169;Matt in 2,Endspiel
+38a5caee;5k2/2p4R/p2r4/Pp6/8/6P1/2B1RP2/6K1 b - - 0 51;d6d7 h7d7 b5b4 c2g6 b4b3 e2e8;1166;Matt in 3+,Grundreihe,Endspiel,Lang
+8e00b4e;5bk1/1p6/1p6/p7/P1p4p/8/4Rr2/3K2r1 w - - 2 52;d1c2 f2e2 c2c3 b6b5 a4b5 g1g4 b5b6 f8b4;1720;Matt in 3+,Endspiel,Lang
+76441eec;3r1k2/6p1/p2PQ1p1/1pN2nPp/8/5P2/Pq3P2/4R1K1 b - - 1 32;b2b1 c5d7 d8d7 e6e8;1130;Matt in 2,Gabel,Opfer,Grundreihe
+77202331;3qr1k1/1br1bpp1/p4n2/P2P2Bn/2p1P2Q/2p2B2/2P2N1P/1R3R1K w - - 2 34;b1b7 c7b7;672;Haengende Figur,Kurz
+3e25e322;3q2k1/4rpp1/p7/P7/2p2b2/2p2B1Q/2P4P/3Rr2K w - - 4 42;d1e1 e7e1 h3f1 d8d2 f3e2 d2e2 h2h3 e2f1;1478;Matt in 3+,Dame gewinnen,Grundreihe,Lang

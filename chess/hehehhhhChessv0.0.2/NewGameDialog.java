@@ -11,6 +11,7 @@ final class NewGameDialog extends JDialog {
         final Object value;
         boolean selected, hover;
         PieceType piece; Side pieceSide; boolean mixed; Ui.Glyph glyph;
+        int prefWidth = 110;
         private final java.util.List<Tile> group;
         private Runnable onSelect;
 
@@ -25,6 +26,8 @@ final class NewGameDialog extends JDialog {
             });
         }
 
+        void onSelect(Runnable r) { onSelect = r; }
+
         void select() {
             for (Tile t : group) { t.selected = t == this; t.repaint(); }
             if (onSelect != null) onSelect.run();
@@ -32,7 +35,7 @@ final class NewGameDialog extends JDialog {
 
         public Dimension getPreferredSize() {
             boolean big = piece != null || mixed || glyph != null;
-            return new Dimension(110, big ? 96 : subtitle == null ? 42 : 62);
+            return new Dimension(prefWidth, big ? 96 : subtitle == null ? 42 : 62);
         }
 
         protected void paintComponent(Graphics graphics) {
@@ -57,6 +60,9 @@ final class NewGameDialog extends JDialog {
             } else textY = subtitle == null ? h / 2 + 5 : 25;
             g.setFont(Ui.font(Font.BOLD, 14)); g.setColor(Ui.TEXT);
             FontMetrics fm = g.getFontMetrics();
+            for (float size = 13; fm.stringWidth(title) > w - 10 && size >= 10; size -= 1) {
+                g.setFont(Ui.font(Font.BOLD, size)); fm = g.getFontMetrics();
+            }
             g.drawString(title, (w - fm.stringWidth(title)) / 2, textY);
             if (subtitle != null && piece == null && !mixed && glyph == null) {
                 g.setFont(Ui.font(Font.PLAIN, 11)); g.setColor(Ui.MUTED);
@@ -78,7 +84,7 @@ final class NewGameDialog extends JDialog {
     private final JSlider strength = new JSlider(0, Difficulty.values().length - 2);
     private final JLabel strengthLabel = Ui.label("", Font.BOLD, 16, Ui.TEXT);
     private final JComboBox<String> tempo = new JComboBox<String>(Settings.TEMPO_NAMES);
-    private final JCheckBox coach = new JCheckBox("Mit Coach spielen: erklaert deine Zuege und warnt vor Drohungen");
+    private final JCheckBox coach = new JCheckBox("<html>Mit Coach spielen<br><span style='font-weight:normal;color:#a9a69f'>erklaert deine Zuege und warnt vor Drohungen</span></html>");
 
     static final int[][] TIME_CONTROLS = {{0, 0}, {1, 0}, {2, 1}, {3, 0}, {3, 2}, {5, 0}, {5, 3}, {10, 0}, {10, 5}, {15, 10}, {30, 0}, {60, 30}};
 
@@ -91,18 +97,25 @@ final class NewGameDialog extends JDialog {
         root.setBorder(BorderFactory.createEmptyBorder(18, 22, 18, 22));
 
         root.add(heading("Neue Partie", 22));
-        root.add(Box.createVerticalStrut(14));
+        root.add(Box.createVerticalStrut(6));
+        JPanel left = column(470), right = column(400);
+        JPanel cols = new JPanel(); cols.setOpaque(false);
+        cols.setLayout(new BoxLayout(cols, BoxLayout.X_AXIS));
+        cols.add(left); cols.add(Box.createHorizontalStrut(26)); cols.add(right);
+        cols.setAlignmentX(Component.LEFT_ALIGNMENT);
+        root.add(cols);
+        JPanel col = left;
 
-        root.add(section("Deine Farbe"));
+        col.add(section("Deine Farbe"));
         JPanel colorRow = row(3);
         Tile w = new Tile("Weiss", null, Side.WHITE, colors); w.piece = PieceType.KING; w.pieceSide = Side.WHITE;
         Tile r = new Tile("Zufall", null, null, colors); r.mixed = true;
         Tile b = new Tile("Schwarz", null, Side.BLACK, colors); b.piece = PieceType.KING; b.pieceSide = Side.BLACK;
         colorRow.add(w); colorRow.add(r); colorRow.add(b);
         (currentHumanSide == Side.BLACK ? b : w).select();
-        root.add(colorRow);
+        col.add(colorRow);
 
-        root.add(section("Staerke der KI"));
+        col.add(section("Staerke der KI"));
         JPanel strengthPanel = new JPanel(new BorderLayout(12, 0)); strengthPanel.setOpaque(false);
         strength.setOpaque(false);
         strength.setSnapToTicks(true); strength.setMajorTickSpacing(1); strength.setPaintTicks(true);
@@ -114,28 +127,36 @@ final class NewGameDialog extends JDialog {
         strengthPanel.add(strengthLabel, BorderLayout.EAST);
         strengthPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
         strengthPanel.setMaximumSize(new Dimension(1000, 46));
-        root.add(strengthPanel);
+        col.add(strengthPanel);
         updateStrengthLabel();
 
-        root.add(section("Spielstil"));
-        JPanel styleRow = row(3);
-        for (PlayStyle ps : PlayStyle.values()) {
-            String[] parts = ps.label.split(" - ", 2);
-            Tile t = new Tile(parts[0], parts.length > 1 ? parts[1] : null, ps, styles);
-            if (ps == settings.style) t.selected = true;
-            styleRow.add(t);
+        col.add(section("Spielstil"));
+        JPanel styleGrid = new JPanel(new GridLayout(2, 5, 7, 7)); styleGrid.setOpaque(false);
+        styleGrid.setAlignmentX(Component.LEFT_ALIGNMENT);
+        final JLabel styleInfo = Ui.label("", Font.PLAIN, 12, Ui.MUTED);
+        styleInfo.setAlignmentX(Component.LEFT_ALIGNMENT);
+        styleInfo.setBorder(BorderFactory.createEmptyBorder(9, 2, 0, 0));
+        for (final PlayStyle ps : PlayStyle.values()) {
+            Tile t = new Tile(ps.shortName, ps.persona, ps, styles);
+            t.prefWidth = 86;
+            t.setToolTipText("<html><body style='width:300px'><b>" + ps.label + "</b><br>" + ps.description + "</body></html>");
+            t.onSelect(() -> styleInfo.setText(styleText(ps)));
+            if (ps == settings.style) { t.selected = true; styleInfo.setText(styleText(ps)); }
+            styleGrid.add(t);
         }
-        root.add(styleRow);
+        col.add(styleGrid);
+        col.add(styleInfo);
 
-        root.add(section("Gegner"));
+        col = right;
+        col.add(section("Gegner"));
         JPanel oppRow = row(2);
         Tile human = new Tile("Mensch", "Druck, Opfer, seltene Gambits", OpponentType.HUMAN, opponents);
         Tile engine = new Tile("Engine / Bot", "Nur beste Zuege, korrekte Eroeffnungen", OpponentType.ENGINE, opponents);
         (settings.opponent == OpponentType.ENGINE ? engine : human).selected = true;
         oppRow.add(human); oppRow.add(engine);
-        root.add(oppRow);
+        col.add(oppRow);
 
-        root.add(section("Bedenkzeit"));
+        col.add(section("Bedenkzeit"));
         JPanel timeGrid = new JPanel(new GridLayout(3, 4, 8, 8)); timeGrid.setOpaque(false);
         String[] cat = {"", "Bullet", "Bullet", "Blitz", "Blitz", "Blitz", "Blitz", "Schnell", "Schnell", "Schnell", "Klassisch", "Klassisch"};
         boolean any = false;
@@ -152,18 +173,18 @@ final class NewGameDialog extends JDialog {
             timeGrid.setLayout(new GridLayout(4, 4, 8, 8)); timeGrid.add(t);
         }
         timeGrid.setAlignmentX(Component.LEFT_ALIGNMENT);
-        root.add(timeGrid);
+        col.add(timeGrid);
 
-        root.add(section("KI-Tempo (bei voller Staerke)"));
+        col.add(section("KI-Tempo (bei voller Staerke)"));
         tempo.setSelectedIndex(Math.max(0, Math.min(Settings.TEMPO_NAMES.length - 1, settings.tempo)));
         tempo.setAlignmentX(Component.LEFT_ALIGNMENT);
         tempo.setMaximumSize(new Dimension(1000, 32));
-        root.add(tempo);
-        root.add(Box.createVerticalStrut(10));
+        col.add(tempo);
+        col.add(Box.createVerticalStrut(10));
         coach.setSelected(settings.coach);
         coach.setOpaque(false); coach.setForeground(Ui.TEXT); coach.setFont(Ui.font(Font.BOLD, 13));
         coach.setAlignmentX(Component.LEFT_ALIGNMENT);
-        root.add(coach);
+        col.add(coach);
 
         root.add(Box.createVerticalStrut(20));
         JPanel buttons = new JPanel(new BorderLayout(10, 0)); buttons.setOpaque(false);
@@ -181,7 +202,7 @@ final class NewGameDialog extends JDialog {
         getRootPane().registerKeyboardAction(e -> dispose(), KeyStroke.getKeyStroke("ESCAPE"), JComponent.WHEN_IN_FOCUSED_WINDOW);
         setContentPane(root);
         pack();
-        setSize(Math.max(560, getWidth()), getHeight());
+        setSize(Math.max(900, getWidth()), getHeight());
         setResizable(false);
         setLocationRelativeTo(owner);
     }
@@ -190,6 +211,21 @@ final class NewGameDialog extends JDialog {
         Difficulty d = Difficulty.values()[strength.getValue()];
         String[] sp = d.label.split(" - ", 2);
         strengthLabel.setText("<html>" + sp[0] + (sp.length > 1 ? "<br><span style='font-size:9px;font-weight:normal;color:#a9a69f'>" + sp[1] + "</span>" : "") + "</html>");
+    }
+
+    private static String styleText(PlayStyle ps) {
+        return "<html><body style='width:370px'><b style='color:#eeeeea'>" + ps.label.split(" - ")[0]
+                + (ps.persona.isEmpty() || ps.classic() || ps.book != PlayStyle.Book.THEORY || ps == PlayStyle.OPENING_EXPERT ? "" : " (wie " + ps.persona + ")") + ":</b> " + ps.description + "</body></html>";
+    }
+
+    private static JPanel column(int width) {
+        JPanel p = new JPanel(); p.setOpaque(false);
+        p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
+        p.setAlignmentY(Component.TOP_ALIGNMENT);
+        p.setPreferredSize(null);
+        p.setMaximumSize(new Dimension(width, 2000));
+        p.setMinimumSize(new Dimension(width, 10));
+        return p;
     }
 
     private static JComponent heading(String text, float size) {

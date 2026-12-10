@@ -63,7 +63,9 @@ final class ComputerPlayer {
                     d.move = m;
                     d.source = "Buch";
                     d.opening = choice.line.name;
-                    d.note = choice.line.soundness == OpeningBook.Soundness.WILD ? "wildes Gambit gegen Menschen" : "scharfes Gambit";
+                    d.note = s.style.book == PlayStyle.Book.THEORY ? "Theoriezug"
+                            : s.style.book == PlayStyle.Book.CLASSIC ? "klassisches Gambit"
+                            : choice.line.soundness == OpeningBook.Soundness.WILD ? "wildes Gambit gegen Menschen" : "scharfes Gambit";
                     sleepForHumanFeel(s, unlimited, whiteMs, blackMs, engineSide);
                     return d;
                 }
@@ -108,7 +110,10 @@ final class ComputerPlayer {
                                          boolean unlimited, InfoListener listener) throws java.io.IOException {
         int elo = s.elo();
         boolean maximum = s.maximum();
-        boolean styled = maximum && s.opponent == OpponentType.HUMAN && s.style != PlayStyle.SOLID;
+        // Die urspruenglichen Stile weichen nur bei voller Staerke ab (wie bisher). Die neuen Stile
+        // formen das Spiel auf jeder Stockfish-Stufe ab 1320 Elo.
+        boolean styled = s.opponent == OpponentType.HUMAN && s.style != PlayStyle.SOLID
+                && (maximum || (!s.style.classic() && elo >= 1320));
         int multiPv = styled ? s.style.multiPv : 1;
         final Side side = state.getTurn();
         String go = goCommand(s, state, whiteMs, blackMs, incMs, unlimited);
@@ -152,16 +157,32 @@ final class ComputerPlayer {
 
         if (styled && result.lines.size() > 1) {
             java.util.List<AggressionScorer.Candidate> candidates = new java.util.ArrayList<AggressionScorer.Candidate>();
+            // Bei begrenzter Staerke ist der von Stockfish gewaehlte (geschwaechte) Zug der Massstab:
+            // Stilzuege duerfen nur wenig besser und hoechstens toleranceCp schlechter sein.
+            StockfishEngine.Line anchor = null;
+            if (!maximum) {
+                for (StockfishEngine.Line l : result.lines) if (l.move.equals(result.bestMove)) anchor = l;
+                if (anchor == null) return d;
+            }
+            if (anchor != null) {
+                java.util.List<StockfishEngine.Line> ordered = new java.util.ArrayList<StockfishEngine.Line>();
+                ordered.add(anchor);
+                int cap = lineValue(anchor) + 30;
+                for (StockfishEngine.Line l : result.lines) if (l != anchor && lineValue(l) <= cap) ordered.add(l);
+                result.lines.clear(); result.lines.addAll(ordered);
+            }
             for (StockfishEngine.Line l : result.lines) {
                 Move m = Move.fromUci(l.move, state);
                 if (m == null) continue;
                 AggressionScorer.Candidate c = new AggressionScorer.Candidate();
                 c.move = m; c.engineCp = l.score; c.mate = l.mate; c.pv = l.pv;
                 StringBuilder reason = new StringBuilder();
-                c.bonus = AggressionScorer.bonus(state, m, s.style, reason);
+                c.bonus = s.style.classic() ? AggressionScorer.bonus(state, m, s.style, reason)
+                        : StyleScorer.bonus(state, m, s.style, l.mate ? (l.score > 0 ? 10000 : -10000) : l.score, reason);
                 c.reason = reason.toString();
                 candidates.add(c);
             }
+            if (candidates.size() < 2) return d;
             int idx = AggressionScorer.select(candidates, s.style.toleranceCp, random);
             if (idx >= 0) {
                 AggressionScorer.Candidate chosen = candidates.get(idx);
@@ -177,6 +198,10 @@ final class ComputerPlayer {
             }
         }
         return d;
+    }
+
+    private static int lineValue(StockfishEngine.Line l) {
+        return l.mate ? (l.score > 0 ? 100000 - l.score : -100000 - l.score) : l.score;
     }
 
     private static void fill(Decision d, StockfishEngine.Line l) {

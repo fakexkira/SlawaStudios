@@ -30,6 +30,7 @@ final class Settings {
 
     // ---- Brett
     int theme = 0;
+    int pieceSet = 0;               // Index in PIECE_SET_NAMES
     boolean showCoordinates = true;
     boolean showLegalMoves = true;
     boolean showLastMove = true;
@@ -46,6 +47,8 @@ final class Settings {
             "Normal (~3 s pro Zug)", "Gruendlich (~8 s pro Zug)", "Turnier (nach Uhr wie im Engine-Turnier)"};
     /** Obergrenze je Zug in ms, -1 = nur nach Uhr. */
     static final int[] TEMPO_CAP_MS = {300, 1000, 3000, 8000, -1};
+
+    static final String[] PIECE_SET_NAMES = {"Neo (plastisch)", "Klassisch (flach)", "Schrift (alt)"};
 
     static final String[] THEME_NAMES = {"Gruen (Turnier)", "Holz", "Blau", "Grau", "Lila", "Nacht"};
     static final java.awt.Color[][] THEMES = {
@@ -65,7 +68,7 @@ final class Settings {
         s.difficulty = difficulty; s.customElo = customElo; s.style = style; s.opponent = opponent;
         s.useBook = useBook; s.preferredGambit = preferredGambit; s.engineSeconds = engineSeconds; s.tempo = tempo; s.sound = sound; s.premoves = premoves; s.coach = coach;
         s.backgroundAnalysis = backgroundAnalysis; s.clockMinutes = clockMinutes; s.incrementSeconds = incrementSeconds;
-        s.autoQueen = autoQueen; s.confirmMoves = confirmMoves; s.twoPlayers = twoPlayers; s.theme = theme;
+        s.autoQueen = autoQueen; s.confirmMoves = confirmMoves; s.twoPlayers = twoPlayers; s.theme = theme; s.pieceSet = pieceSet;
         s.showCoordinates = showCoordinates; s.showLegalMoves = showLegalMoves; s.showLastMove = showLastMove;
         s.showEvalBar = showEvalBar; s.showEngineLine = showEngineLine; s.animationMs = animationMs;
         s.stockfishPath = stockfishPath; s.threads = threads; s.hashMb = hashMb;
@@ -97,6 +100,7 @@ final class Settings {
             s.autoQueen = p.getBoolean("autoQueen", s.autoQueen);
             s.confirmMoves = p.getBoolean("confirmMoves", s.confirmMoves);
             s.theme = clamp(p.getInt("theme", s.theme), 0, THEMES.length - 1);
+            s.pieceSet = clamp(p.getInt("pieceSet", s.pieceSet), 0, PIECE_SET_NAMES.length - 1);
             s.showCoordinates = p.getBoolean("showCoordinates", s.showCoordinates);
             s.showLegalMoves = p.getBoolean("showLegalMoves", s.showLegalMoves);
             s.showLastMove = p.getBoolean("showLastMove", s.showLastMove);
@@ -132,6 +136,7 @@ final class Settings {
             p.putBoolean("autoQueen", autoQueen);
             p.putBoolean("confirmMoves", confirmMoves);
             p.putInt("theme", theme);
+            p.putInt("pieceSet", pieceSet);
             p.putBoolean("showCoordinates", showCoordinates);
             p.putBoolean("showLegalMoves", showLegalMoves);
             p.putBoolean("showLastMove", showLastMove);
