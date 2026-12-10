@@ -12,7 +12,7 @@
 final class OpeningBook {
     enum Soundness { SHARP, WILD }
     /** ALIEN = seltene Gambits (Aggressiv, Gambit-Chaos), CLASSIC = bekannte Anfaenger-Gambits und Fallen. */
-    enum Family { ALIEN, CLASSIC }
+    enum Family { ALIEN, CLASSIC, TROLL }
 
     static final class Line {
         final String name;
@@ -172,6 +172,36 @@ final class OpeningBook {
         {"Benko-Gambit", B, SHARP, "d4 Nf6 c4 c5 d5 b5 cxb5 a6 bxa6 Bxa6 Nc3 d6 e4 Bxf1 Kxf1 g6"},
     };
 
+    /**
+     * Troll-Eroeffnungen fuer den Ragebait-Taktiker: Bongcloud, Parham-Angriff mit Schaefermatt-Falle,
+     * Grob, Angelruten-Falle, Borg. Objektiv schwach bis fragwuerdig, aber maximal nervig - nur gegen
+     * Menschen und nur bei einer Staerke, bei der die KI trotzdem klar besser spielt.
+     */
+    private static final Object[][] TROLL = {
+        {"Bongcloud", W, WILD, "e4 e5 Ke2 Nf6 d3 d5 Ke1"},
+        {"Bongcloud", W, WILD, "e4 e5 Ke2 Nc6 Ke1"},
+        {"Bongcloud", W, WILD, "e4 c5 Ke2 Nc6 Ke1"},
+        {"Parham-Angriff", W, WILD, "e4 e5 Qh5 Nc6 Bc4 g6 Qf3 Nf6 Ne2 Bg7 Nbc3"},
+        {"Parham-Angriff", W, WILD, "e4 e5 Qh5 Nc6 Bc4 Nf6 Qxf7#"},
+        {"Parham-Angriff", W, WILD, "e4 e5 Qh5 Nc6 Bc4 Qe7 Nc3 Nf6 Qe2"},
+        {"Parham-Angriff", W, WILD, "e4 e5 Qh5 d6 Bc4 Nf6 Qxf7#"},
+        {"Parham-Angriff", W, WILD, "e4 e5 Qh5 Nf6 Qxe5+ Be7 Nc3"},
+        {"Parham-Angriff", W, WILD, "e4 e5 Qh5 g6 Qf3 Nf6 Bc4"},
+        {"Grob-Angriff", W, WILD, "g4 d5 Bg2 Bxg4 c4 c6 cxd5 cxd5 Qb3"},
+        {"Grob-Angriff", W, WILD, "g4 e5 Bg2 d5 c4 dxc4 Bxb7"},
+        {"Grob-Angriff", W, WILD, "g4 e5 Bg2 Nc6 c4"},
+        {"Bongcloud-Spiegel", B, WILD, "e4 e5 Ke2 Ke7"},
+        {"Angelruten-Falle", B, WILD, "e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Ng4 h3 h5 hxg4 hxg4 Ne1 Qh4 f3 g3"},
+        {"Angelruten-Falle", B, WILD, "e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Ng4 h3 h5 hxg4 hxg4 Nxe5 Qh4 f3 g3"},
+        {"Borg-Verteidigung", B, WILD, "e4 g5 d4 Bg7 Bxg5 c5"},
+        {"Borg-Verteidigung", B, WILD, "d4 g5 Bxg5 c5"},
+        {"Borg-Verteidigung", B, WILD, "d4 g5 e4 Bg7"},
+    };
+
+    /** Klassische Fallen-Eroeffnungen, die der Ragebait-Taktiker zusaetzlich spielt. */
+    private static final java.util.Set<String> TRAPS = new java.util.HashSet<String>(java.util.Arrays.asList(
+            "Stafford-Gambit", "Englund-Gambit", "Blackburne-Shilling-Gambit", "Fried Liver", "Lettisches Gambit"));
+
     private static java.util.List<Line> lines;
 
     static synchronized java.util.List<Line> lines() {
@@ -180,6 +210,7 @@ final class OpeningBook {
             java.util.List<Object[]> all = new java.util.ArrayList<Object[]>();
             for (Object[] raw : RAW) all.add(new Object[]{raw[0], raw[1], raw[2], raw[3], Family.ALIEN});
             for (Object[] raw : CLASSIC) all.add(new Object[]{raw[0], raw[1], raw[2], raw[3], Family.CLASSIC});
+            for (Object[] raw : TROLL) all.add(new Object[]{raw[0], raw[1], raw[2], raw[3], Family.TROLL});
             for (Object[] raw : all) {
                 Line line = new Line((String) raw[0], (Side) raw[1], (Soundness) raw[2], (String) raw[3], (Family) raw[4]);
                 GameState state = GameState.initial();
@@ -233,6 +264,10 @@ final class OpeningBook {
     /** Waehlt zufaellig (gewichtet) einen Buchzug, oder null, wenn die Stellung nicht im Buch ist. */
     static Choice choose(GameState state, Side engineSide, PlayStyle style, OpponentType opponent,
                          String preferred, java.util.Random random) {
+        if (style == PlayStyle.TACTICIAN && opponent == OpponentType.HUMAN) {
+            Choice troll = chooseTroll(state, engineSide, preferred, random);
+            if (troll != null) return troll;
+        }
         if (style.book == PlayStyle.Book.THEORY) return chooseTheory(state, engineSide, style, random);
         java.util.List<Choice> candidates = candidates(state, engineSide, style, opponent, preferred);
         if (candidates.isEmpty()) return null;
@@ -257,6 +292,34 @@ final class OpeningBook {
         return candidates.get(candidates.size() - 1);
     }
 
+
+    /** Ragebait: Troll-Eroeffnungen und klassische Fallen, solange die Partie einer davon folgt. */
+    static Choice chooseTroll(GameState state, Side engineSide, String preferred, java.util.Random random) {
+        if (!state.isFromInitialPosition() || state.getTurn() != engineSide) return null;
+        java.util.List<String> history = state.getMoveHistory();
+        java.util.List<Choice> out = new java.util.ArrayList<Choice>();
+        for (Line l : lines()) {
+            if (l.error != null || l.side != engineSide || history.size() >= l.uci.size()) continue;
+            if (l.family != Family.TROLL && !(l.family == Family.CLASSIC && TRAPS.contains(l.name))) continue;
+            boolean match = true;
+            for (int i = 0; i < history.size() && match; i++) match = history.get(i).equals(l.uci.get(i));
+            if (match) out.add(new Choice(l.uci.get(history.size()), l));
+        }
+        if (out.isEmpty()) return null;
+        double total = 0;
+        double[] w = new double[out.size()];
+        for (int i = 0; i < out.size(); i++) {
+            Choice c = out.get(i);
+            w[i] = 1.0;
+            if (preferred != null && !preferred.isEmpty() && c.line.name.equals(preferred)) w[i] *= 60;
+            // Ein Matt im Buch (Schaefermatt, Englund-Falle ...) wird immer gespielt
+            if (c.line.san.endsWith("#") && history.size() == c.line.uci.size() - 1) w[i] *= 10000;
+            total += w[i];
+        }
+        double pick = random.nextDouble() * total;
+        for (int i = 0; i < out.size(); i++) { pick -= w[i]; if (pick <= 0) return out.get(i); }
+        return out.get(out.size() - 1);
+    }
 
     // ====================================================================== Theorie-Repertoires
 

@@ -22,6 +22,7 @@ final class ChessTests {
         classification();
         puzzles();
         playStyles();
+        ragebaitAndAuto();
         pieceArt();
         System.out.println("Alle " + passed + " Tests bestanden (" + (System.currentTimeMillis() - start) + " ms)");
     }
@@ -228,6 +229,107 @@ final class ChessTests {
     }
 
     /** Vektorfiguren: alle Pfade lesbar und innerhalb des 45er-Rasters. */
+    private static GameState playSan(String moves) {
+        GameState g = GameState.initial();
+        for (String san : moves.trim().split("\\s+")) {
+            Move m = San.parse(g, san);
+            if (m == null) throw new IllegalStateException("illegal: " + san);
+            g.makeMove(m);
+        }
+        return g;
+    }
+
+    private static void ragebaitAndAuto() {
+        java.util.Random r = new java.util.Random(7);
+        // Troll-Eroeffnungen: alle legal, nur gegen Menschen
+        int troll = 0;
+        for (OpeningBook.Line l : OpeningBook.lines()) if (l.family == OpeningBook.Family.TROLL) {
+            troll++;
+            check(l.error == null, "Troll-Linie legal: " + l.name + " " + l.error);
+        }
+        check(troll >= 15, "mindestens 15 Troll-Linien");
+        GameState afterE5 = playSan("e4 e5");
+        boolean bong = false;
+        for (int i = 0; i < 40; i++) {
+            OpeningBook.Choice c = OpeningBook.choose(afterE5, Side.WHITE, PlayStyle.TACTICIAN, OpponentType.HUMAN, "Bongcloud", r);
+            if (c != null && c.uci.equals("e1e2")) bong = true;
+        }
+        check(bong, "Taktiker spielt den Bongcloud, wenn gewuenscht");
+        for (int i = 0; i < 200; i++) {
+            OpeningBook.Choice c = OpeningBook.choose(i % 2 == 0 ? GameState.initial() : afterE5, Side.WHITE,
+                    PlayStyle.TACTICIAN, OpponentType.ENGINE, "", r);
+            check(c == null || c.line.family != OpeningBook.Family.TROLL, "kein Troll gegen Engines");
+        }
+        GameState scholar = playSan("e4 e5 Qh5 Nc6 Bc4 Nf6");
+        for (int i = 0; i < 20; i++) {
+            OpeningBook.Choice c = OpeningBook.choose(scholar, Side.WHITE, PlayStyle.TACTICIAN, OpponentType.HUMAN, "", r);
+            check(c != null && c.uci.equals("h5f7"), "Schaefermatt wird immer ausgefuehrt");
+        }
+        // Ragebait-Merkmale
+        GameState fork = Fen.decode("r3k3/8/8/3N4/8/8/8/4K3 w - - 0 1");
+        check(StyleScorer.features(fork, San.parse(fork, "Nc7+")).forkTargets >= 2, "Springergabel erkannt");
+        GameState pin = Fen.decode("4k3/8/2n5/8/8/8/8/4KB2 w - - 0 1");
+        check(StyleScorer.features(pin, San.parse(pin, "Bb5")).pin, "Fesselung erkannt");
+        check(!StyleScorer.features(pin, San.parse(pin, "Bc4")).pin, "keine Fesselung ohne Linie");
+        GameState promo = Fen.decode("8/P7/8/8/8/8/k7/4K3 w - - 0 1");
+        check(StyleScorer.features(promo, San.parse(promo, "a8=N")).underpromotion, "Unterverwandlung erkannt");
+        check(!StyleScorer.features(promo, San.parse(promo, "a8=Q")).underpromotion, "Damenumwandlung ist keine Unterverwandlung");
+        GameState start = GameState.initial();
+        check(StyleScorer.features(start, San.parse(start, "h4")).harry, "Harry der h-Bauer erkannt");
+        check(StyleScorer.features(afterE5, San.parse(afterE5, "Ke2")).kingWalk, "Koenigsspaziergang erkannt");
+        GameState hunt = playSan("e4 e5 Qh5");
+        int huntBonus = StyleScorer.bonus(hunt, San.parse(hunt, "Nf6"), PlayStyle.TACTICIAN, 0, null);
+        int quiet = StyleScorer.bonus(hunt, San.parse(hunt, "d6"), PlayStyle.TACTICIAN, 0, null);
+        check(huntBonus > quiet + 15, "Damenjagd wird bevorzugt");
+        GameState trade = playSan("e4 e5 Nf3 Nc6 Bb5 a6");
+        check(StyleScorer.bonus(trade, San.parse(trade, "Bxc6"), PlayStyle.TACTICIAN, 400, null)
+                < StyleScorer.bonus(trade, San.parse(trade, "Ba4"), PlayStyle.TACTICIAN, 400, null), "im Gewinn Tausch verweigern");
+        check(StyleScorer.bonus(promo, San.parse(promo, "a8=N"), PlayStyle.TACTICIAN, 800, null) >= 60, "Unterverwandlung im Gewinn belohnt");
+        // Mattfigur aus der Variante
+        GameState smother = Fen.decode("6rk/6pp/8/6N1/8/8/8/6K1 w - - 0 1");
+        check("Springer".equals(ComputerPlayer.mateFinisher(smother, "g5f7", 1)), "Erstickungsmatt mit dem Springer erkannt");
+        GameState back = Fen.decode("6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1");
+        check("Rest".equals(ComputerPlayer.mateFinisher(back, "d1d8", 1)), "Grundreihenmatt mit dem Turm");
+        check(ComputerPlayer.mateFinisher(back, "d1d7", 1) == null, "kein Matt -> keine Mattfigur");
+        // Sprueche
+        ComputerPlayer.Decision md = new ComputerPlayer.Decision();
+        md.mateIn = 1; md.note = "Matt mit dem Springer";
+        String t = new Taunts().pick(smother, md);
+        check(t != null && t.contains("Springer"), "Matt-Spruch nennt den Springer");
+        ComputerPlayer.Decision quietD = new ComputerPlayer.Decision();
+        Taunts tt = new Taunts();
+        int said = 0;
+        GameState g = GameState.initial();
+        for (int i = 0; i < 40; i++) if (tt.pick(g, quietD) != null) said++;
+        check(said <= 1, "ruhige Zuege werden nicht staendig kommentiert");
+
+        // Automatisch: Profil -> Stil
+        GameState wild = playSan("e4 e5 f4 exf4 Bc4 Qh4+ Kf1 b5 Bxb5 Nf6 Nf3 Qh6 d3 Nh5 Nh4 Qg5 Nf5 c6 g4 Nf6 Rg1 cxb5 h4 Qg6 h5 Qg5");
+        check(OpponentProfiler.pick(OpponentProfiler.profile(wild, Side.BLACK, null), true).style == PlayStyle.DEFENSIVE,
+                "wilder Angreifer -> Verteidiger");
+        GameState passive = playSan("e3 e5 Be2 d5 Nh3 Nf6 O-O Bd6 Kh1 O-O Ng1 c5 Nf3 Nc6 Ne1 Be6 Bf3 Qc7 Be2 Rad8 Nf3 h6 Ne1 Rfe8 Nf3");
+        check(OpponentProfiler.pick(OpponentProfiler.profile(passive, Side.BLACK, null), true).style == PlayStyle.AGGRESSIVE,
+                "passiver Gegner -> Aggressiv (volle Staerke)");
+        check(OpponentProfiler.pick(OpponentProfiler.profile(passive, Side.BLACK, null), false).style == PlayStyle.MIDDLEGAME,
+                "passiver Gegner -> Mittelspiel (begrenzte Staerke)");
+        GameState normal = playSan("d4 d5 c4 e6 Nc3 Nf6 Bg5 Be7 e3 O-O Nf3 h6 Bh4 b6 cxd5 exd5 Bd3 Bb7 O-O Nbd7 Rc1 c5 Qe2");
+        check(OpponentProfiler.pick(OpponentProfiler.profile(normal, Side.BLACK, null), true).style == PlayStyle.POSITIONAL,
+                "normales Spiel -> Positionell");
+        check(OpponentProfiler.pick(OpponentProfiler.profile(playSan("e4 e5"), Side.BLACK, null), true).style == PlayStyle.SOLID,
+                "zu Beginn noch beobachten");
+        java.util.Map<Integer, Integer> blunders = new java.util.HashMap<Integer, Integer>();
+        for (int i = 0; i < 20; i += 2) blunders.put(i, i % 4 == 0 ? 300 : 20);
+        check(OpponentProfiler.pick(OpponentProfiler.profile(normal, Side.BLACK, blunders), true).style == PlayStyle.TACTICIAN,
+                "patzender Gegner -> Ragebait-Taktiker");
+        java.util.Map<Integer, Integer> exact = new java.util.HashMap<Integer, Integer>();
+        for (int i = 0; i < 20; i += 2) exact.put(i, 5);
+        check(OpponentProfiler.pick(OpponentProfiler.profile(normal, Side.BLACK, exact), true).style == PlayStyle.SOLID,
+                "genauer Gegner -> reine Engine");
+        GameState ending = Fen.decode("8/5k2/8/3p4/3P4/8/5K2/3R4 w - - 0 40");
+        check(OpponentProfiler.profile(ending, Side.BLACK, null).endgame, "Endspiel erkannt");
+        check(PlayStyle.SOLID.shortName.equals("Automatisch") && PlayStyle.SOLID.book == PlayStyle.Book.NONE, "Automatisch ersetzt Solide");
+    }
+
     private static void pieceArt() {
         java.awt.geom.Rectangle2D b = PieceArt.path("M 1,2 L 3,4 h 2 v 2 c 1,1 2,2 3,3 z").getBounds2D();
         check(Math.abs(b.getMaxX() - 8) < 1e-9 && Math.abs(b.getMaxY() - 9) < 1e-9, "SVG-Pfad relativ/absolut");

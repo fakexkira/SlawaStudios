@@ -16,6 +16,10 @@ final class ComputerPlayer {
         int depth;
         String pv = "";
         int deviationCp;             // wie viel schlechter als der beste Zug (Stil)
+        PlayStyle style;             // tatsaechlich gespielter Stil (bei "Automatisch" der gewaehlte)
+        String styleReason;          // != null: "Automatisch" hat gerade den Stil gewechselt
+        String taunt;                // freche Sprechblase (Ragebait-Taktiker)
+        Integer opponentLossCp;      // so viel hat der letzte Gegnerzug gekostet (falls gemessen)
     }
 
     /** Laufende Bewertung fuer die Anzeige, immer aus Sicht von Weiss. */
@@ -26,11 +30,65 @@ final class ComputerPlayer {
     private final java.util.Random random = new java.util.Random();
     private volatile boolean cancelled;
 
+    // ---- Gegner lesen ("Automatisch") und Ragebait
+    /** Erwartete Bewertung (Sicht der KI) nach dem Gegnerzug mit diesem Halbzug-Index. */
+    private final java.util.Map<Integer, Integer> expected = new java.util.HashMap<Integer, Integer>();
+    /** Tatsaechlicher Verlust des Gegnerzugs mit diesem Halbzug-Index. */
+    private final java.util.Map<Integer, Integer> losses = new java.util.HashMap<Integer, Integer>();
+    private PlayStyle autoStyle, autoPending;
+    private int autoSincePly;                  // Halbzug des letzten Stilwechsels
+    private final Taunts taunts = new Taunts();
+
     void configure(Settings s) { stockfish.configure(s.stockfishPath, s.threads, s.hashMb); }
 
     void newGame() {
         stockfish.newGame();
         internal.clearHash();
+        synchronized (expected) { expected.clear(); losses.clear(); }
+        autoStyle = null; autoPending = null; autoSincePly = 0;
+        taunts.reset();
+    }
+
+    /** Stil, den "Automatisch" zuletzt gewaehlt hat (null = noch keiner). */
+    PlayStyle autoStyle() { return autoStyle; }
+
+    /**
+     * Bei "Automatisch" gegen Menschen den Stil aus den Gegnerzuegen bestimmen. Gewechselt wird erst,
+     * wenn zwei Zuege in Folge denselben neuen Stil ergeben und seit dem letzten Wechsel mindestens
+     * fuenf eigene Zuege vergangen sind (kein Hin und Her); das Endspiel gilt sofort.
+     */
+    private Settings effectiveSettings(GameState state, Settings s, Decision d) {
+        d.style = s.style;
+        if (s.style != PlayStyle.SOLID || s.opponent != OpponentType.HUMAN) return s;
+        java.util.Map<Integer, Integer> snapshot;
+        synchronized (expected) {
+            for (java.util.Iterator<Integer> it = losses.keySet().iterator(); it.hasNext(); )
+                if (it.next() >= state.plyCount()) it.remove();
+            snapshot = new java.util.HashMap<Integer, Integer>(losses);
+        }
+        OpponentProfiler.Profile profile = OpponentProfiler.profile(state, state.getTurn(), snapshot);
+        OpponentProfiler.Pick pick = OpponentProfiler.pick(profile, s.maximum());
+        PlayStyle current = autoStyle == null ? PlayStyle.SOLID : autoStyle;
+        if (pick.style != current) {
+            boolean immediate = pick.style == PlayStyle.ENDGAME || autoStyle == null && profile.moves >= OpponentProfiler.MIN_MOVES;
+            // sonst: zwei Zuege in Folge derselbe neue Stil und mindestens fuenf eigene Zuege seit dem letzten Wechsel
+            boolean settled = pick.style == autoPending && state.plyCount() - autoSincePly >= 10;
+            if (state.plyCount() < autoSincePly) settled = pick.style == autoPending;      // nach Zuruecknahme
+            if (immediate || settled) {
+                autoStyle = pick.style; autoPending = null; autoSincePly = state.plyCount();
+                d.styleReason = pick.reason;
+            } else {
+                autoPending = pick.style;
+            }
+        } else {
+            autoPending = null;
+        }
+        PlayStyle eff = autoStyle == null ? PlayStyle.SOLID : autoStyle;
+        d.style = eff;
+        if (eff == PlayStyle.SOLID) return s;
+        Settings copy = s.copy();
+        copy.style = eff;
+        return copy;
     }
 
     /** Bricht die laufende Suche ab (z.B. bei "Zug zuruecknehmen"). */
@@ -46,6 +104,20 @@ final class ComputerPlayer {
         Decision d = new Decision();
         java.util.List<Move> legal = state.legalMoves();
         if (legal.isEmpty()) return d;
+        Side engineSide = state.getTurn();
+        s = effectiveSettings(state, s, d);
+        Decision result = chooseStyled(state, s, whiteMs, blackMs, incMs, unlimited, listener, d);
+        if (result != null && result.move != null && s.opponent == OpponentType.HUMAN) {
+            synchronized (expected) { result.opponentLossCp = losses.get(state.plyCount() - 1); }
+            if (s.style == PlayStyle.TACTICIAN) result.taunt = taunts.pick(state, result);
+            if (result.styleReason != null && result.taunt == null) result.taunt = result.styleReason;
+        }
+        return result;
+    }
+
+    private Decision chooseStyled(GameState state, Settings s, long whiteMs, long blackMs, long incMs, boolean unlimited,
+                                  InfoListener listener, Decision d) {
+        java.util.List<Move> legal = state.legalMoves();
         Side engineSide = state.getTurn();
         int elo = s.elo();
         if (legal.size() == 1) {           // nur ein legaler Zug: nicht nachdenken
@@ -63,7 +135,9 @@ final class ComputerPlayer {
                     d.move = m;
                     d.source = "Buch";
                     d.opening = choice.line.name;
-                    d.note = s.style.book == PlayStyle.Book.THEORY ? "Theoriezug"
+                    d.note = choice.line.family == OpeningBook.Family.TROLL ? "Troll-Eroeffnung"
+                            : s.style == PlayStyle.TACTICIAN && choice.line.family == OpeningBook.Family.CLASSIC ? "Fallen-Eroeffnung"
+                            : s.style.book == PlayStyle.Book.THEORY ? "Theoriezug"
                             : s.style.book == PlayStyle.Book.CLASSIC ? "klassisches Gambit"
                             : choice.line.soundness == OpeningBook.Soundness.WILD ? "wildes Gambit gegen Menschen" : "scharfes Gambit";
                     sleepForHumanFeel(s, unlimited, whiteMs, blackMs, engineSide);
@@ -77,7 +151,10 @@ final class ComputerPlayer {
         if (useStockfish) {
             try {
                 Decision sf = chooseWithStockfish(state, s, whiteMs, blackMs, incMs, unlimited, listener);
-                if (sf != null && sf.move != null) return sf;
+                if (sf != null && sf.move != null) {
+                    sf.style = d.style; sf.styleReason = d.styleReason;
+                    return sf;
+                }
             } catch (Exception ex) {
                 // weiter mit der internen Engine
             }
@@ -149,6 +226,7 @@ final class ComputerPlayer {
             if (mateFound || stable) { track[2] = 1; stockfish.stopSearch(); }
         });
         if (result == null || result.bestMove == null) return null;
+        if (s.opponent == OpponentType.HUMAN && !result.lines.isEmpty()) recordLoss(state, result.lines.get(0));
         Decision d = new Decision();
         d.source = maximum ? stockfish.name() : stockfish.name() + " (" + elo + " Elo)";
         d.move = Move.fromUci(result.bestMove, state);
@@ -182,8 +260,26 @@ final class ComputerPlayer {
                 c.reason = reason.toString();
                 candidates.add(c);
             }
-            if (candidates.size() < 2) return d;
-            int idx = AggressionScorer.select(candidates, s.style.toleranceCp, random);
+            if (candidates.size() < 2) { remember(state, d); return d; }
+            if (s.style == PlayStyle.TACTICIAN) {
+                int mateIdx = ragebaitMate(state, candidates);
+                if (mateIdx >= 0) {
+                    AggressionScorer.Candidate c = candidates.get(mateIdx);
+                    d.move = c.move;
+                    for (StockfishEngine.Line l : result.lines) if (l.move.equals(c.move.toUci())) fill(d, l);
+                    d.note = c.reason;
+                    remember(state, d);
+                    return d;
+                }
+            }
+            int tolerance = s.style.toleranceCp;
+            if (s.style == PlayStyle.TACTICIAN) {
+                // Klar gewonnen: den Sieg genuesslich in die Laenge ziehen (select haelt den Gewinn fest)
+                int best = Integer.MIN_VALUE;
+                for (AggressionScorer.Candidate c : candidates) if (!c.mate) best = Math.max(best, c.engineCp);
+                if (best >= 400) tolerance = Math.max(tolerance, Math.min(350, (best - 300) / 2));
+            }
+            int idx = AggressionScorer.select(candidates, tolerance, random);
             if (idx >= 0) {
                 AggressionScorer.Candidate chosen = candidates.get(idx);
                 AggressionScorer.Candidate top = candidates.get(0);
@@ -196,8 +292,115 @@ final class ComputerPlayer {
                     d.note = chosen.reason;
                 }
             }
+            if (s.style == PlayStyle.TACTICIAN) underpromote(state, d);
         }
+        remember(state, d);
         return d;
+    }
+
+    /** Merkt sich die erwartete Bewertung nach der Antwort des Gegners (fuer den Gegner-Fehlerzaehler). */
+    private void remember(GameState state, Decision d) {
+        if (d.scoreCp == null) return;
+        synchronized (expected) { expected.put(state.plyCount() + 1, clampCp(d)); }
+    }
+
+    /** Vergleicht die jetzige Bewertung mit der Erwartung vor dem letzten Gegnerzug. */
+    private void recordLoss(GameState state, StockfishEngine.Line best) {
+        int ply = state.plyCount() - 1;
+        synchronized (expected) {
+            Integer before = expected.get(ply);
+            if (before == null) return;
+            int now = best.mate ? (best.score > 0 ? 2000 : -2000) : Math.max(-2000, Math.min(2000, best.score));
+            // Ueber +800 ist die Partie ohnehin entschieden: Schwankungen dort zaehlen kaum
+            int loss = Math.min(now, 800) - Math.min(before, 800);
+            losses.put(ply, Math.max(0, loss));
+        }
+    }
+
+    private static int clampCp(Decision d) {
+        if (d.mateIn != null) return d.mateIn > 0 ? 2000 : -2000;
+        return Math.max(-2000, Math.min(2000, d.scoreCp));
+    }
+
+    /**
+     * Ragebait-Matt: unter den Mattvarianten (hoechstens zwei Zuege laenger als die kuerzeste) die,
+     * bei der ein Bauer, ein Springer oder eine Unterverwandlung das Matt setzt.
+     */
+    private int ragebaitMate(GameState state, java.util.List<AggressionScorer.Candidate> candidates) {
+        int shortest = Integer.MAX_VALUE;
+        for (AggressionScorer.Candidate c : candidates) if (c.mate && c.engineCp > 0) shortest = Math.min(shortest, c.engineCp);
+        if (shortest == Integer.MAX_VALUE) return -1;
+        int bestIdx = -1, bestRank = 0, bestLen = Integer.MAX_VALUE;
+        for (int i = 0; i < candidates.size(); i++) {
+            AggressionScorer.Candidate c = candidates.get(i);
+            if (!c.mate || c.engineCp <= 0 || c.engineCp > shortest + 2) continue;
+            String finisher = mateFinisher(state, c.pv, c.engineCp);
+            int rank = finisher == null ? 0 : finisher.equals("Unterverwandlung") ? 4 : finisher.equals("Bauer") ? 3
+                    : finisher.equals("Springer") ? 2 : finisher.equals("Koenig") ? 3 : 0;
+            if (rank > bestRank || (rank == bestRank && rank > 0 && c.engineCp < bestLen)) {
+                bestRank = rank; bestIdx = i; bestLen = c.engineCp;
+                c.reason = finisher == null ? "Matt" : "Matt mit " + (finisher.equals("Unterverwandlung") ? "Unterverwandlung" : "dem " + finisher);
+            }
+        }
+        return bestRank > 0 ? bestIdx : -1;
+    }
+
+    /** Welche Figur setzt am Ende der Variante matt? null, wenn die Variante unvollstaendig ist. */
+    static String mateFinisher(GameState state, String pv, int mateIn) {
+        if (pv == null || pv.isEmpty()) return null;
+        String[] moves = pv.trim().split("\\s+");
+        int plies = 2 * mateIn - 1;
+        if (moves.length < plies) return null;
+        GameState g = state.copy();
+        for (int i = 0; i < plies; i++) {
+            Move m = Move.fromUci(moves[i], g);
+            if (m == null) return null;
+            if (i == plies - 1) {
+                GameState after = g.copy();
+                after.makeMove(m);
+                if (!after.legalMoves().isEmpty() || !after.isInCheck(after.getTurn())) return null;
+                if (m.promotion != null && m.promotion != PieceType.QUEEN) return "Unterverwandlung";
+                Piece p = g.get(m.fromRow, m.fromCol);
+                if (p == null) return null;
+                switch (p.getType()) {
+                    case PAWN: return "Bauer";
+                    case KNIGHT: return "Springer";
+                    case KING: return "Koenig";
+                    default: return "Rest";
+                }
+            }
+            g.makeMove(m);
+        }
+        return null;
+    }
+
+    /** Ragebait: Springer/Turm/Laeufer statt Dame, wenn die Stellung trotzdem klar gewonnen bleibt. */
+    private void underpromote(GameState state, Decision d) {
+        if (d.move == null || d.move.promotion != PieceType.QUEEN) return;
+        boolean winning = (d.mateIn != null && d.mateIn > 0) || (d.scoreCp != null && d.scoreCp >= 600);
+        if (!winning || cancelled) return;
+        String base = d.move.toUci().substring(0, 4);
+        java.util.List<String> order = new java.util.ArrayList<String>(java.util.Arrays.asList("n", "r", "b"));
+        java.util.Collections.shuffle(order, random);
+        order.remove("n"); order.add(0, "n");                   // Springer ist am nervigsten
+        for (String piece : order) {
+            Move m = Move.fromUci(base + piece, state);
+            if (m == null) continue;
+            try {
+                StockfishEngine.Result r = stockfish.search(state, "movetime 150 searchmoves " + m.toUci(), 1, 0, -1, null);
+                if (r == null || r.lines.isEmpty() || cancelled) return;
+                StockfishEngine.Line l = r.lines.get(0);
+                if (!m.toUci().equals(l.move)) continue;
+                if ((l.mate && l.score > 0) || (!l.mate && l.score >= 500)) {
+                    d.move = m;
+                    fill(d, l);
+                    d.note = "Unterverwandlung" + (d.note == null || d.note.isEmpty() ? "" : ", " + d.note);
+                    return;
+                }
+            } catch (Exception ex) {
+                return;
+            }
+        }
     }
 
     private static int lineValue(StockfishEngine.Line l) {

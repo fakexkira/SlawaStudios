@@ -1,4 +1,4 @@
-hehehhhhChessv0.0.2 - BlueJ Chess (Gambit Edition, Stand 0.0.5)
+hehehhhhChessv0.0.2 - BlueJ Chess (Gambit Edition, Stand 0.0.6)
 
 WICHTIG VOR DEM ERSTEN START:
 stockfish.exe ist NICHT im Repository (die Datei ist zu gross fuer GitHub).
@@ -15,6 +15,36 @@ TEST:
 Rechtsklick auf TestRunner > main starten. Prueft Zuggenerator (Perft), FEN, SAN,
 PGN, Uhr, alle Buch- und Theorielinien, die Zugbewertung (Brillant ... Patzer),
 die Puzzle-Sammlung, die interne Engine und ob Stockfish antwortet.
+
+NEU IN 0.0.6 - Ragebait-Taktiker und automatischer Stil
+- TAKTIKER = RAGEBAIT: spielt gegen Menschen so nervig wie moeglich - und gewinnt trotzdem.
+  * Troll-Eroeffnungen: Bongcloud (Ke2), Parham-Angriff (frueh Dh5) mit Schaefermatt-Falle,
+    Grob (g4), Borg-Verteidigung (...g5), Angelruten-Falle, dazu die Fallen Stafford,
+    Englund, Blackburne-Shilling, Lettisch und Fried Liver. Ein Matt im Buch wird immer gespielt.
+  * Mittelspiel: jagt deine Dame, sucht Gabeln und Fesselungen, schnappt Bauern,
+    schiebt "Harry den h-Bauern" und verweigert jeden Tausch (im Gewinn erst recht).
+  * Klar gewonnen: zieht den Sieg in die Laenge, macht Koenigsspaziergaenge und
+    verwandelt in Springer, Turm oder Laeufer statt Dame - aber nur, wenn Stockfish
+    bestaetigt, dass es trotzdem gewonnen (oder Matt) bleibt.
+  * Matt am liebsten mit einem Bauern, einem Springer oder einer Unterverwandlung
+    (unter den Mattvarianten, die hoechstens zwei Zuege laenger sind).
+  * Freche Sprueche in einer Sprechblase neben der KI ("Deine Dame sieht muede aus.",
+    "Springer statt Dame - weil ich's kann."). Nie beleidigend, und nicht bei jedem Zug.
+  * Sicherungen: waehlt nur unter Zuegen, die Stockfish fuer gut haelt, gibt keine gewonnene
+    Stellung her, und gegen Engines gibt es keine Troll-Zuege.
+- AUTOMATISCH (ersetzt "Solide"): die KI liest deine Zuege und waehlt den passenden Stil.
+  Gemessen werden Schachs, Opfer, Bauernsturm, Rueckzuege, Abtausch und - mit Stockfish -
+  wie viele Centipawns deine Zuege kosten.
+  * du greifst wild an      -> Verteidiger (abfangen und kontern)
+  * du tauschst gern        -> Endspiel-Spezialist
+  * du spielst passiv       -> Aggressiv (volle Staerke) bzw. Mittelspiel-Kaempfer
+  * du patzt oft            -> Ragebait-Taktiker
+  * du spielst sehr genau   -> reine Engine
+  * sonst                   -> Positionsspieler; im Endspiel immer der Endspiel-Spezialist
+  Die ersten vier Zuege beobachtet sie nur. Gewechselt wird erst, wenn zwei Zuege
+  hintereinander denselben neuen Stil ergeben, und hoechstens alle fuenf Zuege. Der aktuelle Stil steht unter dem Namen
+  der KI ("Automatisch · jetzt Verteidiger"), ein Wechsel erscheint als Sprechblase.
+  Gegen Engines spielt "Automatisch" wie bisher "Solide": immer den objektiv besten Zug.
 
 NEU IN 0.0.5 - Neue Figuren und 10 Spielstile
 - FIGUREN: neue Vektor-Figuren im Staunton-Stil (Umrisse nach dem "cburnett"-Satz,

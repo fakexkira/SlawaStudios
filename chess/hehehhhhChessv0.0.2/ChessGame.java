@@ -835,6 +835,7 @@ final class ChessGame extends JFrame {
                 catch (Exception ex) { status.setText("KI-Fehler: " + ex.getMessage()); refresh(); return; }
                 if (d == null || d.move == null || result.isOver() || !isLive()) { refresh(); return; }
                 describeDecision(d, position);
+                if (d.taunt != null) botBar().say(d.taunt); else botBar().clearSpeech();   // alte Blase nicht stehen lassen
                 if (d.scoreCp != null) lastEngineScore = d.scoreCp;
                 commitMove(d.move, d.note);
             }
@@ -860,6 +861,8 @@ final class ChessGame extends JFrame {
                 if (d.deviationCp > 0) text.append(String.format(" (-%.2f)", d.deviationCp / 100.0));
             }
         }
+        if (settings.style == PlayStyle.SOLID && settings.opponent == OpponentType.HUMAN && d.style != null)
+            text.insert(0, "[Auto: " + d.style.shortName + "] ");
         engineInfo.setText("<html>" + escape(text.toString()) + "</html>");
         engineInfo.setToolTipText(text.toString());
     }
@@ -1004,6 +1007,7 @@ final class ChessGame extends JFrame {
         clearPremove();
         if (pendingMove != null) discardPending();
         computer.newGame();
+        topBar.clearSpeech(); bottomBar.clearSpeech();
         coachReset();
         startState = start;
         plies.clear();
@@ -1227,7 +1231,8 @@ final class ChessGame extends JFrame {
             if (l.error != null || l.name.equals(last)) continue;
             last = l.name;
             sb.append("<b>").append(escape(l.name)).append("</b> <span style='color:#a9a69f'>(").append(l.side == Side.WHITE ? "Weiss" : "Schwarz")
-              .append(", ").append(l.soundness == OpeningBook.Soundness.WILD ? "wild - nur gegen Menschen" : "scharf - auch gegen Engines")
+              .append(", ").append(l.family == OpeningBook.Family.TROLL ? "Troll-Eroeffnung des Taktikers - nur gegen Menschen"
+                      : l.soundness == OpeningBook.Soundness.WILD ? "wild - nur gegen Menschen" : "scharf - auch gegen Engines")
               .append(")</span><br><code>").append(escape(l.san)).append("</code><br><br>");
         }
         JEditorPane pane = new JEditorPane("text/html", sb.append("</body></html>").toString());
@@ -1259,6 +1264,23 @@ final class ChessGame extends JFrame {
         updatePlayerBars();
     }
 
+    /** Die Leiste, auf der die KI sitzt. */
+    private PlayerBar botBar() {
+        Side top = board.isFlipped() ? Side.WHITE : Side.BLACK;
+        return engineSide() == top ? topBar : bottomBar;
+    }
+
+    /** Untertitel der KI: Stil, bei "Automatisch" der gerade gewaehlte. */
+    private String botSubtitle() {
+        PlayStyle st = settings.style;
+        if (st == PlayStyle.SOLID) {
+            if (settings.opponent == OpponentType.ENGINE) return st.shortName + " · Engine pur";
+            PlayStyle auto = computer.autoStyle();
+            return st.shortName + (auto == null || auto == PlayStyle.SOLID ? " · liest dich" : " · jetzt " + auto.shortName);
+        }
+        return st.shortName + (st.book == PlayStyle.Book.THEORY && st != PlayStyle.OPENING_EXPERT ? " · wie " + st.persona : "");
+    }
+
     private void updatePlayerBars() {
         Side top = board.isFlipped() ? Side.WHITE : Side.BLACK;
         fillBar(topBar, top);
@@ -1271,7 +1293,7 @@ final class ChessGame extends JFrame {
         if (settings.twoPlayers) { bar.name = side.displayName(); bar.subtitle = ""; }
         else if (bot) {
             bar.name = settings.difficulty == Difficulty.CUSTOM ? "KI " + settings.customElo : "KI " + settings.difficulty.label.split(" - ")[0];
-            bar.subtitle = settings.style.shortName + (settings.style.book == PlayStyle.Book.THEORY && settings.style != PlayStyle.OPENING_EXPERT ? " · wie " + settings.style.persona : "");
+            bar.subtitle = botSubtitle();
         } else { bar.name = "Du"; bar.subtitle = side.displayName(); }
         bar.bot = bot;
         bar.thinking = bot && engineThinking;

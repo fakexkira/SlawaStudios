@@ -130,6 +130,7 @@ final class OpeningTheory {
             if (g.error != null) continue;
             String key = g.name + "|" + g.san;
             if (!seen.add(key)) continue;
+            if (g.family == OpeningBook.Family.TROLL) continue;      // Troll-Eroeffnungen gehoeren nicht ins Training
             boolean classic = g.family == OpeningBook.Family.CLASSIC;
             String idea = classic
                     ? (g.san.endsWith("#") || g.san.endsWith("+")

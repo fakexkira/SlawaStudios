@@ -11,11 +11,31 @@ final class PlayerBar extends JComponent {
     java.util.List<Piece> captured = new java.util.ArrayList<Piece>();
     int advantage;           // Materialvorsprung in Bauern (nur > 0 wird angezeigt)
     private int dots;
+    /** Sprechblase (freche Sprueche der KI, Stilwechsel bei "Automatisch"). */
+    private String speech;
+    private long speechUntil;
+    static final long SPEECH_MS = 4500;
 
     PlayerBar() {
         setPreferredSize(new Dimension(600, 54));
         new Timer(380, e -> { if (thinking) { dots = (dots + 1) % 4; repaint(); } }).start();
+        new Timer(90, e -> {
+            if (speech == null) return;
+            if (System.currentTimeMillis() > speechUntil) speech = null;
+            repaint();
+        }).start();
     }
+
+    /** Zeigt eine Sprechblase fuer ein paar Sekunden (laengere Texte etwas laenger). */
+    void say(String text) {
+        speech = text == null || text.isEmpty() ? null : text;
+        speechUntil = System.currentTimeMillis() + SPEECH_MS + (text == null ? 0 : text.length() * 25L);
+        repaint();
+    }
+
+    void clearSpeech() { speech = null; repaint(); }
+
+    String speech() { return speech; }
 
     protected void paintComponent(Graphics graphics) {
         Graphics2D g = (Graphics2D) graphics.create(); Ui.aa(g);
@@ -54,10 +74,19 @@ final class PlayerBar extends JComponent {
             Ui.drawPiece(g, p.getType(), p.getSide(), px, py, ps, false);
             last = p.getType();
         }
+        int contentEnd = Math.max(after + (thinking ? 30 : 0), sorted.isEmpty() ? tx : px + ps);
         if (advantage > 0) {
             g.setFont(Ui.font(Font.BOLD, 12)); g.setColor(Ui.MUTED);
-            g.drawString("+" + advantage, px + (sorted.isEmpty() ? 2 : ps + 4), py + 14);
+            int ax = px + (sorted.isEmpty() ? 2 : ps + 4);
+            g.drawString("+" + advantage, ax, py + 14);
+            contentEnd = Math.max(contentEnd, ax + g.getFontMetrics().stringWidth("+" + advantage));
         }
+        int clockLeft = w;
+        if (showClock) {
+            g.setFont(new Font(Font.MONOSPACED, Font.BOLD, 24));
+            clockLeft = w - Math.max(128, g.getFontMetrics().stringWidth(clockText) + 32);
+        }
+        if (speech != null) paintSpeech(g, contentEnd + 14, clockLeft - 12, h);
         // Uhr
         if (showClock) {
             g.setFont(new Font(Font.MONOSPACED, Font.BOLD, 24));
@@ -72,6 +101,61 @@ final class PlayerBar extends JComponent {
             g.drawString(clockText, cx + cw - 14 - fm.stringWidth(clockText), cy + (ch + fm.getAscent() - fm.getDescent()) / 2);
         }
         g.dispose();
+    }
+
+    /** Sprechblase mit kleiner Spitze nach links, blendet am Ende aus; lange Texte zweizeilig. */
+    private void paintSpeech(Graphics2D g, int x0, int x1, int h) {
+        int avail = x1 - x0 - 8;
+        if (avail < 90) return;
+        long left = speechUntil - System.currentTimeMillis();
+        float alpha = left >= 400 ? 1f : Math.max(0f, left / 400f);
+        Graphics2D g2 = (Graphics2D) g.create();
+        g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, alpha));
+        int pad = 14;
+        String[] lines = {speech};
+        g2.setFont(Ui.font(Font.BOLD, 13));
+        FontMetrics fm = g2.getFontMetrics();
+        if (fm.stringWidth(speech) + 2 * pad > avail) {
+            g2.setFont(Ui.font(Font.BOLD, 12));
+            fm = g2.getFontMetrics();
+            if (fm.stringWidth(speech) + 2 * pad > avail) lines = wrap(speech);
+            for (int i = 0; i < lines.length; i++) lines[i] = ellipsize(lines[i], fm, avail - 2 * pad);
+        }
+        int textW = 0;
+        for (String l : lines) textW = Math.max(textW, fm.stringWidth(l));
+        int lineH = fm.getAscent() + 1;
+        int bw = textW + 2 * pad, bh = lines.length == 1 ? 32 : Math.min(h - 4, 2 * lineH + 12);
+        int bx = x0 + 8, by = (h - bh) / 2;
+        Path2D tail = new Path2D.Float();
+        tail.moveTo(bx + 1, by + bh / 2f - 6);
+        tail.lineTo(bx - 8, by + bh / 2f);
+        tail.lineTo(bx + 1, by + bh / 2f + 6);
+        tail.closePath();
+        g2.setColor(new Color(0xf3e7c4));
+        g2.fill(new RoundRectangle2D.Float(bx, by, bw, bh, 16, 16));
+        g2.fill(tail);
+        g2.setColor(new Color(0xc9a64a));
+        g2.setStroke(new BasicStroke(1.2f));
+        g2.draw(new RoundRectangle2D.Float(bx, by, bw, bh, 16, 16));
+        g2.setColor(new Color(0x2b2416));
+        int ty = by + (bh - lines.length * lineH) / 2 + fm.getAscent();
+        for (String l : lines) { g2.drawString(l, bx + pad, ty); ty += lineH; }
+        g2.dispose();
+    }
+
+    /** Teilt den Text an einem Leerzeichen moeglichst in der Mitte. */
+    private static String[] wrap(String text) {
+        int mid = text.length() / 2, best = -1;
+        for (int i = 0; i < text.length(); i++)
+            if (text.charAt(i) == ' ' && (best < 0 || Math.abs(i - mid) < Math.abs(best - mid))) best = i;
+        if (best < 0) return new String[]{text};
+        return new String[]{text.substring(0, best).trim(), text.substring(best + 1).trim()};
+    }
+
+    private static String ellipsize(String text, FontMetrics fm, int width) {
+        if (fm.stringWidth(text) <= width) return text;
+        while (text.length() > 3 && fm.stringWidth(text + "...") > width) text = text.substring(0, text.length() - 1);
+        return text.trim() + "...";
     }
 }
 

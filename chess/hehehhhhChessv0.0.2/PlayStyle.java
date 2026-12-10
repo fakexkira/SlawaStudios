@@ -4,13 +4,19 @@
  * toleranceCp: um wie viele Centipawns ein Zug schlechter als der objektiv beste sein darf,
  * wenn er dafuer besser zum Stil passt (nur gegen Menschen; gegen Engines wird nie abgewichen).
  *
- * Die ersten drei Stile (Solide, Aggressiv, Gambit-Chaos) arbeiten wie bisher: Stilzuege nur bei
+ * Die ersten drei Stile (Automatisch, Aggressiv, Gambit-Chaos) arbeiten wie bisher: Stilzuege nur bei
  * voller Staerke, Buch = seltene Gambits. Die neuen Stile formen das Spiel auf jeder Stockfish-Stufe
  * (ab 1320 Elo), haben ein eigenes Repertoire und eigene Vorlieben im Mittel- und Endspiel
  * (siehe StyleScorer).
  */
 public enum PlayStyle {
-    SOLID("Solide - immer der objektiv beste Zug", 0, 1, 0, 0),
+    /** Automatisch: liest den Gegner und spielt mit dem passenden Stil (siehe OpponentProfiler). Gegen Engines reine Engine. */
+    SOLID("Automatisch - liest deine Zuege und waehlt den passenden Stil", "Automatisch", "passt sich an",
+            Book.NONE, 0, 1, 0, 0, true,
+            "Beobachtet, wie du spielst, und stellt sich darauf ein: Wer wild angreift, bekommt den Verteidiger, "
+            + "wer passiv mauert, den Angreifer, wer gern tauscht, den Endspiel-Spezialisten, wer patzt, den Ragebait-Taktiker, "
+            + "und wer genau spielt, die reine Engine. Der aktuelle Stil steht unter dem Namen der KI. "
+            + "Gegen Engines spielt er immer die objektiv besten Zuege."),
     AGGRESSIVE("Aggressiv - Angriff, Opfer, keine Damentausche", 35, 4, 45, 25),
     GAMBIT_CHAOS("Gambit-Chaos - wilde Gambits, Opfer um jeden Preis", 95, 5, 90, 60),
 
@@ -26,10 +32,12 @@ public enum PlayStyle {
             Book.THEORY, 25, 4, 10, 15, true,
             "Entwickelt harmonisch, besetzt das Zentrum und Vorposten, behaelt das Laeuferpaar und vermeidet Bauernschwaechen. "
             + "Repertoire: Katalanisch, Spanisch, Englisch, Damenindisch, Nimzoindisch."),
-    TACTICIAN("Taktiker - Schachs, Opfer, Kombinationen", "Taktiker", "Tal",
-            Book.THEORY, 45, 5, 70, 40, false,
-            "Sucht forcierende Zuege, Schachs, Schlagzuege und Opfer und haelt die Stellung offen und kompliziert. "
-            + "Repertoire: Schottisch, Wiener Partie, Koenigsgambit, Najdorf, Drachen, Benoni."),
+    TACTICIAN("Taktiker - Ragebait: Fallen, Damenjagd, Troll-Zuege", "Taktiker", "Troll",
+            Book.THEORY, 55, 6, 70, 60, false,
+            "Spielt so nervig wie moeglich - aber gewinnt trotzdem: Bongcloud, Parham-Angriff mit Schaefermatt-Falle, "
+            + "Grob, Stafford und Englund-Fallen, jagt deine Dame, gabelt, fesselt, schnappt Bauern, verweigert jeden Tausch, "
+            + "schiebt den h-Bauern, verwandelt in Springer statt Dame und setzt am liebsten mit Bauer oder Springer matt. "
+            + "Kommentiert seine Zuege frech. Gegen Engines spielt er normal stark."),
     OPENING_EXPERT("Theoretiker - lange Hauptvarianten, dann sauberes Spiel", "Theoretiker", "Eroeffnung",
             Book.THEORY, 10, 3, 10, 10, true,
             "Kennt jede Hauptvariante bis tief ins Mittelspiel (alle Theorie-Linien des Trainings) und spielt danach "

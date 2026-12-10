@@ -26,6 +26,14 @@ final class StyleScorer {
         int passedRank;         // > 0: Zug eines Freibauern, 1..6 = wie weit vorgerueckt
         boolean kingActivates;  // Koenig zentralisiert sich im Endspiel
         boolean spaceGain;      // Bauernvorstoss in die gegnerische Haelfte
+        // Ragebait-Merkmale (Taktiker)
+        boolean queenHunt;      // billigere Figur greift die gegnerische Dame an
+        int forkTargets;        // so viele lohnende Ziele greift die gezogene Figur an
+        boolean pin;            // gezogene Langschrittlerin fesselt eine Figur
+        boolean pawnGrab;       // schlaegt einen Bauern
+        boolean harry;          // Rand-Bauer (a/h) marschiert
+        boolean kingWalk;       // Koenig spaziert nach vorne (ohne Endspiel)
+        boolean underpromotion; // Verwandlung in Springer, Laeufer oder Turm
     }
 
     /** Stilbonus in Centipawns; reason sammelt kurze Begruendungen fuer die Anzeige. */
@@ -68,16 +76,26 @@ final class StyleScorer {
                 b += style == PlayStyle.OPENING_EXPERT ? p / 2 : p;
                 break;
             }
-            case TACTICIAN:
-                if (f.check) { b += 20; note(reason, "Schach"); }
-                if (f.capture) b += 6;
-                if (f.sacrificeCp >= 100) { b += Math.min(f.sacrificeCp / 5, 70); note(reason, f.sacrificeCp >= 300 ? "Figurenopfer" : "Bauernopfer"); }
-                if (f.replies <= 3) { b += 18; note(reason, "forcierend"); } else if (f.replies <= 8) b += 7;
-                if (f.kingAttack > 0) { b += f.kingAttack * 13 / 10; note(reason, "Koenigsangriff"); }
-                if (f.queenTrade) { b -= 25; note(reason, "(Damentausch vermeiden)"); }
-                if (f.evenTrade) b -= 8;
-                if (f.retreat) b -= 8;
+            case TACTICIAN: {
+                // Ragebait: maximal nervig, aber nur unter Zuegen, die die Engine fuer gut haelt
+                boolean winning = engineCp >= 300;
+                if (f.underpromotion && engineCp >= 500) { b += 80; note(reason, "Unterverwandlung"); }
+                if (f.queenHunt) { b += 24; note(reason, "Damenjagd"); }
+                if (f.forkTargets >= 2) { b += 18 + 8 * f.forkTargets; note(reason, "Gabel"); }
+                if (f.pin) { b += 18; note(reason, "Fesselung"); }
+                if (f.pawnGrab) { b += 10; note(reason, "Bauernraub"); }
+                if (f.harry && !f.endgame) { b += 14; note(reason, move.toCol == 7 ? "Harry der h-Bauer" : "Randbauer marschiert"); }
+                if (f.kingWalk && engineCp >= 450) { b += 22; note(reason, "Koenigsspaziergang"); }
+                if (f.check) { b += 12; note(reason, "Schach"); }
+                if (f.sacrificeCp >= 100) { b += Math.min(f.sacrificeCp / 6, 55); note(reason, f.sacrificeCp >= 300 ? "Figurenopfer" : "Bauernopfer"); }
+                if (f.replies <= 3) { b += 10; note(reason, "forcierend"); } else if (f.replies <= 8) b += 4;
+                if (f.kingAttack > 0) b += f.kingAttack * 8 / 10;
+                // Tausch verweigern - im Gewinn erst recht: die Partie soll sich ziehen
+                if (f.queenTrade) { b -= winning ? 60 : 35; note(reason, "(Tausch verweigert)"); }
+                if (f.evenTrade) { b -= winning ? 30 : 15; note(reason, "(Tausch verweigert)"); }
+                if (f.retreat) b -= 6;
                 break;
+            }
             case MIDDLEGAME:
                 if (f.evenTrade && engineCp < 250) { b -= 20; note(reason, "(Abtausch vermeiden)"); }
                 if (f.queenTrade && engineCp < 250) { b -= 40; note(reason, "(Damen bleiben drauf)"); }
@@ -134,8 +152,8 @@ final class StyleScorer {
         if (type != PieceType.KING && recapture) {
             int offered = moverValue - victimValue;
             boolean defended = after.isAttacked(move.toRow, move.toCol, us);
-            int cheapest = pawnAttacks(after, move.toRow, move.toCol, them) ? 100 : 300;
-            if (offered >= 100 && (!defended || cheapest < moverValue)) f.sacrificeCp = offered;
+            int cheapest = cheapestAttacker(after, move.toRow, move.toCol, them, defended);
+            if (offered >= 100 && cheapest >= 0 && (!defended || cheapest < moverValue)) f.sacrificeCp = offered;
         }
 
         // Koenigsangriff
@@ -191,6 +209,30 @@ final class StyleScorer {
             f.spaceGain = rel >= 4 || (rel == 3 && move.toCol >= 2 && move.toCol <= 5 && !f.weakensKing);
         }
 
+        // Ragebait-Merkmale
+        f.underpromotion = move.promotion != null && move.promotion != PieceType.QUEEN;
+        f.pawnGrab = victim != null && victim.getType() == PieceType.PAWN;
+        if (type == PieceType.PAWN && victim == null && (move.toCol == 0 || move.toCol == 7)) {
+            int rel = us == Side.WHITE ? 7 - move.toRow : move.toRow;
+            f.harry = rel >= 3;
+        }
+        f.kingWalk = type == PieceType.KING && !move.castle && !f.endgame
+                && (us == Side.WHITE ? move.toRow < move.fromRow : move.toRow > move.fromRow);
+        Piece moved = after.get(move.toRow, move.toCol);
+        if (moved != null && moved.getType() != PieceType.KING) {
+            int movedValue = AggressionScorer.value(moved.getType());
+            for (int[] sq : attacksFrom(after, move.toRow, move.toCol)) {
+                Piece t = after.get(sq[0], sq[1]);
+                if (t == null || t.getSide() != them) continue;
+                int tv = t.getType() == PieceType.KING ? 10000 : AggressionScorer.value(t.getType());
+                if (t.getType() == PieceType.QUEEN && moved.getType() != PieceType.QUEEN
+                        && !(victim != null && victim.getType() == PieceType.QUEEN)) f.queenHunt = true;
+                if (tv > movedValue || (tv >= 300 && !after.isAttacked(sq[0], sq[1], them))) f.forkTargets++;
+            }
+            if (f.forkTargets < 2) f.forkTargets = 0;
+            f.pin = pins(after, move.toRow, move.toCol);
+        }
+
         // Koenigsaktivitaet im Endspiel
         if (type == PieceType.KING && f.endgame && !move.castle) {
             double c0 = Math.abs(3.5 - move.fromRow) + Math.abs(3.5 - move.fromCol);
@@ -201,6 +243,95 @@ final class StyleScorer {
     }
 
     // ====================================================================== Hilfen
+
+    private static final int[][] KNIGHT = {{1,2},{2,1},{-1,2},{-2,1},{1,-2},{2,-1},{-1,-2},{-2,-1}};
+    private static final int[][] DIAG = {{1,1},{1,-1},{-1,1},{-1,-1}};
+    private static final int[][] ORTHO = {{1,0},{-1,0},{0,1},{0,-1}};
+
+    /** Felder, die die Figur auf (r,c) angreift (bei Langschrittlern bis einschliesslich der ersten Figur). */
+    static java.util.List<int[]> attacksFrom(GameState s, int r, int c) {
+        java.util.List<int[]> out = new java.util.ArrayList<int[]>();
+        Piece p = s.get(r, c);
+        if (p == null) return out;
+        switch (p.getType()) {
+            case PAWN: {
+                int dr = p.getSide() == Side.WHITE ? -1 : 1;
+                for (int dc = -1; dc <= 1; dc += 2) if (on(r + dr, c + dc)) out.add(new int[]{r + dr, c + dc});
+                break;
+            }
+            case KNIGHT:
+                for (int[] d : KNIGHT) if (on(r + d[0], c + d[1])) out.add(new int[]{r + d[0], c + d[1]});
+                break;
+            case KING:
+                for (int dr = -1; dr <= 1; dr++) for (int dc = -1; dc <= 1; dc++)
+                    if ((dr != 0 || dc != 0) && on(r + dr, c + dc)) out.add(new int[]{r + dr, c + dc});
+                break;
+            default:
+                for (int[] d : directions(p.getType())) {
+                    int rr = r + d[0], cc = c + d[1];
+                    while (on(rr, cc)) {
+                        out.add(new int[]{rr, cc});
+                        if (s.get(rr, cc) != null) break;
+                        rr += d[0]; cc += d[1];
+                    }
+                }
+        }
+        return out;
+    }
+
+    /**
+     * Wert des billigsten gegnerischen Schlagenden auf (r,c), -1 = keiner. Der Koenig zaehlt nur,
+     * wenn das Feld nicht gedeckt ist (dann mit Wert 0).
+     */
+    private static int cheapestAttacker(GameState s, int r, int c, Side by, boolean defended) {
+        int best = -1;
+        for (int rr = 0; rr < 8; rr++) for (int cc = 0; cc < 8; cc++) {
+            Piece p = s.get(rr, cc);
+            if (p == null || p.getSide() != by) continue;
+            boolean hits = false;
+            for (int[] sq : attacksFrom(s, rr, cc)) if (sq[0] == r && sq[1] == c) { hits = true; break; }
+            if (!hits) continue;
+            int v = p.getType() == PieceType.KING ? (defended ? -1 : 0) : AggressionScorer.value(p.getType());
+            if (v >= 0 && (best < 0 || v < best)) best = v;
+        }
+        return best;
+    }
+
+    /** Fesselt die Langschrittlerin auf (r,c) eine gegnerische Figur vor einer wertvolleren? */
+    private static boolean pins(GameState s, int r, int c) {
+        Piece p = s.get(r, c);
+        if (p == null) return false;
+        for (int[] d : directions(p.getType())) {
+            int rr = r + d[0], cc = c + d[1];
+            Piece first = null;
+            while (on(rr, cc)) {
+                Piece q = s.get(rr, cc);
+                if (q != null) {
+                    if (q.getSide() == p.getSide()) break;
+                    if (first == null) {
+                        if (q.getType() == PieceType.KING || q.getType() == PieceType.PAWN) break;   // nur Figuren fesseln
+                        first = q;
+                    }
+                    else {
+                        int behind = q.getType() == PieceType.KING ? 10000 : AggressionScorer.value(q.getType());
+                        if (behind > AggressionScorer.value(first.getType())) return true;
+                        break;
+                    }
+                }
+                rr += d[0]; cc += d[1];
+            }
+        }
+        return false;
+    }
+
+    private static int[][] directions(PieceType t) {
+        if (t == PieceType.BISHOP) return DIAG;
+        if (t == PieceType.ROOK) return ORTHO;
+        if (t == PieceType.QUEEN) return new int[][]{{1,1},{1,-1},{-1,1},{-1,-1},{1,0},{-1,0},{0,1},{0,-1}};
+        return new int[0][];
+    }
+
+    private static boolean on(int r, int c) { return r >= 0 && r < 8 && c >= 0 && c < 8; }
 
     private static void note(StringBuilder reason, String text) {
         if (reason == null || reason.indexOf(text) >= 0) return;
