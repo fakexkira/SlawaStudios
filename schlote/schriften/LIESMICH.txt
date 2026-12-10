@@ -1,0 +1,20 @@
+Schriften der Präsentation „Im Schatten der Schlote“
+====================================================
+
+Die Schriften sind in die PPTX-Datei eingebettet. Falls PowerPoint sie auf
+einem Rechner trotzdem durch eine Ersatzschrift ersetzt (z. B. Arial statt
+der schmalen Titelschrift), einmal alle .ttf-Dateien aus diesem Ordner
+installieren (Doppelklick -> „Installieren“) und PowerPoint neu starten.
+
+  BigShoulders-900.ttf   Big Shoulders Display Black – Titel und große Zahlen
+  Fell-Regular/Italic    IM FELL English – Zitate und Fließtext
+  PlexMono-*.ttf         IBM Plex Mono – Beschriftungen, Jahreszahlen
+
+Alle drei Schriftfamilien stehen unter der SIL Open Font License 1.1 und
+dürfen frei verwendet und weitergegeben werden.
+
+Hinweise zur Vorführung
+- PowerPoint 2019, 2021 oder Microsoft 365 verwenden: Die Folienübergänge
+  nutzen „Morphen“. Ältere Versionen zeigen stattdessen eine Überblendung.
+- Die Sprechernotizen stehen unter jeder Folie (Referentenansicht) und
+  zusätzlich in „Sprechzettel.pdf“.

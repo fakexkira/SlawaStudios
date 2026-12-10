@@ -1,0 +1,17 @@
+{
+ "marx": {"files": ["Karl_Marx_001.jpg"]},
+ "peterloo": {"files": ["Peterloo_Massacre.png"], "q": "Peterloo massacre 1819 print"},
+ "powerloom": {"files": ["Powerloom_weaving_in_1835.jpg"], "q": "power loom weaving 1835 Allom"},
+ "kennington": {"files": ["Chartist_meeting,_Kennington_Common.jpg"], "q": "Kennington Common Chartist 1848 photograph"},
+ "manifest": {"files": ["Communist-manifesto.png"], "q": "Manifest der Kommunistischen Partei 1848 Titelblatt"},
+ "bismarck": {"files": ["Bundesarchiv_Bild_146-2005-0057,_Otto_von_Bismarck.jpg"], "q": "Otto von Bismarck 1890"},
+ "rana_plaza": {"files": ["Dhaka_Savar_Building_Collapse.jpg"], "q": "Rana Plaza collapse"},
+ "cholera": {"files": ["A_Court_for_King_Cholera.png"], "q": "Court for King Cholera Punch"},
+ "kersal": {"files": [], "q": "Wyld Manchester Kersal Moor"},
+ "engels_jung": {"files": ["Engels_1840.jpg", "Friedrich_Engels_1840.jpg"], "q": "young Friedrich Engels"},
+ "annan": {"files": [], "q": "Thomas Annan close Glasgow"},
+ "kind": {"files": [], "q": "Lewis Hine spinner girl mill"},
+ "krupp_werk": {"files": [], "q": "Krupp Essen Fabrik 1880"},
+ "villa_huegel": {"files": [], "q": "Villa Hügel Essen"},
+ "engels_statue": {"files": [], "q": "Friedrich Engels statue Manchester"}
+}

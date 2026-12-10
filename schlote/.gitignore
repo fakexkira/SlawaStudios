@@ -1,0 +1,11 @@
+build/node_modules/
+build/raw/
+build/qa/
+build/img/
+build/out3d/*.png
+build/assets/
+build/*.part
+build/deck_raw*
+build/deck_test.pptx
+build/sprechzettel.*
+build/raw_fetch*.out
