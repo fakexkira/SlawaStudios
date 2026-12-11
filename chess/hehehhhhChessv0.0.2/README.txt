@@ -111,7 +111,7 @@ Oben gibt es jetzt vier Bereiche: Spielen | Analyse | Training | Puzzles.
   Theorie; der Zug wird zurueckgenommen. Fortschritt wird gespeichert (gelber/gruener Punkt).
   Am Ende: "Gegen KI" spielt die Stellung mit Coach gegen die KI weiter.
 
-- PUZZLES (Strg+P): Mitgelieferte Taktik-Aufgaben (puzzles.txt, mit Stockfish erzeugt und
+- PUZZLES (Strg+P): 701 mitgelieferte Taktik-Aufgaben (puzzles.txt, mit Stockfish erzeugt und
   auf eindeutige Loesung geprueft). Bewertet (eigene Puzzle-Wertung, startet bei 1200),
   Themen (Matt in 1/2/3, Gabel, Fesselung, Abzugsschach, Opfer, Grundreihe, Endspiel ...),
   Puzzle-Rush (3 Minuten, wird immer schwerer, 3 Fehler = Ende) und Eigene (aus deinen
