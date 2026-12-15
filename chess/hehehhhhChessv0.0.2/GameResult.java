@@ -18,11 +18,16 @@ public final class GameResult {
         return "*";
     }
 
-    public static void main(String[] args) {
-        ChessGame.launch();
+    /** Alter Startpunkt (wie StartChess.main). Per Reflection, damit die Handy-Version diese Klasse ohne Swing nutzen kann. */
+    public static void main(String[] args) throws Exception {
+        java.lang.reflect.Method launch = Class.forName("ChessGame").getDeclaredMethod("launch");
+        launch.setAccessible(true);
+        launch.invoke(null);
     }
 
-    public static void testsAusfuehren() {
-        ChessTests.run();
+    public static void testsAusfuehren() throws Exception {
+        java.lang.reflect.Method run = Class.forName("ChessTests").getDeclaredMethod("run");
+        run.setAccessible(true);
+        run.invoke(null);
     }
 }

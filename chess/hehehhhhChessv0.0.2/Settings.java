@@ -38,7 +38,10 @@ final class Settings {
     boolean showEngineLine = true;
     int animationMs = 190;
 
-    // ---- Stockfish
+    // ---- Stockfish (optional: normalerweise spielt die eigene Engine)
+    boolean useStockfish = false;
+    /** Die KI darf in hoffnungsloser Stellung aufgeben. */
+    boolean allowResign = true;
     String stockfishPath = "";
     int threads = Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors() - 1));
     int hashMb = 256;
@@ -72,6 +75,7 @@ final class Settings {
         s.showCoordinates = showCoordinates; s.showLegalMoves = showLegalMoves; s.showLastMove = showLastMove;
         s.showEvalBar = showEvalBar; s.showEngineLine = showEngineLine; s.animationMs = animationMs;
         s.stockfishPath = stockfishPath; s.threads = threads; s.hashMb = hashMb;
+        s.useStockfish = useStockfish; s.allowResign = allowResign;
         return s;
     }
 
@@ -108,6 +112,8 @@ final class Settings {
             s.showEngineLine = p.getBoolean("showEngineLine", s.showEngineLine);
             s.animationMs = clamp(p.getInt("animationMs", s.animationMs), 0, 1000);
             s.stockfishPath = p.get("stockfishPath", s.stockfishPath);
+            s.useStockfish = p.getBoolean("useStockfish", s.useStockfish);
+            s.allowResign = p.getBoolean("allowResign", s.allowResign);
             s.threads = clamp(p.getInt("threads", s.threads), 1, 256);
             s.hashMb = clamp(p.getInt("hashMb", s.hashMb), 16, 8192);
         } catch (Exception ignored) {
@@ -144,6 +150,8 @@ final class Settings {
             p.putBoolean("showEngineLine", showEngineLine);
             p.putInt("animationMs", animationMs);
             p.put("stockfishPath", stockfishPath);
+            p.putBoolean("useStockfish", useStockfish);
+            p.putBoolean("allowResign", allowResign);
             p.putInt("threads", threads);
             p.putInt("hashMb", hashMb);
             p.flush();

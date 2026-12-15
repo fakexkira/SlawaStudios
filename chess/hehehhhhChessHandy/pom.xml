@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Handy-Version: uebersetzt die Java-Engine aus dem BlueJ-Projekt mit TeaVM nach JavaScript.
+  Bauen (nur noetig, wenn sich die Engine geaendert hat):  mvn -q package
+  Ergebnis: www/core.js (wird mitgeliefert, die App funktioniert also auch ohne diesen Schritt).
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>hehehhhh</groupId>
+  <artifactId>chess-handy</artifactId>
+  <version>0.0.7</version>
+  <packaging>jar</packaging>
+
+  <properties>
+    <maven.compiler.release>11</maven.compiler.release>
+    <teavm.version>0.14.1</teavm.version>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <engine.dir>${project.basedir}/../hehehhhhChessv0.0.2</engine.dir>
+  </properties>
+
+  <dependencies>
+    <dependency><groupId>org.teavm</groupId><artifactId>teavm-classlib</artifactId><version>${teavm.version}</version><scope>provided</scope></dependency>
+    <dependency><groupId>org.teavm</groupId><artifactId>teavm-jso</artifactId><version>${teavm.version}</version><scope>provided</scope></dependency>
+  </dependencies>
+
+  <build>
+    <!-- Die Engine-Dateien kommen direkt aus dem BlueJ-Ordner (keine Kopie, die veralten koennte) -->
+    <sourceDirectory>${engine.dir}</sourceDirectory>
+    <plugins>
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>build-helper-maven-plugin</artifactId>
+        <version>3.6.0</version>
+        <executions>
+          <execution><id>web-sources</id><phase>generate-sources</phase><goals><goal>add-source</goal></goals>
+            <configuration><sources><source>${project.basedir}/src</source></sources></configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>3.13.0</version>
+        <configuration>
+          <compilerArgs><arg>-nowarn</arg></compilerArgs>
+          <includes>
+            <include>WebCore.java</include>
+            <include>AggressionScorer.java</include>
+            <include>Decision.java</include>
+            <include>EngineBrain.java</include>
+            <include>FastBoard.java</include>
+            <include>Fen.java</include>
+            <include>GameResult.java</include>
+            <include>GameState.java</include>
+            <include>InternalEngine.java</include>
+            <include>Move.java</include>
+            <include>OpeningBook.java</include>
+            <include>OpeningTheory.java</include>
+            <include>OpponentProfiler.java</include>
+            <include>OpponentType.java</include>
+            <include>Piece.java</include>
+            <include>PieceType.java</include>
+            <include>PlayStyle.java</include>
+            <include>San.java</include>
+            <include>Side.java</include>
+            <include>StyleScorer.java</include>
+            <include>Taunts.java</include>
+          </includes>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.teavm</groupId>
+        <artifactId>teavm-maven-plugin</artifactId>
+        <version>${teavm.version}</version>
+        <executions>
+          <execution>
+            <goals><goal>compile</goal></goals>
+            <phase>process-classes</phase>
+            <configuration>
+              <mainClass>WebCore</mainClass>
+              <targetDirectory>${project.basedir}/www</targetDirectory>
+              <targetFileName>core.js</targetFileName>
+              <minifying>true</minifying>
+              <optimizationLevel>ADVANCED</optimizationLevel>
+              <jsModuleType>UMD</jsModuleType>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

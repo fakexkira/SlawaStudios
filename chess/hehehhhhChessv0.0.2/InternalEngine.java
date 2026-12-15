@@ -20,6 +20,26 @@ final class InternalEngine {
         int noiseCp = 0;             // Zufallsrauschen in der Bewertung (schwaechere Stufen)
         int aggression = 0;          // 0..100: Gewicht des eigenen Koenigsangriffs
         int contempt = 0;            // Centipawns, um die Remis fuer die Engine schlechter bewertet wird
+        int multiPv = 1;             // so viele beste Varianten werden exakt bewertet
+        /** true: klare Zuege schneller, unklare laenger (Spiel). false: feste Zeit/Tiefe (Analyse). */
+        boolean adaptive = false;
+        /** != null: nur diese Wurzelzuege untersuchen (wie UCI "searchmoves"). */
+        int[] searchMoves;
+    }
+
+    /** Eine Variante an der Wurzel (Bewertung aus Sicht der Seite am Zug). */
+    static final class Line {
+        int move;
+        int score;
+        int depth;
+        String pv = "";
+        boolean mate() { return Math.abs(score) >= MATE_BOUND; }
+        /** Matt in n Zuegen (> 0: Seite am Zug setzt matt), sonst 0. */
+        int mateIn() {
+            if (!mate()) return 0;
+            int plies = MATE - Math.abs(score);
+            return (score > 0 ? 1 : -1) * ((plies + 1) / 2);
+        }
     }
 
     /** Ergebnis einer Suche (Bewertung aus Sicht der Seite am Zug). */
@@ -28,7 +48,14 @@ final class InternalEngine {
         int score;
         int depth;
         long nodes;
+        long timeMs;
         String pv = "";
+        /** Klarer Zug (alle Alternativen deutlich schlechter): wurde schneller gespielt. */
+        boolean easy;
+        /** Wie oft der beste Zug zwischen den Iterationen gewechselt hat (Mass fuer Komplexitaet). */
+        int bestChanges;
+        /** Bei multiPv > 1: die besten Varianten, sortiert. */
+        final java.util.List<Line> lines = new java.util.ArrayList<Line>();
         boolean mate() { return Math.abs(score) >= MATE_BOUND; }
     }
 
@@ -88,7 +115,7 @@ final class InternalEngine {
         return move != null ? move : legal.get(0);
     }
 
-    /** Volle Suche auf einem FastBoard. */
+    /** Volle Suche auf einem FastBoard (eine Variante). */
     Result think(FastBoard b, Params p, Listener listener) {
         stop = false;
         nodes = 0;
@@ -103,44 +130,206 @@ final class InternalEngine {
         for (int[] h : historyTable) for (int i = 0; i < 64; i++) h[i] /= 4;
 
         Result result = new Result();
-        int[] rootMoves = new int[256];
-        int legalCount = b.generateLegal(rootMoves);
-        if (legalCount == 0) return result;
+        int n = b.generateLegal(rootMoves);
+        if (p.searchMoves != null) {
+            int k = 0;
+            for (int i = 0; i < n; i++) for (int sm : p.searchMoves) if (sm == rootMoves[i]) { rootMoves[k++] = rootMoves[i]; break; }
+            n = k;
+        }
+        if (n == 0) return result;
+        rootCount = n;
+        // Startreihenfolge: Schlagzuege/Umwandlungen zuerst (wie in der Suche)
+        scoreMoves(b, rootMoves, scoreBuf[0], n, 0, 0);
+        for (int i = 0; i < n; i++) pickBest(rootMoves, scoreBuf[0], i, n);
+        for (int i = 0; i < n; i++) { rootScore[i] = -INF; rootPrev[i] = 0; rootPvLen[i] = 0; }
         result.move = rootMoves[0];
-        if (legalCount == 1 && noise == 0) { result.depth = 1; return result; }
+        if (n == 1 && noise == 0 && p.searchMoves == null) { result.depth = 1; fillLines(result, 1, 0); return result; }
+        int multi = Math.max(1, Math.min(p.multiPv, n));
 
-        int score = 0;
+        int lastBest = 0, stableIters = 0, prevScore = 0;
+        double instability = 0;
+        boolean easyChecked = false;
         for (int depth = 1; depth <= p.maxDepth && depth < MAX_PLY - 4; depth++) {
-            int delta = 30, alpha = -INF, beta = INF;
-            if (depth >= 4) { alpha = Math.max(-INF, score - delta); beta = Math.min(INF, score + delta); }
-            int s;
-            while (true) {
-                s = search(b, depth, alpha, beta, 0, true);
+            int completedLines = 0;
+            for (int pvIdx = 0; pvIdx < multi; pvIdx++) {
+                int delta = 25, alpha = -INF, beta = INF;
+                int center = rootPrev[pvIdx];
+                if (depth >= 4 && Math.abs(center) < MATE_BOUND) { alpha = Math.max(-INF, center - delta); beta = Math.min(INF, center + delta); }
+                while (true) {
+                    int s = searchRoot(b, depth, alpha, beta, pvIdx);
+                    if (stop) break;
+                    sortRoot(pvIdx, n);
+                    if (s <= alpha) { beta = (alpha + beta) / 2; alpha = Math.max(-INF, alpha - delta); delta += delta / 2 + 5; }
+                    else if (s >= beta) { beta = Math.min(INF, beta + delta); delta += delta / 2 + 5; }
+                    else break;
+                    if (delta > 700) { alpha = -INF; beta = INF; }
+                }
                 if (stop) break;
-                if (s <= alpha) { alpha = Math.max(-INF, alpha - delta); delta *= 2; }
-                else if (s >= beta) { beta = Math.min(INF, beta + delta); delta *= 2; }
-                else break;
-                if (delta > 600) { alpha = -INF; beta = INF; }
+                completedLines++;
+                sortRoot(0, pvIdx + 1);
             }
-            if (pvLen[0] > 0 && pvTable[0][0] != 0) {
-                // Auch ein abgebrochener Durchlauf hat nur vollstaendig gepruefte Zuege in der PV.
-                result.move = pvTable[0][0];
+            if (stop) {
+                // Abgebrochene Iteration: neuer bester Zug nur, wenn er den alten vollstaendig geschlagen hat.
+                if (completedLines == 0 && abortedBestMove != 0 && abortedBestMove != result.move) {
+                    result.move = abortedBestMove;
+                    result.pv = FastBoard.toUci(abortedBestMove);
+                }
+                break;
             }
-            if (stop) break;
-            score = s;
-            result.score = s;
+            for (int i = 0; i < n; i++) rootPrev[i] = rootScore[i] > -INF ? rootScore[i] : (i < multi ? rootPrev[i] : -INF);
+            int score = rootScore[0];
+            if (depth > 1 && rootMoves[0] != lastBest) { instability += 1.0; result.bestChanges++; stableIters = 0; }
+            else stableIters++;
+            instability *= 0.6;
+            lastBest = rootMoves[0];
+            result.move = rootMoves[0];
+            result.score = score;
             result.depth = depth;
             result.nodes = nodes;
-            StringBuilder pv = new StringBuilder();
-            for (int i = 0; i < pvLen[0]; i++) { if (i > 0) pv.append(' '); pv.append(FastBoard.toUci(pvTable[0][i])); }
-            result.pv = pv.toString();
+            fillLines(result, multi, depth);
             if (listener != null) listener.info(result);
             long elapsed = System.currentTimeMillis() - startTime;
-            if (Math.abs(s) >= MATE_BOUND && depth > 6) break;
-            if (elapsed > softLimit * 55 / 100) break;  // naechste Iteration wuerde zu lange dauern
+            if (Math.abs(score) >= MATE_BOUND && depth > 6 && multi == 1) break;
+            if (p.maxDepth < 64 && depth >= p.maxDepth) break;
+
+            double factor = 1.0;
+            if (p.adaptive) {
+                // Klarer Zug? Alle anderen Zuege mindestens 150 cp schlechter (bei MultiPV direkt ablesbar).
+                if (!result.easy && depth >= 7 && stableIters >= 3 && Math.abs(score) < MATE_BOUND) {
+                    if (multi > 1) {
+                        result.easy = rootScore[1] < score - 150;
+                    } else if (!easyChecked && n > 1) {
+                        easyChecked = true;
+                        result.easy = othersBelow(b, depth - 3, score - 150, n);
+                        if (stop) break;
+                    }
+                }
+                if (result.easy) factor *= 0.3;
+                factor *= 1.0 + 0.6 * Math.min(2.5, instability);          // bester Zug wechselt: laenger rechnen
+                int drop = prevScore - score;
+                if (depth >= 5 && drop > 25) factor *= drop > 80 ? 1.9 : 1.4; // Bewertung faellt: genauer pruefen
+            }
+            prevScore = score;
+            long target = Math.min(hardLimit * 9 / 10, (long) (softLimit * factor));
+            if (elapsed > target * 55 / 100) break;  // naechste Iteration wuerde zu lange dauern
         }
         result.nodes = nodes;
+        result.timeMs = System.currentTimeMillis() - startTime;
+        if (result.lines.isEmpty()) fillLines(result, multi, result.depth);
         return result;
+    }
+
+    private final int[] rootMoves = new int[256];
+    private final int[] rootScore = new int[256];
+    private final int[] rootPrev = new int[256];
+    private final int[][] rootPv = new int[256][MAX_PLY + 8];
+    private final int[] rootPvLen = new int[256];
+    private int rootCount;
+    private int abortedBestMove;
+
+    /** Sucht die Wurzelzuege ab Index pvIdx (davor stehen die schon gefundenen besseren Varianten). */
+    private int searchRoot(FastBoard b, int depth, int alpha, int beta, int pvIdx) {
+        nodes++;
+        pvLen[0] = 0;
+        if (pvIdx == 0) abortedBestMove = 0;
+        int best = -INF, origAlpha = alpha;
+        boolean firstInWindow = false;
+        for (int i = pvIdx; i < rootCount; i++) {
+            int m = rootMoves[i];
+            if (!b.makeMove(m)) continue;
+            boolean givesCheck = b.inCheck();
+            boolean quiet = b.lastCaptured() == 0 && FastBoard.promo(m) == 0 && FastBoard.flag(m) != FastBoard.FLAG_EP;
+            int score;
+            if (i == pvIdx) {
+                score = -search(b, depth - 1, -beta, -alpha, 1, true);
+                firstInWindow = score > origAlpha && score < beta;
+            } else {
+                int r = 0;
+                int k = i - pvIdx;
+                if (depth >= 3 && k >= 4 && quiet && !givesCheck) r = Math.max(0, Math.min(LMR[Math.min(depth, 63)][Math.min(k, 63)] - 1, depth - 2));
+                score = -search(b, depth - 1 - r, -alpha - 1, -alpha, 1, true);
+                if (score > alpha && r > 0) score = -search(b, depth - 1, -alpha - 1, -alpha, 1, true);
+                if (score > alpha && score < beta) score = -search(b, depth - 1, -beta, -alpha, 1, true);
+            }
+            b.unmakeMove();
+            if (stop) {
+                return best;
+            }
+            if (i == pvIdx || score > alpha) {
+                rootScore[i] = score;
+                rootPv[i][0] = m;
+                System.arraycopy(pvTable[1], 0, rootPv[i], 1, pvLen[1]);
+                rootPvLen[i] = pvLen[1] + 1;
+                if (i != pvIdx && pvIdx == 0 && firstInWindow) abortedBestMove = m;
+            } else {
+                rootScore[i] = -INF;
+            }
+            if (score > best) best = score;
+            if (score > alpha) {
+                alpha = score;
+                if (score >= beta) break;
+            }
+        }
+        return best;
+    }
+
+    /** Stabil nach Bewertung sortieren (Indexbereich from..to-1). */
+    private void sortRoot(int from, int to) {
+        for (int i = from + 1; i < to; i++) {
+            int m = rootMoves[i], s = rootScore[i], pr = rootPrev[i], pl = rootPvLen[i];
+            int[] pv = rootPv[i];
+            int j = i - 1;
+            while (j >= from && rootScore[j] < s) {
+                rootMoves[j + 1] = rootMoves[j]; rootScore[j + 1] = rootScore[j]; rootPrev[j + 1] = rootPrev[j];
+                rootPvLen[j + 1] = rootPvLen[j]; rootPv[j + 1] = rootPv[j];
+                j--;
+            }
+            rootMoves[j + 1] = m; rootScore[j + 1] = s; rootPrev[j + 1] = pr; rootPvLen[j + 1] = pl; rootPv[j + 1] = pv;
+        }
+    }
+
+    /** Sind alle anderen Wurzelzuege bei geringerer Tiefe schlechter als bound? (Test fuer klare Zuege) */
+    private boolean othersBelow(FastBoard b, int depth, int bound, int n) {
+        if (depth < 1) return false;
+        int[] saved = pvTable[1].clone();
+        int savedLen = pvLen[1];
+        try {
+            for (int i = 1; i < n; i++) {
+                if (!b.makeMove(rootMoves[i])) continue;
+                int s = -search(b, depth - 1, -bound, -bound + 1, 1, true);
+                b.unmakeMove();
+                if (stop) return false;
+                if (s >= bound) return false;
+            }
+            return true;
+        } finally {
+            System.arraycopy(saved, 0, pvTable[1], 0, saved.length);
+            pvLen[1] = savedLen;
+        }
+    }
+
+    private void fillLines(Result result, int multi, int depth) {
+        result.lines.clear();
+        for (int i = 0; i < multi && i < rootCount; i++) {
+            Line l = new Line();
+            l.move = rootMoves[i];
+            l.score = rootScore[i] > -INF ? rootScore[i] : rootPrev[i];
+            l.depth = depth;
+            StringBuilder pv = new StringBuilder();
+            int len = rootPvLen[i] > 0 ? rootPvLen[i] : 1;
+            for (int k = 0; k < len; k++) {
+                int mv = rootPvLen[i] > 0 ? rootPv[i][k] : rootMoves[i];
+                if (k > 0) pv.append(' ');
+                pv.append(FastBoard.toUci(mv));
+            }
+            l.pv = pv.toString();
+            result.lines.add(l);
+        }
+        if (!result.lines.isEmpty()) {
+            result.pv = result.lines.get(0).pv;
+            result.move = result.lines.get(0).move;
+            if (depth > 0) result.score = result.lines.get(0).score;
+        }
     }
 
     long elapsed() { return System.currentTimeMillis() - startTime; }
@@ -499,6 +688,13 @@ final class InternalEngine {
     private final int[] evBishops = new int[2], evAttackUnits = new int[2], evAttackers = new int[2];
     private final boolean[] evHasQueen = new boolean[2];
     private final long[] evZone = new long[2];
+
+    /** Reine Stellungsbewertung ohne Suche, ohne Stil und Rauschen (Sicht der Seite am Zug). */
+    int staticEval(FastBoard b) {
+        int a = aggression, nz = noise, rs = rootSide;
+        aggression = 0; noise = 0; rootSide = b.side;
+        try { return evaluate(b); } finally { aggression = a; noise = nz; rootSide = rs; }
+    }
 
     /** Bewertung aus Sicht der Seite am Zug, in Centipawns. */
     int evaluate(FastBoard b) {

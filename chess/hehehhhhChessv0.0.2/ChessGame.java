@@ -85,6 +85,13 @@ final class ChessGame extends JFrame {
     private PuzzleView puzzleView;
     private String mode = "";
     private boolean clockPausedByMode;
+    private Ui.FlatButton sandboxButton;
+    /** Gesicherte Partie waehrend einer Was-waere-wenn-Variante (null = keine Variante aktiv). */
+    private Sandbox sandbox;
+    private static final class Sandbox {
+        GameState start; java.util.List<Ply> plies; int cursor; Side human; boolean twoPlayers;
+        long whiteMs, blackMs; boolean clockActive; GameResult result; boolean announced; String opening;
+    }
 
     static void launch() {
         SwingUtilities.invokeLater(() -> {
@@ -140,12 +147,12 @@ final class ChessGame extends JFrame {
 
         new Timer(100, e -> updateClock()).start();
         addWindowListener(new WindowAdapter() {
-            public void windowClosed(WindowEvent e) { settings.save(); computer.close(); analyzer.close(); coachAnalyzer.close(); }
+            public void windowClosed(WindowEvent e) { if (sandbox != null) settings.twoPlayers = sandbox.twoPlayers; settings.save(); computer.close(); analyzer.close(); coachAnalyzer.close(); }
         });
         startNewGame();
-        // Stockfish im Hintergrund starten, damit der erste Zug nicht wartet
+        // Stockfish (nur wenn eingeschaltet) im Hintergrund starten, damit der erste Zug nicht wartet
         Thread warm = new Thread(() -> {
-            computer.hasStockfish();
+            if (settings.useStockfish) { computer.hasStockfish(); analyzer.hasStockfish(); }
             SwingUtilities.invokeLater(() -> { refresh(); maybeStartAnalysis(); });
         }, "stockfish-start");
         warm.setDaemon(true);
@@ -255,6 +262,11 @@ final class ChessGame extends JFrame {
         row1.add(button("Vor", Ui.Glyph.REDO, Ui.Kind.NORMAL, "Zurueckgenommenen Zug wiederholen (Strg+Y)", e -> redo()));
         row1.add(button("Tipp", Ui.Glyph.HINT, Ui.Kind.NORMAL, "Besten Zug zeigen (Strg+H)", e -> hint()));
         row1.add(button("Drehen", Ui.Glyph.FLIP, Ui.Kind.NORMAL, "Brett drehen (Strg+F)", e -> flipBoard()));
+        JPanel row3 = new JPanel(new GridLayout(1, 2, 6, 0)); row3.setOpaque(false);
+        row3.add(button("KI-Zug aendern", Ui.Glyph.ROBOT, Ui.Kind.NORMAL,
+                "Letzten KI-Zug zuruecknehmen und selbst einen anderen Zug fuer die KI setzen (Strg+E)", e -> editAiMove()));
+        row3.add(sandboxButton = button("Variante", Ui.Glyph.PLAY, Ui.Kind.NORMAL,
+                "Was waere wenn: beide Seiten frei ziehen, Bewertung live - danach zurueck zur Partie (Strg+B)", e -> toggleSandbox()));
         JPanel row2 = new JPanel(new GridLayout(1, 4, 6, 0)); row2.setOpaque(false);
         row2.add(button("Remis", Ui.Glyph.HALF, Ui.Kind.NORMAL, "Remis anbieten", e -> offerDraw()));
         row2.add(button("Aufgeben", Ui.Glyph.FLAG, Ui.Kind.DANGER, "Partie aufgeben", e -> resign()));
@@ -264,13 +276,14 @@ final class ChessGame extends JFrame {
         row2.add(more);
         Ui.FlatButton newGame = button("Neue Partie", Ui.Glyph.PLUS, Ui.Kind.PRIMARY, "Neue Partie (Strg+N)", e -> newGameAsked());
 
-        for (JComponent c : new JComponent[]{nav, confirmPanel, row1, row2, newGame}) {
+        for (JComponent c : new JComponent[]{nav, confirmPanel, row1, row3, row2, newGame}) {
             c.setAlignmentX(Component.LEFT_ALIGNMENT);
             c.setMaximumSize(new Dimension(2000, c == newGame ? 48 : 40));
         }
         south.add(nav); south.add(Box.createVerticalStrut(8));
         south.add(confirmPanel); south.add(Box.createVerticalStrut(6));
         south.add(row1); south.add(Box.createVerticalStrut(6));
+        south.add(row3); south.add(Box.createVerticalStrut(6));
         south.add(row2); south.add(Box.createVerticalStrut(10));
         south.add(newGame);
         side.add(south, BorderLayout.SOUTH);
@@ -290,6 +303,8 @@ final class ChessGame extends JFrame {
         coachItem.addActionListener(e -> setCoach(coachItem.isSelected()));
         m.add(coachItem);
         m.addSeparator();
+        addItem(m, "KI-Zug aendern", e -> editAiMove());
+        addItem(m, sandbox == null ? "Variante ausprobieren (Was waere wenn)" : "Zurueck zur Partie", e -> toggleSandbox());
         addItem(m, "Computer zieht jetzt fuer die Seite am Zug", e -> forceEngineMove());
         addItem(m, "Seiten tauschen", e -> switchSides());
         JCheckBoxMenuItem two = new JCheckBoxMenuItem("Zwei Spieler / Analyse", settings.twoPlayers);
@@ -325,6 +340,8 @@ final class ChessGame extends JFrame {
         item(game, "Zum Anfang", null, e -> goTo(0));
         item(game, "Zur aktuellen Stellung", null, e -> goTo(plies.size()));
         game.addSeparator();
+        item(game, "KI-Zug aendern", KeyStroke.getKeyStroke(KeyEvent.VK_E, mask), e -> editAiMove());
+        item(game, "Variante ausprobieren / zurueck zur Partie", KeyStroke.getKeyStroke(KeyEvent.VK_B, mask), e -> toggleSandbox());
         item(game, "Computer zieht jetzt", KeyStroke.getKeyStroke(KeyEvent.VK_M, mask), e -> forceEngineMove());
         item(game, "Seiten tauschen", null, e -> switchSides());
         check(game, "twoPlayers", "Zwei Spieler / Analyse (KI zieht nicht)", settings.twoPlayers, e -> {
@@ -822,18 +839,19 @@ final class ChessGame extends JFrame {
         final long w = clock.get(Side.WHITE), b = clock.get(Side.BLACK), inc = clock.increment();
         final boolean unlimited = clock.isUnlimited();
         refresh();
-        SwingWorker<ComputerPlayer.Decision, Void> worker = new SwingWorker<ComputerPlayer.Decision, Void>() {
-            protected ComputerPlayer.Decision doInBackground() {
+        SwingWorker<Decision, Void> worker = new SwingWorker<Decision, Void>() {
+            protected Decision doInBackground() {
                 return computer.choose(position, snapshot, w, b, inc, unlimited, (cp, mate, depth, pv) ->
                         SwingUtilities.invokeLater(() -> { if (generation == engineGeneration) showEval(cp, mate, depth, pv, position); }));
             }
             protected void done() {
                 if (generation != engineGeneration) return;   // abgebrochen (Zuruecknehmen, neue Partie, ...)
                 engineThinking = false;
-                ComputerPlayer.Decision d;
+                Decision d;
                 try { d = get(); }
                 catch (Exception ex) { status.setText("KI-Fehler: " + ex.getMessage()); refresh(); return; }
                 if (d == null || d.move == null || result.isOver() || !isLive()) { refresh(); return; }
+                if (d.resign && snapshot.allowResign) { botResigns(d); return; }
                 describeDecision(d, position);
                 if (d.taunt != null) botBar().say(d.taunt); else botBar().clearSpeech();   // alte Blase nicht stehen lassen
                 if (d.scoreCp != null) lastEngineScore = d.scoreCp;
@@ -843,12 +861,24 @@ final class ChessGame extends JFrame {
         worker.execute();
     }
 
+    /** Die KI gibt eine klar verlorene Stellung auf, statt sie sinnlos weiterzuziehen. */
+    private void botResigns(Decision d) {
+        Side loser = engineSide();
+        String why = d.mateIn != null && d.mateIn < 0 ? "Matt in " + (-d.mateIn) + " ist nicht mehr abzuwenden"
+                : d.scoreCp != null ? String.format("Stellung verloren (%+.1f)", d.scoreCp / 100.0) : "Stellung verloren";
+        engineInfo.setText("<html>" + escape("Die KI gibt auf: " + why) + "</html>");
+        botBar().say("Gut gespielt - ich gebe auf.");
+        result = new GameResult(loser == Side.WHITE ? GameResult.Kind.BLACK_WINS : GameResult.Kind.WHITE_WINS,
+                "KI gibt auf (" + why + ")");
+        clock.stop(); stopAnalysis(); refresh(); announceResult();
+    }
+
     private void cancelEngine() {
         if (engineThinking) { engineGeneration++; engineThinking = false; computer.cancel(); }
         if (hintRunning) { hintRunning = false; engineGeneration++; computer.cancel(); }
     }
 
-    private void describeDecision(ComputerPlayer.Decision d, GameState position) {
+    private void describeDecision(Decision d, GameState position) {
         StringBuilder text = new StringBuilder();
         if (d.source.equals("Buch")) {
             text.append("Buchzug: ").append(d.opening).append(" - ").append(d.note);
@@ -1000,6 +1030,11 @@ final class ChessGame extends JFrame {
     private void startNewGame() { startFrom(GameState.initial(), java.util.Collections.<Move>emptyList()); }
 
     private void startFrom(GameState start, java.util.List<Move> moves) {
+        if (sandbox != null) {      // neue Partie beendet eine offene Variante
+            settings.twoPlayers = sandbox.twoPlayers;
+            sandbox = null;
+            if (sandboxButton != null) sandboxButton.setText("Variante");
+        }
         board.cancelAnimation();
         board.hideResult();
         cancelEngine();
@@ -1077,6 +1112,74 @@ final class ChessGame extends JFrame {
         afterPositionChange();
     }
 
+    /**
+     * KI-Zug aendern: geht vor den letzten Zug der KI zurueck. Der Spieler setzt dort selbst einen Zug
+     * fuer die KI-Seite (alles ab dort wird verworfen) und ist danach wieder am Zug.
+     */
+    private void editAiMove() {
+        if (pendingMove != null) discardPending();
+        if (settings.twoPlayers) { board.toast("Im Zwei-Spieler-Modus einfach zuruecknehmen und anders ziehen"); return; }
+        clearPremove();
+        cancelEngine();
+        int n = cursor;
+        while (n > 0 && stateAt(n - 1).getTurn() != engineSide()) n--;
+        if (n == 0) { board.toast("Die KI hat in dieser Partie noch nicht gezogen"); return; }
+        final Move played = plies.get(n - 1).move;
+        final String san = plies.get(n - 1).san;
+        showPly(n - 1);
+        board.addArrow(played, new Color(150, 150, 150, 150));
+        board.toast("KI spielte " + san + " - setze jetzt einen anderen Zug fuer die KI");
+        status.setText("Zug fuer die KI (" + engineSide().displayName() + ") setzen");
+    }
+
+    private void toggleSandbox() { if (sandbox == null) enterSandbox(); else leaveSandbox(); }
+
+    /** Was waere wenn: Partie sichern, Uhr anhalten, beide Seiten frei ziehen lassen. */
+    private void enterSandbox() {
+        if (pendingMove != null) discardPending();
+        clearPremove();
+        cancelEngine();
+        Sandbox sb = new Sandbox();
+        sb.start = startState; sb.plies = new java.util.ArrayList<Ply>(plies); sb.cursor = cursor; sb.human = humanSide;
+        sb.twoPlayers = settings.twoPlayers; sb.whiteMs = clock.get(Side.WHITE); sb.blackMs = clock.get(Side.BLACK);
+        sb.clockActive = clock.isActive(); sb.result = result; sb.announced = resultAnnounced; sb.opening = openingName;
+        sandbox = sb;
+        clock.stop();
+        settings.twoPlayers = true;
+        if (sandboxButton != null) sandboxButton.setText("Zur Partie");
+        syncControls();
+        board.toast("Variante: ziehe fuer beide Seiten - \"Zur Partie\" stellt alles wieder her");
+        refresh();
+        afterPositionChange();
+    }
+
+    private void leaveSandbox() {
+        Sandbox sb = sandbox;
+        if (sb == null) return;
+        if (pendingMove != null) discardPending();
+        clearPremove();
+        cancelEngine();
+        stopAnalysis();
+        sandbox = null;
+        startState = sb.start;
+        plies.clear(); plies.addAll(sb.plies);
+        cursor = sb.cursor; humanSide = sb.human; settings.twoPlayers = sb.twoPlayers;
+        result = sb.result; resultAnnounced = sb.announced; openingName = sb.opening;
+        board.hideResult();
+        board.clearArrows();
+        board.setState(currentState());
+        board.setLastMove(cursor == 0 ? null : plies.get(cursor - 1).move);
+        evalGraph.clear();
+        coachReset();
+        clock.set(sb.whiteMs, sb.blackMs, currentState().getTurn());
+        if (sb.clockActive && !result.isOver()) clock.start();
+        if (sandboxButton != null) sandboxButton.setText("Variante");
+        syncControls();
+        board.toast("Zurueck in der Partie");
+        refresh();
+        afterPositionChange();
+    }
+
     private void flipBoard() {
         board.flip();
         evalBar.setFlipped(board.isFlipped());
@@ -1090,13 +1193,13 @@ final class ChessGame extends JFrame {
         final int generation = ++engineGeneration;
         final GameState position = currentState().copy();
         board.toast("Suche Tipp ...");
-        new SwingWorker<ComputerPlayer.Decision, Void>() {
-            protected ComputerPlayer.Decision doInBackground() { return computer.hint(position, 900); }
+        new SwingWorker<Decision, Void>() {
+            protected Decision doInBackground() { return computer.hint(position, 900); }
             protected void done() {
                 if (generation != engineGeneration) return;
                 hintRunning = false;
                 try {
-                    ComputerPlayer.Decision d = get();
+                    Decision d = get();
                     if (d != null && d.move != null && currentState().positionKey().equals(position.positionKey())) {
                         board.clearArrows();
                         board.addArrow(d.move, HINT_ARROW);
@@ -1313,7 +1416,8 @@ final class ChessGame extends JFrame {
         openingLabel.setText(openingName.isEmpty() ? " " : openingName);
         String time = settings.clockMinutes == 0 ? "ohne Uhr" : settings.clockMinutes + "+" + settings.incrementSeconds;
         String strength = settings.difficulty == Difficulty.CUSTOM ? settings.customElo + " Elo" : settings.difficulty.label.split(" - ")[0];
-        configLabel.setText(settings.twoPlayers ? "Zwei Spieler / Analyse  ·  " + time
+        configLabel.setText(sandbox != null ? "Variante (Was waere wenn)  ·  Uhr angehalten"
+                : settings.twoPlayers ? "Zwei Spieler / Analyse  ·  " + time
                 : strength + "  ·  " + settings.style.shortName + "  ·  gegen "
                 + (settings.opponent == OpponentType.HUMAN ? "Mensch" : "Engine") + "  ·  " + time
                 + (settings.maximum() ? "  ·  Tempo " + Settings.TEMPO_NAMES[settings.tempo].split(" ")[0] : ""));

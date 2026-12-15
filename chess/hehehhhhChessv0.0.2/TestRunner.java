@@ -1,11 +1,11 @@
 /** Fuehrt die Selbsttests aus und prueft danach, ob Stockfish laeuft. */
 public final class TestRunner {
     public static void main(String[] args) throws Exception {
-        GameResult.testsAusfuehren();
+        ChessTests.run();
         StockfishEngine engine = new StockfishEngine();
         try {
             if (!engine.isAvailable()) {
-                System.out.println("WARNUNG: Stockfish nicht gefunden (" + engine.status() + ") - die KI nutzt dann die interne Engine.");
+                System.out.println("Hinweis: Stockfish nicht gefunden (" + engine.status() + ") - kein Problem, die eigene Engine spielt und analysiert alles. Stockfish ist optional.");
                 return;
             }
             StockfishEngine.Result r = engine.search(GameState.initial(), "movetime 500", 3, 0, 20, null);

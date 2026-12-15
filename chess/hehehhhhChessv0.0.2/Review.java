@@ -51,6 +51,8 @@ final class Review {
     static final class SideSummary {
         double accuracy;
         int estimatedElo;
+        /** Unsicherheitsbereich der Schaetzung (eine Partie sagt wenig: grob +- eine Standardabweichung). */
+        int eloLow, eloHigh;
         final java.util.EnumMap<Kind, Integer> counts = new java.util.EnumMap<Kind, Integer>(Kind.class);
         double[] phaseAccuracy = {-1, -1, -1};   // Eroeffnung, Mittelspiel, Endspiel (-1 = keine Zuege)
         int count(Kind k) { Integer v = counts.get(k); return v == null ? 0 : v; }
@@ -82,13 +84,40 @@ final class Review {
         GameState s = start.copy();
         states.add(s.copy());
         for (Move m : moves) { s.makeMove(m); states.add(s.copy()); }
-        int total = states.size();
-        evals.clear();
-        for (int i = 0; i < total; i++) {
-            if (cancelled != null && cancelled.getAsBoolean()) return false;
-            evals.add(analyzer.evaluate(states.get(i), msPerPosition, 2));
-            if (progress != null) progress.update(i + 1, total);
+        final int total = states.size();
+        final Analyzer.Eval[] out = new Analyzer.Eval[total];
+        // Eigene Engine: mehrere unabhaengige Instanzen parallel (Stockfish nutzt seine Threads selbst)
+        int workers = analyzer.hasStockfish() ? 1 : Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() - 1));
+        final java.util.concurrent.atomic.AtomicInteger next = new java.util.concurrent.atomic.AtomicInteger();
+        final java.util.concurrent.atomic.AtomicInteger done = new java.util.concurrent.atomic.AtomicInteger();
+        final java.util.List<GameState> all = states;
+        Thread[] threads = new Thread[workers];
+        final Analyzer[] engines = new Analyzer[workers];
+        for (int w = 0; w < workers; w++) {
+            final Analyzer a = engines[w] = w == 0 ? analyzer : new Analyzer();
+            threads[w] = new Thread(() -> {
+                int i;
+                while ((i = next.getAndIncrement()) < total) {
+                    if (cancelled != null && cancelled.getAsBoolean()) return;
+                    out[i] = a.evaluate(all.get(i), msPerPosition, 2);
+                    if (progress != null) progress.update(done.incrementAndGet(), total);
+                }
+            }, "review-" + w);
+            threads[w].setDaemon(true);
+            threads[w].start();
         }
+        try {
+            for (Thread t : threads) t.join();
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            for (Analyzer a : engines) a.cancel();
+            return false;
+        } finally {
+            for (int w = 1; w < workers; w++) engines[w].close();
+        }
+        if (cancelled != null && cancelled.getAsBoolean()) return false;
+        evals.clear();
+        for (Analyzer.Eval e : out) { if (e == null) return false; evals.add(e); }
         classifyAll(states);
         complete = true;
         return true;
@@ -233,12 +262,19 @@ final class Review {
         sum.accuracy = (mean + harmonic) / 2;
         for (int i = 0; i < 3; i++) sum.phaseAccuracy[i] = phase[i][1] == 0 ? -1 : phase[i][0] / phase[i][1];
         sum.estimatedElo = estimateElo(sum.accuracy, acc.size());
+        int[] range = eloRange(sum.estimatedElo, acc.size());
+        sum.eloLow = range[0]; sum.eloHigh = range[1];
     }
 
-    /** Sehr grobe Schaetzung der Spielstaerke aus der Genauigkeit (wie chess.com "Partie-Elo"). */
+    /**
+     * Grobe Schaetzung der Spielstaerke aus der Genauigkeit (wie chess.com "Partie-Elo").
+     * Stuetzpunkte: typische Genauigkeit nach Wertungszahl auf lichess (400 ~58 %, 800 ~66 %, 1200 ~73 %,
+     * 1600 ~78 %, 2000 ~82 %, 2400 ~85 %); darueber Engine-Niveau.
+     */
     static int estimateElo(double accuracy, int moves) {
-        double[][] t = {{0, 100}, {40, 400}, {50, 650}, {60, 900}, {70, 1200}, {75, 1400}, {80, 1650}, {85, 1900},
-                        {88, 2100}, {90, 2250}, {93, 2500}, {95, 2700}, {97, 2900}, {99, 3150}, {100, 3250}};
+        double[][] t = {{0, 100}, {45, 200}, {55, 300}, {58, 400}, {62, 600}, {66, 800}, {70, 1000}, {73, 1200},
+                        {76, 1400}, {78, 1600}, {80, 1800}, {82, 2000}, {84, 2250}, {85, 2400}, {87, 2600},
+                        {90, 2800}, {93, 3000}, {96, 3200}, {100, 3300}};
         double elo = t[t.length - 1][1];
         for (int i = 1; i < t.length; i++) if (accuracy <= t[i][0]) {
             double f = (accuracy - t[i - 1][0]) / (t[i][0] - t[i - 1][0]);
@@ -247,6 +283,17 @@ final class Review {
         }
         if (moves < 15) elo = 0.6 * elo + 0.4 * 1500;     // kurze Partien sagen wenig aus
         return (int) Math.round(elo / 50.0) * 50;
+    }
+
+    /**
+     * Bereich um die Schaetzung: Die Genauigkeit einer einzelnen Partie streut bei gleich starken Spielern
+     * stark (grob +-300 Elo bei 25 Zuegen, +-200 bei 60 Zuegen).
+     */
+    static int[] eloRange(int elo, int moves) {
+        double sd = Math.max(150, 1550 / Math.sqrt(Math.max(1, moves)));
+        int lo = (int) Math.round(Math.max(100, elo - sd) / 50.0) * 50;
+        int hi = (int) Math.round(Math.min(3300, elo + sd) / 50.0) * 50;
+        return new int[]{lo, hi};
     }
 
     /** Symbol/Farbe fuer eine Phasen-Note. */

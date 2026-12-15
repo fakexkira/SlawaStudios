@@ -1,4 +1,4 @@
-/** Spielstaerken. Ab 1320 Elo begrenzt Stockfish seine Staerke selbst (UCI_Elo). */
+/** Spielstaerken. Die eigene Engine spielt jede Stufe menschlich (EngineBrain); Stockfish ist optional. */
 public enum Difficulty {
     BEGINNER_300("300 Elo - Anfaenger", 300),
     CASUAL_800("800 Elo - Gelegenheitsspieler", 800),
@@ -7,7 +7,7 @@ public enum Difficulty {
     EXPERT_2000("2000 Elo - Experte", 2000),
     MASTER_2400("2400 Elo - Meister", 2400),
     GM_2800("2800 Elo - Weltklasse", 2800),
-    MAXIMUM("Maximum - volle Stockfish-Staerke", 3600),
+    MAXIMUM("Maximum - volle Engine-Staerke", 3600),
     CUSTOM("Eigene Elo (Einstellungen)", -1);
 
     public final String label;

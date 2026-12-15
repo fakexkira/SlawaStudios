@@ -1,8 +1,8 @@
 /**
  * Eigene Analyse-Engine fuer Partieanalyse, Coach, Training und Puzzles.
  *
- * Laeuft als zweiter, unabhaengiger Stockfish-Prozess, damit die Spiel-KI (ComputerPlayer)
- * unveraendert bleibt und nie auf die Analyse warten muss. Ohne Stockfish rechnet die interne Engine.
+ * Standard: eigene Engine mit mehreren Varianten (MultiPV), eigene Instanz neben der Spiel-KI.
+ * Ist "Stockfish verwenden" eingeschaltet, rechnet ein zweiter, unabhaengiger Stockfish-Prozess.
  *
  * Alle Bewertungen sind aus Sicht der Seite am Zug.
  */
@@ -36,26 +36,28 @@ final class Analyzer {
     private final StockfishEngine stockfish = new StockfishEngine();
     private final InternalEngine internal = new InternalEngine();
     private volatile boolean busy;
+    private volatile boolean useStockfish;
 
     /** background = true: nur 1 Thread, damit die Spiel-KI nicht ausgebremst wird. */
     void configure(Settings s, boolean background) {
+        useStockfish = s.useStockfish;
         stockfish.configure(s.stockfishPath, background ? 1 : Math.max(1, s.threads), background ? 64 : Math.max(64, s.hashMb));
     }
 
-    boolean hasStockfish() { return stockfish.isAvailable(); }
-    String engineName() { return stockfish.isAvailable() ? stockfish.name() : "Interne Engine"; }
+    boolean hasStockfish() { return useStockfish && stockfish.isAvailable(); }
+    String engineName() { return hasStockfish() ? stockfish.name() : "Eigene Engine"; }
 
     /** Bewertet die Stellung (blockiert). multiPv = Anzahl Varianten. */
     synchronized Eval evaluate(GameState state, long ms, int multiPv) {
-        return evaluateGo(state, "movetime " + Math.max(20, ms), multiPv, ms);
+        return evaluateGo(state, "movetime " + Math.max(20, ms), multiPv, ms, 0);
     }
 
     /** Bewertung mit fester Tiefe (z.B. um die Schwierigkeit eines Puzzles zu schaetzen). */
     synchronized Eval evaluateDepth(GameState state, int depth, int multiPv) {
-        return evaluateGo(state, "depth " + depth, multiPv, 200);
+        return evaluateGo(state, "depth " + depth, multiPv, 20000, depth);
     }
 
-    private Eval evaluateGo(GameState state, String go, int multiPv, long fallbackMs) {
+    private Eval evaluateGo(GameState state, String go, int multiPv, long fallbackMs, int depth) {
         Eval e = new Eval();
         java.util.List<Move> legal = state.legalMoves();
         if (legal.isEmpty()) {
@@ -64,7 +66,7 @@ final class Analyzer {
         }
         busy = true;
         try {
-            if (stockfish.isAvailable()) {
+            if (hasStockfish()) {
                 try {
                     StockfishEngine.Result r = stockfish.search(state, go, Math.min(multiPv, legal.size()), 0, -1, null);
                     if (r != null) {
@@ -87,24 +89,32 @@ final class Analyzer {
                     }
                 } catch (Exception ignored) {}
             }
-            // Interne Engine: nur eine Variante
+            // Eigene Engine: mehrere Varianten exakt bewertet (MultiPV)
             FastBoard b = FastBoard.fromGameState(state);
             InternalEngine.Params p = new InternalEngine.Params();
-            p.timeMs = Math.max(50, fallbackMs); p.hardTimeMs = p.timeMs * 2;
+            p.timeMs = Math.max(50, fallbackMs); p.hardTimeMs = p.timeMs;
+            if (depth > 0) p.maxDepth = depth;
+            p.multiPv = Math.max(1, Math.min(multiPv, legal.size()));
             InternalEngine.Result r = internal.think(b, p, null);
-            if (r.move != 0) {
-                Line x = new Line();
-                x.uci = b.toUci(r.move); x.depth = r.depth; x.pv = r.pv == null || r.pv.isEmpty() ? x.uci : r.pv;
-                if (r.mate()) {
-                    int plies = InternalEngine.MATE - Math.abs(r.score);
-                    x.mate = r.score > 0 ? (plies + 1) / 2 : -((plies + 1) / 2);
-                } else x.cp = r.score;
-                e.lines.add(x);
+            if (!r.lines.isEmpty()) {
+                for (InternalEngine.Line l : r.lines) e.lines.add(line(b, l.move, l.score, l.depth, l.pv));
+            } else if (r.move != 0) {
+                e.lines.add(line(b, r.move, r.score, r.depth, r.pv));
             }
             return e;
         } finally {
             busy = false;
         }
+    }
+
+    private static Line line(FastBoard b, int move, int score, int depth, String pv) {
+        Line x = new Line();
+        x.uci = b.toUci(move); x.depth = depth; x.pv = pv == null || pv.isEmpty() ? x.uci : pv;
+        if (Math.abs(score) >= InternalEngine.MATE_BOUND) {
+            int plies = InternalEngine.MATE - Math.abs(score);
+            x.mate = score > 0 ? (plies + 1) / 2 : -((plies + 1) / 2);
+        } else x.cp = score;
+        return x;
     }
 
     /** Bricht eine laufende Bewertung ab (sie liefert dann sofort ihr bisheriges Ergebnis). */

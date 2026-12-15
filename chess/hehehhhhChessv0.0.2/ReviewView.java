@@ -518,7 +518,7 @@ final class ReviewView extends JPanel {
 
         void setReview(Review r, Game g) { review = r; game = g; revalidate(); repaint(); }
 
-        public Dimension getPreferredSize() { return new Dimension(360, 520); }
+        public Dimension getPreferredSize() { return new Dimension(360, 534); }
         public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }
         public int getScrollableUnitIncrement(Rectangle r, int o, int d) { return 24; }
         public int getScrollableBlockIncrement(Rectangle r, int o, int d) { return 120; }
@@ -548,7 +548,10 @@ final class ReviewView extends JPanel {
             g.setFont(Ui.font(Font.BOLD, 16));
             center(g, String.valueOf(review.white.estimatedElo), cW + colW / 2, y + 19, Ui.TEXT);
             center(g, String.valueOf(review.black.estimatedElo), cB + colW / 2, y + 19, Ui.TEXT);
-            y += 34;
+            g.setFont(Ui.font(Font.PLAIN, 11));
+            center(g, review.white.eloLow + " - " + review.white.eloHigh, cW + colW / 2, y + 34, Ui.FAINT);
+            center(g, review.black.eloLow + " - " + review.black.eloHigh, cB + colW / 2, y + 34, Ui.FAINT);
+            y += 46;
             g.setColor(Ui.LINE); g.fillRect(12, y, w - 24, 1);
             y += 10;
             for (Review.Kind k : LISTED) {

@@ -23,6 +23,7 @@ final class ChessTests {
         puzzles();
         playStyles();
         ragebaitAndAuto();
+        brainAndGambits();
         pieceArt();
         System.out.println("Alle " + passed + " Tests bestanden (" + (System.currentTimeMillis() - start) + " ms)");
     }
@@ -292,11 +293,11 @@ final class ChessTests {
         check("Rest".equals(ComputerPlayer.mateFinisher(back, "d1d8", 1)), "Grundreihenmatt mit dem Turm");
         check(ComputerPlayer.mateFinisher(back, "d1d7", 1) == null, "kein Matt -> keine Mattfigur");
         // Sprueche
-        ComputerPlayer.Decision md = new ComputerPlayer.Decision();
+        Decision md = new Decision();
         md.mateIn = 1; md.note = "Matt mit dem Springer";
         String t = new Taunts().pick(smother, md);
         check(t != null && t.contains("Springer"), "Matt-Spruch nennt den Springer");
-        ComputerPlayer.Decision quietD = new ComputerPlayer.Decision();
+        Decision quietD = new Decision();
         Taunts tt = new Taunts();
         int said = 0;
         GameState g = GameState.initial();
@@ -328,6 +329,109 @@ final class ChessTests {
         GameState ending = Fen.decode("8/5k2/8/3p4/3P4/8/5K2/3R4 w - - 0 40");
         check(OpponentProfiler.profile(ending, Side.BLACK, null).endgame, "Endspiel erkannt");
         check(PlayStyle.SOLID.shortName.equals("Automatisch") && PlayStyle.SOLID.book == PlayStyle.Book.NONE, "Automatisch ersetzt Solide");
+    }
+
+    /** Eigene Engine ohne Stockfish: MultiPV, menschliche Stufen, Aufgeben, Gambit-Sammlung je Stil. */
+    private static void brainAndGambits() {
+        // MultiPV: mehrere verschiedene Wurzelzuege, absteigend sortiert
+        InternalEngine e = new InternalEngine();
+        InternalEngine.Params p = new InternalEngine.Params();
+        p.maxDepth = 6; p.multiPv = 4; p.timeMs = 5000; p.hardTimeMs = 5000;
+        InternalEngine.Result r = e.think(FastBoard.fromGameState(GameState.initial()), p, null);
+        check(r.lines.size() == 4, "MultiPV liefert 4 Varianten");
+        java.util.Set<Integer> distinct = new java.util.HashSet<Integer>();
+        boolean sorted = true;
+        for (int i = 0; i < r.lines.size(); i++) {
+            distinct.add(r.lines.get(i).move);
+            if (i > 0 && r.lines.get(i).score > r.lines.get(i - 1).score) sorted = false;
+        }
+        check(distinct.size() == 4 && sorted, "MultiPV: verschiedene Zuege, sortiert");
+        check(r.lines.get(0).move == r.move, "MultiPV: erste Variante = bester Zug");
+
+        // Menschliches Modell: jede Stufe liefert legale Zuege; starke Stufen setzen matt
+        GameState mate1 = Fen.decode("6k1/5ppp/8/8/8/8/8/3R2K1 w - - 0 1");
+        int mates = 0;
+        for (int i = 0; i < 6; i++) {
+            EngineBrain brain = new EngineBrain(new java.util.Random(i));
+            EngineBrain.Config c = brainConfig(i % 2 == 0 ? 400 : 1200);
+            Decision d = brain.choose(GameState.initial(), c, null);
+            boolean legalMove = false;
+            if (d.move != null) for (Move lm : GameState.initial().legalMoves()) legalMove |= lm.toUci().equals(d.move.toUci());
+            check(legalMove, "Menschliches Modell: legaler Zug");
+            Decision m = new EngineBrain(new java.util.Random(i)).choose(mate1, brainConfig(2400), null);
+            if (m.move != null && m.move.toUci().equals("d1d8")) mates++;
+        }
+        check(mates >= 5, "2400-Stufe findet Grundreihenmatt (" + mates + "/6)");
+        check(EngineBrain.level(400).temperature > EngineBrain.level(2000).temperature, "Hoehere Elo streut weniger");
+        check(EngineBrain.level(1000).blind < EngineBrain.level(800).blind && EngineBrain.level(1000).blind > EngineBrain.level(1200).blind,
+                "Elo-Stufen werden interpoliert");
+
+        // Aufgeben: drei hoffnungslose eigene Zuege in Folge, nicht wenn ausgeschaltet
+        EngineBrain brain = new EngineBrain(new java.util.Random(3));
+        EngineBrain.Config c = brainConfig(2000);
+        GameState s = GameState.initial();
+        boolean resigned = false;
+        for (int i = 0; i < 6 && !resigned; i++) {
+            Decision d = new Decision();
+            if (s.getTurn() == Side.WHITE) { brain.checkResign(s, c, d, -1500); resigned = d.resign; }
+            java.util.List<Move> legal = s.legalMoves();
+            s.makeMove(legal.get(0));
+        }
+        check(resigned, "KI gibt nach drei hoffnungslosen Zuegen auf");
+        EngineBrain calm = new EngineBrain(new java.util.Random(3));
+        EngineBrain.Config noResign = brainConfig(2000); noResign.allowResign = false;
+        s = GameState.initial();
+        boolean any = false;
+        for (int i = 0; i < 8; i++) {
+            Decision d = new Decision();
+            calm.checkResign(s, noResign, d, -3000);
+            any |= d.resign;
+            s.makeMove(s.legalMoves().get(0));
+        }
+        check(!any, "Aufgeben ausgeschaltet = nie aufgeben");
+
+        // Gambit-Sammlung: die gewuenschten Gambits sind in Aggressiv und Gambit-Chaos
+        String[] wanted = {"Koenigsgambit", "Evans-Gambit", "Daenisches Gambit", "Smith-Morra-Gambit", "Blackmar-Diemer-Gambit",
+                "Marshall-Angriff", "Albin-Gegengambit", "Englund-Gambit"};
+        for (PlayStyle ps : new PlayStyle[]{PlayStyle.AGGRESSIVE, PlayStyle.GAMBIT_CHAOS}) {
+            for (String w : wanted) {
+                boolean found = false;
+                for (OpeningBook.Line l : OpeningBook.lines()) if (l.error == null && l.name.startsWith(w) && l.styles.contains(ps)) found = true;
+                check(found, w + " im Stil " + ps.shortName);
+            }
+        }
+        for (PlayStyle ps : PlayStyle.values()) {
+            if (ps == PlayStyle.SOLID) continue;
+            int lines = 0;
+            for (OpeningBook.Line l : OpeningBook.lines()) if (l.error == null && l.styles.contains(ps)) lines++;
+            check(lines >= 8, "Stil " + ps.shortName + " hat eigene Gambit-Linien (" + lines + ")");
+        }
+        // Widerlegungen erst als Antwort: Verteidiger beginnt mit Theorie, nicht mit einer Anti-Gambit-Linie
+        java.util.Random rnd = new java.util.Random(5);
+        for (int i = 0; i < 20; i++) {
+            OpeningBook.Choice ch = OpeningBook.choose(GameState.initial(), Side.WHITE, PlayStyle.DEFENSIVE, OpponentType.HUMAN, "", rnd);
+            check(ch == null || !ch.line.refutation, "Verteidiger: Widerlegung erst nach dem Gambit");
+        }
+        GameState englund = GameState.initial();
+        for (String u : new String[]{"d2d4", "e7e5"}) englund.makeMove(Move.fromUci(u, englund));
+        int refuted = 0;
+        for (int i = 0; i < 20; i++) {
+            OpeningBook.Choice ch = OpeningBook.choose(englund, Side.WHITE, PlayStyle.DEFENSIVE, OpponentType.HUMAN, "", rnd);
+            if (ch != null && ch.uci.equals("d4e5")) refuted++;
+        }
+        check(refuted >= 14, "Verteidiger nimmt das Englund-Gambit sicher an (" + refuted + "/20)");
+
+        // Analyse ohne Stockfish: zwei Varianten
+        Analyzer a = new Analyzer();
+        Analyzer.Eval ev = a.evaluate(GameState.initial(), 300, 2);
+        check(ev.lines.size() == 2 && !ev.lines.get(0).uci.equals(ev.lines.get(1).uci), "Analyse ohne Stockfish: 2 Varianten");
+    }
+
+    private static EngineBrain.Config brainConfig(int elo) {
+        EngineBrain.Config c = new EngineBrain.Config();
+        c.elo = elo; c.maximum = false; c.style = PlayStyle.SOLID; c.opponent = OpponentType.HUMAN;
+        c.useBook = false; c.allowResign = true; c.timeMs = 150; c.hardMs = 300;
+        return c;
     }
 
     private static void pieceArt() {

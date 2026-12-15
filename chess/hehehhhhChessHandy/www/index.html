@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#1d1c1a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Schach">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+  <title>hehehhhh Schach</title>
+</head>
+<body>
+  <main id="app">
+    <header class="player" id="topBar">
+      <div class="avatar bot">KI</div>
+      <div class="who">
+        <div class="name" id="botName">KI</div>
+        <div class="sub" id="botSub">Engine laedt ...</div>
+      </div>
+      <div class="thinking" id="thinking" hidden><span></span><span></span><span></span></div>
+    </header>
+
+    <section class="board-wrap">
+      <div class="evalbar" id="evalBar" hidden><div class="evalfill" id="evalFill"></div><span id="evalText"></span></div>
+      <div class="board" id="board" aria-label="Schachbrett">
+        <svg class="arrows" id="arrows" viewBox="0 0 8 8" aria-hidden="true"></svg>
+      </div>
+    </section>
+
+    <header class="player" id="bottomBar">
+      <div class="avatar you">Du</div>
+      <div class="who">
+        <div class="name">Du</div>
+        <div class="sub" id="youSub"></div>
+      </div>
+      <div class="mode" id="modeTag" hidden></div>
+    </header>
+
+    <div class="note" id="note"></div>
+    <div class="moves" id="moves"></div>
+
+    <nav class="toolbar">
+      <button id="btnNew" type="button"><span class="ic">+</span>Neu</button>
+      <button id="btnUndo" type="button"><span class="ic">&#8630;</span>Zurueck</button>
+      <button id="btnEdit" type="button"><span class="ic">&#9998;</span>KI-Zug</button>
+      <button id="btnHint" type="button"><span class="ic">?</span>Tipp</button>
+      <button id="btnSandbox" type="button"><span class="ic">&#8916;</span><b id="sandboxLabel">Variante</b></button>
+      <button id="btnMore" type="button"><span class="ic">&#8943;</span>Mehr</button>
+    </nav>
+  </main>
+
+  <div class="toast" id="toast" hidden></div>
+  <div class="banner" id="banner" hidden>
+    <div class="card">
+      <h2 id="bannerTitle"></h2>
+      <p id="bannerText"></p>
+      <div class="row">
+        <button type="button" class="primary" id="bannerNew">Neue Partie</button>
+        <button type="button" id="bannerClose">Brett ansehen</button>
+      </div>
+    </div>
+  </div>
+
+  <dialog id="dlgNew">
+    <form method="dialog" class="sheet">
+      <h2>Neue Partie</h2>
+      <label class="field">Deine Farbe
+        <div class="seg" id="segColor">
+          <button type="button" data-v="w">Weiss</button>
+          <button type="button" data-v="r">Zufall</button>
+          <button type="button" data-v="b">Schwarz</button>
+        </div>
+      </label>
+      <label class="field">Staerke der KI: <b id="eloOut">1200</b>
+        <input type="range" id="elo" min="400" max="2800" step="100" value="1200">
+      </label>
+      <label class="check"><input type="checkbox" id="maximum"> Maximum (volle Engine-Staerke, keine Fehler)</label>
+      <label class="field">Spielstil
+        <select id="style"></select>
+      </label>
+      <p class="help" id="styleText"></p>
+      <label class="field">Bedenkzeit der KI
+        <select id="timeMs">
+          <option value="600">Schnell (0,6 s)</option>
+          <option value="1500" selected>Normal (1,5 s)</option>
+          <option value="4000">Gruendlich (4 s)</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="book" checked> Eroeffnungsbuch und Gambits benutzen</label>
+      <label class="check"><input type="checkbox" id="resign" checked> KI darf aufgeben, wenn sie klar verloren steht</label>
+      <div class="row">
+        <button type="button" id="newCancel">Abbrechen</button>
+        <button type="button" class="primary" id="newStart">Spielen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="dlgMore">
+    <form method="dialog" class="sheet">
+      <h2>Mehr</h2>
+      <button type="button" class="wide" id="mFlip">Brett drehen</button>
+      <button type="button" class="wide" id="mEval">Bewertung anzeigen: an</button>
+      <button type="button" class="wide" id="mCopy">Partie kopieren (PGN)</button>
+      <button type="button" class="wide danger" id="mResign">Aufgeben</button>
+      <p class="help">Die Engine laeuft komplett auf diesem Geraet, auch ohne Internet.
+        Stil, Staerke und Gambits sind dieselben wie in der Computer-Version.</p>
+      <div class="row"><button type="button" id="moreClose">Schliessen</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlgPromo">
+    <form method="dialog" class="sheet">
+      <h2>Umwandeln in</h2>
+      <div class="promo" id="promoRow"></div>
+    </form>
+  </dialog>
+
+  <script src="pieces.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -2,7 +2,8 @@
  * Eroeffnungsbuch mit seltenen, aggressiven Gambits im Stil des Alien-Gambits:
  * fruehe Opfer, Fallen und Koenigsangriffe statt Hauptvarianten.
  *
- * Bewusst KEINE Standard-Gambits (Koenigsgambit, Evans, Stafford, Englund, Smith-Morra, ...).
+ * Dazu eine grosse, nach Stilen sortierte Gambit-Sammlung (GAMBIT): Koenigsgambit, Evans, Daenisch,
+ * Smith-Morra, Blackmar-Diemer, Marshall, Albin, Englund, Benko und viele mehr, jeweils mit Stockfish geprueft.
  *
  * WILD  = objektiv fragwuerdig, aber gegen Menschen sehr gefaehrlich. Nur gegen Menschen.
  * SHARP = scharf und spielbar, auch gegen starke Engines vertretbar.
@@ -12,7 +13,7 @@
 final class OpeningBook {
     enum Soundness { SHARP, WILD }
     /** ALIEN = seltene Gambits (Aggressiv, Gambit-Chaos), CLASSIC = bekannte Anfaenger-Gambits und Fallen. */
-    enum Family { ALIEN, CLASSIC, TROLL }
+    enum Family { ALIEN, CLASSIC, TROLL, GAMBIT, THEORY }
 
     static final class Line {
         final String name;
@@ -22,9 +23,25 @@ final class OpeningBook {
         final Family family;
         final java.util.List<String> uci = new java.util.ArrayList<String>();
         String error;             // != null, wenn die Linie nicht legal ist
+        /** Ein echtes Gambit (Material fuer Initiative), keine Theorie- oder Troll-Linie. */
+        final boolean gambit;
+        /** Stile, deren Repertoire diese Linie enthaelt (zusaetzlich zur Familie). */
+        final java.util.Set<PlayStyle> styles = java.util.EnumSet.noneOf(PlayStyle.class);
+        /** Sichere Antwort auf ein gegnerisches Gambit (fuer Verteidiger und Endspieler). */
+        final boolean refutation;
 
         Line(String name, Side side, Soundness soundness, String san, Family family) {
+            this(name, side, soundness, san, family, "");
+        }
+
+        Line(String name, Side side, Soundness soundness, String san, Family family, String tags) {
             this.name = name; this.side = side; this.soundness = soundness; this.san = san; this.family = family;
+            this.refutation = tags.indexOf('R') >= 0;
+            this.gambit = (family == Family.ALIEN || family == Family.CLASSIC || family == Family.GAMBIT) && !refutation;
+            if (family == Family.ALIEN) { styles.add(PlayStyle.AGGRESSIVE); styles.add(PlayStyle.GAMBIT_CHAOS); }
+            if (family == Family.CLASSIC) styles.add(PlayStyle.BEGINNER_GAMBITS);
+            addStyles(styles, tags);
+            for (String[] extra : EXTRA_STYLES) if (extra[0].equals(name)) addStyles(styles, extra[1]);
         }
     }
 
@@ -42,7 +59,6 @@ final class OpeningBook {
         // ======================= Weiss =======================
         // Caro-Kann
         {"Alien-Gambit", W, WILD, "e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Ng5 h6 Nxf7 Kxf7 Bc4+ e6 Nf3"},
-        {"Alien-Gambit", W, WILD, "e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Ng5 h6 Nxf7 Kxf7 Bc4+ Be6 Bxe6+ Kxe6 Qe2+ Kf7 Nf3"},
         {"Alien-Gambit", W, WILD, "e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Ng5 h6 Nxf7 Kxf7 Bc4+ Kg6 Qf3"},
         {"Alien-Gambit", W, WILD, "e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Ng5 Bf5 Bc4 e6 N1f3"},
         {"Alien-Gambit", W, WILD, "e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nf6 Ng5 e5 dxe5 Qa5+ c3 Qxe5+ Be2"},
@@ -79,7 +95,6 @@ final class OpeningBook {
         // Weitere seltene Opfer-Eroeffnungen im Alien-Stil (Springer-/Laeuferopfer auf f7, fruehe Bauernstuerme)
         {"Cochrane-Gambit", W, WILD, "e4 e5 Nf3 Nf6 Nxe5 d6 Nxf7 Kxf7 Nc3 c5 Bc4+ Be6 Bxe6+ Kxe6 d4"},
         {"Cochrane-Gambit", W, WILD, "e4 e5 Nf3 Nf6 Nxe5 d6 Nxf7 Kxf7 d4 g6 Nc3 Bg7 Bc4+"},
-        {"Jerome-Gambit", W, WILD, "e4 e5 Nf3 Nc6 Bc4 Bc5 Bxf7+ Kxf7 Nxe5+ Nxe5 d4 Bxd4 Qxd4 d6 f4"},
         {"Hector-Gambit", W, WILD, "e4 c6 Nc3 d5 Nf3 dxe4 Ng5 Nf6 Bc4 e6 Ngxe4"},
         {"Alapin-Gambit (Franzoesisch)", W, WILD, "e4 e6 d4 d5 Be3 dxe4 Nd2 Nf6 f3 exf3 Ngxf3"},
         {"Tal-Gambit (Grand Prix)", W, WILD, "e4 c5 Nc3 Nc6 f4 g6 Nf3 Bg7 Bc4 e6 f5 exf5 d3"},
@@ -146,7 +161,6 @@ final class OpeningBook {
         {"Fried Liver", W, WILD, "e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Na5 Bb5+ c6 dxc6 bxc6 Qf3"},
         {"Smith-Morra-Gambit", W, SHARP, "e4 c5 d4 cxd4 c3 dxc3 Nxc3 Nc6 Nf3 d6 Bc4 e6 O-O Nf6 Qe2 Be7 Rd1 e5 h3"},
         {"Smith-Morra-Gambit", W, SHARP, "e4 c5 d4 cxd4 c3 Nf6 e5 Nd5 cxd4 d6 Nf3"},
-        {"Blackmar-Diemer-Gambit", W, WILD, "d4 d5 e4 dxe4 Nc3 Nf6 f3 exf3 Nxf3 e6 Bg5 Be7 Bd3 h6 Bxf6 Bxf6 O-O"},
         {"Blackmar-Diemer-Gambit", W, WILD, "d4 d5 e4 dxe4 Nc3 Nf6 f3 exf3 Nxf3 Bg4 h3 Bxf3 Qxf3 c6 Be3"},
         {"Staunton-Gambit", W, WILD, "d4 f5 e4 fxe4 Nc3 Nf6 Bg5 Nc6 d5 Ne5 Qd4"},
         {"Staunton-Gambit", W, WILD, "d4 f5 e4 fxe4 Nc3 Nf6 f3 exf3 Nxf3"},
@@ -157,7 +171,6 @@ final class OpeningBook {
         {"Stafford-Gambit", B, WILD, "e4 e5 Nf3 Nf6 Nxe5 Nc6 Nxc6 dxc6 e5 Ne4 d3 Bc5"},
         {"Stafford-Gambit", B, WILD, "e4 e5 Nf3 Nf6 Nxe5 Nc6 Nxc6 dxc6 Nc3 Bc5 Bc4 Ng4"},
         {"Blackburne-Shilling-Gambit", B, WILD, "e4 e5 Nf3 Nc6 Bc4 Nd4 Nxe5 Qg5 Nxf7 Qxg2 Rf1 Qxe4+ Be2 Nf3#"},
-        {"Blackburne-Shilling-Gambit", B, WILD, "e4 e5 Nf3 Nc6 Bc4 Nd4 Nxd4 exd4 O-O Bc5"},
         {"Blackburne-Shilling-Gambit", B, WILD, "e4 e5 Nf3 Nc6 Bc4 Nd4 c3 Nxf3+ Qxf3 Nf6"},
         {"Lettisches Gambit", B, WILD, "e4 e5 Nf3 f5 Nxe5 Qf6 d4 d6 Nc4 fxe4 Nc3 Qg6"},
         {"Zweispringerspiel", B, SHARP, "e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Na5 Bb5+ c6 dxc6 bxc6 Be2 h6 Nf3 e4 Ne5 Bd6"},
@@ -166,10 +179,137 @@ final class OpeningBook {
         {"Daenisch abgelehnt", B, SHARP, "e4 e5 d4 exd4 c3 d5 exd5 Qxd5 cxd4 Nc6 Nf3 Bg4"},
         {"Englund-Gambit", B, WILD, "d4 e5 dxe5 Nc6 Nf3 Qe7 Bf4 Qb4+ Bd2 Qxb2 Bc3 Bb4 Qd2 Bxc3 Qxc3 Qc1#"},
         {"Englund-Gambit", B, WILD, "d4 e5 dxe5 Nc6 Nf3 Qe7 Qd5 f6 exf6 Nxf6"},
-        {"Albin-Gegengambit", B, SHARP, "d4 d5 c4 e5 dxe5 d4 e3 Bb4+ Bd2 dxe3 Bxb4 exf2+ Ke2 fxg1=N+"},
-        {"Albin-Gegengambit", B, SHARP, "d4 d5 c4 e5 dxe5 d4 Nf3 Nc6 g3 Be6 Nbd2 Qd7"},
+        {"Albin-Gegengambit", B, WILD, "d4 d5 c4 e5 dxe5 d4 e3 Bb4+ Bd2 dxe3 Bxb4 exf2+ Ke2 fxg1=N+"},
+        {"Albin-Gegengambit", B, WILD, "d4 d5 c4 e5 dxe5 d4 Nf3 Nc6 g3 Be6 Nbd2 Qd7"},
         {"Budapester Gambit", B, SHARP, "d4 Nf6 c4 e5 dxe5 Ng4 Bf4 Nc6 Nf3 Bb4+ Nbd2 Qe7 e3 Ngxe5 Nxe5 Nxe5 Be2 O-O O-O"},
         {"Benko-Gambit", B, SHARP, "d4 Nf6 c4 c5 d5 b5 cxb5 a6 bxa6 Bxa6 Nc3 d6 e4 Bxf1 Kxf1 g6"},
+    };
+
+    /**
+     * Grosse Gambit-Sammlung, nach Stilen sortiert (5. Feld). Kuerzel:
+     * A = Aggressiv, C = Gambit-Chaos, T = Taktiker, P = Positionsspieler, M = Mittelspiel-Kaempfer,
+     * O = Theoretiker, B = Anfaenger-Gambits, D = Verteidiger, E = Endspiel-Spezialist.
+     * R = Widerlegung eines Gambits (kein eigenes Opfer, sondern die sichere Antwort darauf).
+     * Jede Endstellung wurde mit Stockfish (1,5 s je Stellung) geprueft: SHARP >= -1,0 Bauern fuer den
+     * Gambitspieler (auch gegen Engines), WILD >= -1,8 (nur gegen Menschen). Schlechtere Linien sind nicht im Buch.
+     */
+    private static final Object[][] GAMBIT = {
+        // ======================= Weiss: offene Spiele =======================
+        {"Koenigsgambit: Kieseritzky", W, SHARP, "e4 e5 f4 exf4 Nf3 g5 h4 g4 Ne5 Nf6 d4 d6 Nd3 Nxe4 Bxf4 Bg7 c3", "ACTM"},
+        {"Koenigsgambit: Kieseritzky", W, SHARP, "e4 e5 f4 exf4 Nf3 g5 h4 g4 Ne5 d6 Nxg4 Nf6 Nxf6+ Qxf6 Nc3", "ACT"},
+        {"Koenigsgambit: Modern", W, SHARP, "e4 e5 f4 exf4 Nf3 d5 exd5 Nf6 Bb5+ c6 dxc6 bxc6 Bc4 Nd5 O-O", "AMO"},
+        {"Koenigsgambit: Fischer abgelehnt", W, SHARP, "e4 e5 f4 exf4 Nf3 d6 d4 g5 h4 g4 Ng1 Bh6 Nc3 c6 Nge2", "AO"},
+        {"Koenigsgambit: Cunningham", W, WILD, "e4 e5 f4 exf4 Nf3 Be7 Bc4 Nf6 e5 Ng4 O-O d5 Bb3", "AT"},
+        {"Koenigsgambit: Laeufergambit", W, SHARP, "e4 e5 f4 exf4 Bc4 Nf6 Nc3 c6 Bb3 d5 exd5 cxd5 d4", "ACO"},
+        {"Koenigsgambit: Laeufergambit", W, SHARP, "e4 e5 f4 exf4 Bc4 Qh4+ Kf1 d6 Nf3 Qh5 Nc3 Bg4 d4", "ACT"},
+        {"Koenigsgambit: Allgaier", W, WILD, "e4 e5 f4 exf4 Nf3 g5 h4 g4 Ng5 h6 Nxf7 Kxf7 Bc4+ d5 Bxd5+ Kg7 d4", "C"},
+        {"Koenigsgambit: Falkbeer abgelehnt", W, SHARP, "e4 e5 f4 d5 exd5 e4 d3 Nf6 dxe4 Nxe4 Nf3 Bc5 Qe2", "AR"},
+        {"Wiener Gambit", W, SHARP, "e4 e5 Nc3 Nf6 f4 d5 fxe5 Nxe4 Nf3 Be7 d4 O-O Bd3 f5 exf6 Bxf6 O-O", "AMOT"},
+        {"Wiener Gambit", W, SHARP, "e4 e5 Nc3 Nf6 f4 exf4 e5 Ng8 Nf3 d6 d4 dxe5 Qe2 Bb4 Qxe5+", "AT"},
+        {"Wiener: Hamppe-Allgaier", W, WILD, "e4 e5 Nc3 Nc6 f4 exf4 Nf3 g5 h4 g4 Ng5 h6 Nxf7 Kxf7 d4 d5 exd5 Qe7+ Kf2", "C"},
+        {"Wiener: Steinitz-Gambit", W, WILD, "e4 e5 Nc3 Nc6 f4 exf4 d4 Qh4+ Ke2 d5 exd5 Bg4+ Nf3 O-O-O dxc6 Bc5", "C"},
+        {"Evans-Gambit", W, SHARP, "e4 e5 Nf3 Nc6 Bc4 Bc5 b4 Bxb4 c3 Ba5 d4 d6 Qb3 Qd7 dxe5 Bb6 Nbd2", "ACTMO"},
+        {"Evans-Gambit", W, SHARP, "e4 e5 Nf3 Nc6 Bc4 Bc5 b4 Bxb4 c3 Be7 d4 Na5 Be2 exd4 Qxd4 Nf6 e5 Nc6 Qf4", "ACTO"},
+        {"Daenisches Gambit", W, WILD, "e4 e5 d4 exd4 c3 dxc3 Bc4 cxb2 Bxb2 Bb4+ Nc3 Nf6 Ne2 Nxe4 O-O Nxc3 Nxc3 Bxc3 Bxc3", "ACT"},
+        {"Daenisches Gambit", W, WILD, "e4 e5 d4 exd4 c3 dxc3 Bc4 d6 Nxc3 Nc6 Nf3 Be7 O-O Nf6 Qb3 O-O", "AC"},
+        {"Schottisches Gambit: Max Lange", W, SHARP, "e4 e5 Nf3 Nc6 d4 exd4 Bc4 Nf6 O-O Bc5 e5 d5 exf6 dxc4 Re1+ Be6 Ng5 Qd5 Nc3 Qf5 Nce4", "ACTO"},
+        {"Schottisches Gambit", W, SHARP, "e4 e5 Nf3 Nc6 d4 exd4 Bc4 Bc5 c3 Nf6 e5 d5 Bb5 Ne4 cxd4 Bb4+ Bd2", "ATM"},
+        {"Urusov-Gambit", W, SHARP, "e4 e5 Bc4 Nf6 d4 exd4 Nf3 Nxe4 Qxd4 Nf6 Bg5 Be7 Nc3 c6 O-O-O d5 Rhe1", "ACT"},
+        {"Urusov-Gambit", W, SHARP, "e4 e5 Bc4 Nf6 d4 exd4 Nf3 Nc6 O-O Nxe4 Re1 d5 Bxd5 Qxd5 Nc3 Qa5 Nxe4 Be6", "ACT"},
+        {"Belgrader Gambit", W, SHARP, "e4 e5 Nf3 Nc6 Nc3 Nf6 d4 exd4 Nd5 Be7 Bf4 d6 Nxd4 Nxd5 exd5 Ne5 Be2", "AT"},
+        {"Fried Liver", W, WILD, "e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Nxd5 Nxf7 Kxf7 Qf3+ Ke6 Nc3 Nb4 Qe4 c6 a3 Na6 d4", "CT"},
+        {"Lolli-Angriff", W, SHARP, "e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Nxd5 d4 exd4 O-O Be7 Nxf7 Kxf7 Qf3+ Ke6 Re1+", "CT"},
+        {"Ponziani: Jaenisch-Gegenangriff abgelehnt", W, SHARP, "e4 e5 Nf3 Nc6 c3 f5 d4 d6 d5 fxe4 Ng5 Nb8 Nxe4 Nf6 Bd3", "R"},
+        {"Tennison-Gambit", W, WILD, "Nf3 d5 e4 dxe4 Ng5 Nf6 d3 exd3 Bxd3 h6 Nxf7 Kxf7 Bg6+", "CT"},
+        {"Tennison-Gambit", W, WILD, "Nf3 d5 e4 dxe4 Ng5 e5 d3 exd3 Bxd3 Nf6 O-O Be7 Nc3", "C"},
+        // ======================= Weiss: Sizilianisch, Franzoesisch, Caro-Kann =======================
+        {"Smith-Morra-Gambit", W, SHARP, "e4 c5 d4 cxd4 c3 dxc3 Nxc3 Nc6 Nf3 e6 Bc4 a6 O-O Nge7 Bg5 h6 Be3", "ACTM"},
+        {"Smith-Morra-Gambit", W, SHARP, "e4 c5 d4 cxd4 c3 dxc3 Nxc3 d6 Nf3 e6 Bc4 Nf6 O-O Be7 Qe2 O-O Rd1", "ACMO"},
+        {"Smith-Morra-Gambit", W, SHARP, "e4 c5 d4 cxd4 c3 dxc3 Nxc3 Nc6 Nf3 d6 Bc4 Nf6 e5 dxe5 Qxd8+ Nxd8 Nb5", "ACT"},
+        {"Smith-Morra abgelehnt", W, SHARP, "e4 c5 d4 cxd4 c3 d3 Bxd3 Nc6 Nf3 g6 c4 Bg7 Nc3 d6 O-O", "A"},
+        {"Milner-Barry-Gambit", W, SHARP, "e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6 Bd3 cxd4 cxd4 Bd7 O-O Nxd4 Nxd4 Qxd4 Nc3", "AMT"},
+        {"Franzoesisch: Aljechin-Chatard", W, SHARP, "e4 e6 d4 d5 Nc3 Nf6 Bg5 Be7 e5 Nfd7 h4 Bxg5 hxg5 Qxg5 Nh3 Qe7 Nf4", "AMO"},
+        {"Caro-Kann: Fantasy-Gambit", W, SHARP, "e4 c6 d4 d5 f3 dxe4 fxe4 e5 Nf3 exd4 Bc4 Nf6 O-O Be7 e5", "AT"},
+        // ======================= Weiss: Damenbauer =======================
+        {"Blackmar-Diemer-Gambit", W, WILD, "d4 d5 e4 dxe4 Nc3 Nf6 f3 exf3 Nxf3 e6 Bg5 Be7 Bd3 Nc6 O-O Nxd4 Kh1", "ACT"},
+        {"Blackmar-Diemer-Gambit", W, WILD, "d4 d5 e4 dxe4 Nc3 Nf6 f3 exf3 Nxf3 Bf5 Ne5 e6 g4 Bg6 h4 Bb4 h5", "ACT"},
+        {"Blackmar-Diemer: Ryder", W, WILD, "d4 d5 e4 dxe4 Nc3 Nf6 f3 exf3 Qxf3 Qxd4 Be3 Qg4 Qf2 e5 h3 Qb4 O-O-O", "C"},
+        {"Semi-Slawisch: Marshall-Gambit", W, SHARP, "d4 d5 c4 c6 Nc3 e6 e4 dxe4 Nxe4 Bb4+ Bd2 Qxd4 Bxb4 Qxe4+ Be2 Na6 Bd6", "AMO"},
+        {"Damengambit angenommen: Zentrumsgambit", W, SHARP, "d4 d5 c4 dxc4 e4 e5 Nf3 exd4 Bxc4 Nc6 O-O Be6 Bxe6 fxe6 Qb3", "AMOP"},
+        {"Slawisch: Geller-Gambit", W, SHARP, "d4 d5 c4 c6 Nf3 Nf6 Nc3 dxc4 e4 b5 e5 Nd5 a4 e6 axb5 Nxc3 bxc3 cxb5 Ng5", "MO"},
+        {"Katalanisch: offenes Bauernopfer", W, SHARP, "d4 Nf6 c4 e6 g3 d5 Bg2 dxc4 Nf3 Be7 O-O O-O Qc2 a6 Qxc4 b5 Qc2 Bb7 Bd2", "PO"},
+        {"Katalanisch: offenes Bauernopfer", W, SHARP, "d4 Nf6 c4 e6 Nf3 d5 g3 dxc4 Bg2 c5 O-O Nc6 Qa4 cxd4 Nxd4 Qxd4 Bxc6+ Bd7 Rd1", "PO"},
+        {"Staunton-Gambit", W, WILD, "d4 f5 e4 fxe4 Nc3 Nf6 Bg5 Nc6 d5 Ne5 Qd4 Nf7 Bxf6 exf6 Nxe4", "AC"},
+        {"Hollaendisch: Krejcik", W, WILD, "d4 f5 g4 fxg4 h3 g3 fxg3 Nf6 Nc3 d5 Bg2", "C"},
+        // ======================= Schwarz gegen 1.e4 =======================
+        {"Marshall-Angriff", B, SHARP, "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 O-O c3 d5 exd5 Nxd5 Nxe5 Nxe5 Rxe5 c6 d4 Bd6 Re1 Qh4 g3 Qh3 Be3 Bg4 Qd3 Rae8", "ACMOT"},
+        {"Marshall-Angriff", B, SHARP, "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 O-O c3 d5 d4 exd4 e5 Ne4 cxd4 Bg4", "AMO"},
+        {"Spanisch: Schliemann-Gambit", B, WILD, "e4 e5 Nf3 Nc6 Bb5 f5 Nc3 fxe4 Nxe4 d5 Nxe5 dxe4 Nxc6 Qg5 Qe2 Nf6 f4 Qxf4 Ne5+ c6 d4 Qh4+ g3 Qh3 Bc4 Be6 Bg5", "ACT"},
+        {"Spanisch: Schliemann-Gambit", B, WILD, "e4 e5 Nf3 Nc6 Bb5 f5 d3 fxe4 dxe4 Nf6 O-O Bc5", "AC"},
+        {"Spanisch: Schliemann-Gambit", B, WILD, "e4 e5 Nf3 Nc6 Bb5 f5 exf5 e4 Qe2 Qe7 Bxc6 dxc6 Nd4 Qe5 Nf3 Qxf5", "AC"},
+        {"Lettisches Gambit", B, WILD, "e4 e5 Nf3 f5 Nxe5 Qf6 d4 d6 Nc4 fxe4 Nc3 Qg6 f3 exf3 Qxf3 Nc6", "CT"},
+        {"Lettisches Gambit", B, WILD, "e4 e5 Nf3 f5 exf5 e4 Ne5 Nf6 Be2 d6 Bh5+ Ke7 Nf7 Qe8 Nxh8 Qxh5", "CT"},
+        {"Philidor-Gegengambit", B, WILD, "e4 e5 Nf3 d6 d4 f5 Nc3 fxe4 Nxe4 d5 Ng3 e4 Ne5 Nf6 Be2 Be6", "C"},
+        {"Philidor-Gegengambit", B, WILD, "e4 e5 Nf3 d6 d4 f5 dxe5 fxe4 Ng5 d5 e6 Bc5 Nc3 c6", "C"},
+        {"Zweispringerspiel: Fritz", B, WILD, "e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Nd4 c3 b5 Bf1 Nxd5 cxd4 Qxg5 Bxb5+ Kd8", "CT"},
+        {"Zweispringerspiel: Ulvestad", B, WILD, "e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 b5 Bf1 h6 Nxf7 Kxf7 dxc6 Bc5 Be2", "C"},
+        {"Zweispringerspiel: Polerio", B, SHARP, "e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Na5 Bb5+ c6 dxc6 bxc6 Be2 h6 Nf3 e4 Ne5 Bd6 d4 exd3 Nxd3 Qc7", "AMOT"},
+        {"Zweispringerspiel: Traxler", B, WILD, "e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 Bc5 Nxf7 Bxf2+ Kf1 Qe7 Nxh8 d5 exd5 Nd4", "CT"},
+        {"Koenigsgambit: Falkbeer", B, SHARP, "e4 e5 f4 d5 exd5 e4 d3 Nf6 dxe4 Nxe4 Nf3 Bc5 Qe2 Bf5", "ACT"},
+        {"Koenigsgambit: Nimzowitsch-Gegengambit", B, SHARP, "e4 e5 f4 d5 exd5 c6 Nc3 exf4 Nf3 Bd6 d4 Ne7 dxc6 Nbxc6", "AM"},
+        {"Wiener: Frankenstein-Dracula", B, WILD, "e4 e5 Nc3 Nf6 Bc4 Nxe4 Qh5 Nd6 Bb3 Nc6 Nb5 g6 Qf3 f5 Qd5 Qe7 Nxc7+ Kd8 Nxa8 b6", "C"},
+        {"Skandinavisch: Islaendisch", B, SHARP, "e4 d5 exd5 Nf6 c4 e6 dxe6 Bxe6 Nf3 Nc6 Be2 Bc5 O-O O-O d3 Qd7", "AM"},
+        {"Skandinavisch: Portugiesisch", B, WILD, "e4 d5 exd5 Nf6 d4 Bg4 f3 Bf5 Bb5+ Nbd7 c4 e6 dxe6 Bxe6 d5 Bf5", "AC"},
+        // ======================= Schwarz gegen 1.d4 / 1.c4 / sonstige =======================
+        {"Albin-Gegengambit", B, WILD, "d4 d5 c4 e5 dxe5 d4 Nf3 Nc6 g3 Be6 Nbd2 Qd7 Bg2 O-O-O O-O Bh3", "ACMT"},
+        {"Albin-Gegengambit", B, WILD, "d4 d5 c4 e5 dxe5 d4 Nf3 Nc6 a3 Be6 Nbd2 Qd7 g3 O-O-O", "ACMT"},
+        {"Albin-Gegengambit", B, WILD, "d4 d5 c4 e5 dxe5 d4 e3 Bb4+ Bd2 dxe3 Bxb4 exf2+ Ke2 fxg1=N+ Rxg1 Bg4+", "ACT"},
+        {"Englund-Gambit", B, WILD, "d4 e5 dxe5 Nc6 Nf3 Qe7 Bf4 Qb4+ Bd2 Qxb2 Bc3 Bb4 Qd2 Bxc3 Qxc3 Qc1#", "ACT"},
+        {"Englund-Gambit", B, WILD, "d4 e5 dxe5 Nc6 Nf3 Qe7 Qd5 f6 exf6 Nxf6 Qb3 d5", "AC"},
+        {"Englund-Gambit", B, WILD, "d4 e5 dxe5 Nc6 Nf3 Qe7 Nc3 Nxe5 e4 Nf6 Bg5 c6", "AC"},
+        {"Budapester Gambit", B, SHARP, "d4 Nf6 c4 e5 dxe5 Ng4 Nf3 Bc5 e3 Nc6 Be2 Ngxe5 Nxe5 Nxe5 O-O d6", "AMT"},
+        {"Budapester Gambit", B, SHARP, "d4 Nf6 c4 e5 dxe5 Ng4 Bf4 Nc6 Nf3 Bb4+ Nc3 Qe7 Qd5 Bxc3+ bxc3 Qa3", "ACT"},
+        {"Budapester Gambit", B, SHARP, "d4 Nf6 c4 e5 dxe5 Ng4 e4 Nxe5 f4 Nec6 Be3 Bb4+ Nc3 Qh4+ g3 Qe7", "AT"},
+        {"Benko-Gambit", B, SHARP, "d4 Nf6 c4 c5 d5 b5 cxb5 a6 bxa6 g6 Nc3 Bxa6 e4 Bxf1 Kxf1 d6 Nf3 Bg7 g3 O-O Kg2 Nbd7", "APMO"},
+        {"Benko-Gambit", B, SHARP, "d4 Nf6 c4 c5 d5 b5 cxb5 a6 b6 d6 Nc3 Nbd7 a4 a5 e4 g6", "APM"},
+        {"Benko-Gambit", B, WILD, "d4 Nf6 c4 c5 d5 b5 Nf3 g6 cxb5 a6 Qc2 Bg7 e4 O-O", "APM"},
+        {"Blumenfeld-Gambit", B, SHARP, "d4 Nf6 c4 e6 Nf3 c5 d5 b5 Bg5 exd5 cxd5 h6 Bxf6 Qxf6 Qc2 d6", "AMT"},
+        {"Semi-Slawisch: Botwinnik", B, SHARP, "d4 d5 c4 c6 Nf3 Nf6 Nc3 e6 Bg5 dxc4 e4 b5 e5 h6 Bh4 g5 Nxg5 hxg5 Bxg5 Nbd7 g3 Bb7 Bg2 Qb6", "MOT"},
+        {"Hollaendisch: From-Gambit", B, WILD, "f4 e5 fxe5 d6 exd6 Bxd6 Nf3 g5 g3 g4 Nh4 Ne7 d4 Ng6", "C"},
+        {"Englisch: Bellon-Gambit", B, WILD, "c4 e5 Nc3 Nf6 Nf3 e4 Ng5 b5 cxb5 Ng4", "C"},
+        // ======================= Widerlegungen fuer Verteidiger und Endspieler =======================
+        {"Gegen Englund: sicher", W, SHARP, "d4 e5 dxe5 Nc6 Nf3 Qe7 Bf4 Qb4+ Bd2 Qxb2 Nc3 Bb4 Rb1 Qa3 Rb3 Qa5 e3", "DER"},
+        {"Gegen Englund: sicher", W, SHARP, "d4 e5 dxe5 Nc6 Nf3 Qe7 Qd5 f6 exf6 Nxf6 Qb3 d5 Nc3", "DER"},
+        {"Gegen Stafford: sicher", W, SHARP, "e4 e5 Nf3 Nf6 Nxe5 Nc6 Nxc6 dxc6 d3 Bc5 Be2 h5 c3 Ng4 d4 Bd6 h3", "DER"},
+        {"Gegen Lettisch: sicher", W, SHARP, "e4 e5 Nf3 f5 Nxe5 Qf6 Nc4 fxe4 Nc3 Qf7 Ne3 c6 d3 exd3 Bxd3 d5 O-O", "DER"},
+        {"Gegen Elefanten-Gambit: sicher", W, SHARP, "e4 e5 Nf3 d5 exd5 Bd6 d4 e4 Ne5 Nf6 Nc3 O-O Bc4", "DER"},
+        {"Gegen Blackburne-Shilling: sicher", W, SHARP, "e4 e5 Nf3 Nc6 Bc4 Nd4 O-O Nxf3+ Qxf3 Qf6 Qg3 c6 d3", "DER"},
+        {"Gegen Budapester: sicher", W, SHARP, "d4 Nf6 c4 e5 dxe5 Ng4 Bf4 Nc6 Nf3 Bb4+ Nbd2 Qe7 e3 Ngxe5 Nxe5 Nxe5 Be2 O-O O-O", "DER"},
+        {"Gegen Albin: sicher", W, SHARP, "d4 d5 c4 e5 dxe5 d4 Nf3 Nc6 g3 Be6 Nbd2 Qd7 Bg2 O-O-O O-O", "DER"},
+        {"Gegen Benko: ablehnen", W, SHARP, "d4 Nf6 c4 c5 d5 b5 Nf3 g6 cxb5 a6 Qc2 Bg7 e4 O-O Nc3", "DPER"},
+        {"Gegen Schliemann: sicher", W, SHARP, "e4 e5 Nf3 Nc6 Bb5 f5 d3 fxe4 dxe4 Nf6 O-O Bc5 Nc3 d6 Bc4", "DER"},
+        {"Gegen Marshall: Anti-Marshall", W, SHARP, "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 O-O a4 b4 d3 d6 a5", "DEPR"},
+        {"Gegen Koenigsgambit: Fischer", B, SHARP, "e4 e5 f4 exf4 Nf3 d6 d4 g5 h4 g4 Ng1 Nf6", "DER"},
+        {"Gegen Koenigsgambit: Modern", B, SHARP, "e4 e5 f4 exf4 Nf3 d5 exd5 Nf6 Bb5+ c6 dxc6 bxc6 Bc4 Nd5 O-O Bd6", "DER"},
+        {"Gegen Daenisch: Schlechter", B, SHARP, "e4 e5 d4 exd4 c3 d5 exd5 Qxd5 cxd4 Nc6 Nf3 Bg4 Be2 Bb4+ Nc3 Bxf3 Bxf3 Qc4", "DER"},
+        {"Gegen Smith-Morra: Aufbau", B, SHARP, "e4 c5 d4 cxd4 c3 Nf6 e5 Nd5 cxd4 d6 Nf3 Nc6 Bc4 Nb6 Bb5 dxe5", "DER"},
+        {"Gegen Evans: sicher annehmen", B, SHARP, "e4 e5 Nf3 Nc6 Bc4 Bc5 b4 Bxb4 c3 Be7 d4 Na5 Be2 exd4 Qxd4 Nf6", "DER"},
+        {"Gegen Blackmar-Diemer: Teichmann", B, SHARP, "d4 d5 e4 dxe4 Nc3 Nf6 f3 exf3 Nxf3 Bg4 h3 Bxf3 Qxf3 c6 Be3 e6 Bd3 Nbd7", "DER"},
+        {"Gegen Staunton: sicher", B, SHARP, "d4 f5 e4 fxe4 Nc3 Nf6 Bg5 Nc6 d5 Ne5 Qd4 Nf7 Bxf6 exf6 Nxe4 f5", "DER"},
+        {"Gegen Wiener Gambit: sicher", B, SHARP, "e4 e5 Nc3 Nf6 f4 d5 fxe5 Nxe4 Nf3 Be7 d4 O-O Bd3 f5", "DER"},
+        {"Gegen Halloween: sicher", B, SHARP, "e4 e5 Nf3 Nc6 Nc3 Nf6 Nxe5 Nxe5 d4 Nc6 d5 Bb4 dxc6 Nxe4 Qd4 Qe7", "DER"},
+        {"Gegen Jerome: sicher", B, SHARP, "e4 e5 Nf3 Nc6 Bc4 Bc5 Bxf7+ Kxf7 Nxe5+ Nxe5 d4 Bxd4 Qxd4 Qf6", "DER"},
+        {"Gegen Fried Liver: Polerio", B, SHARP, "e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Na5 Bb5+ c6 dxc6 bxc6 Be2 h6 Nf3 e4 Ne5 Bd6", "DER"},
+    };
+
+    /** Zusaetzliche Stile fuer die aelteren Tabellen (Name -> Kuerzel wie bei GAMBIT). */
+    private static final String[][] EXTRA_STYLES = {
+        {"Koenigsgambit", "ACT"}, {"Daenisches Gambit", "AC"}, {"Evans-Gambit", "AT"}, {"Moeller-Angriff", "AT"},
+        {"Schottisches Gambit", "AT"}, {"Fried Liver", "C"}, {"Smith-Morra-Gambit", "AT"}, {"Blackmar-Diemer-Gambit", "AC"},
+        {"Staunton-Gambit", "AC"}, {"Stafford-Gambit", "C"}, {"Blackburne-Shilling-Gambit", "C"}, {"Lettisches Gambit", "C"},
+        {"Englund-Gambit", "AC"}, {"Albin-Gegengambit", "AC"}, {"Budapester Gambit", "A"}, {"Benko-Gambit", "AP"},
+        {"Goering-Gambit", "T"}, {"Blumenfeld-Gambit", "MP"}, {"Schara-Hennig-Gambit", "MP"}, {"Falkbeer-Gegengambit", "T"},
+        {"Islaendisches Gambit", "M"}, {"Pirc: Oesterreichischer Angriff", "M"}, {"Modern: h-Bauernsturm", "M"},
     };
 
     /**
@@ -202,17 +342,36 @@ final class OpeningBook {
     private static final java.util.Set<String> TRAPS = new java.util.HashSet<String>(java.util.Arrays.asList(
             "Stafford-Gambit", "Englund-Gambit", "Blackburne-Shilling-Gambit", "Fried Liver", "Lettisches Gambit"));
 
+    /** Kuerzel -> Stile (siehe GAMBIT). */
+    static void addStyles(java.util.Set<PlayStyle> out, String tags) {
+        for (char ch : tags.toCharArray()) {
+            switch (ch) {
+                case 'A': out.add(PlayStyle.AGGRESSIVE); break;
+                case 'C': out.add(PlayStyle.GAMBIT_CHAOS); break;
+                case 'T': out.add(PlayStyle.TACTICIAN); break;
+                case 'P': out.add(PlayStyle.POSITIONAL); break;
+                case 'M': out.add(PlayStyle.MIDDLEGAME); break;
+                case 'O': out.add(PlayStyle.OPENING_EXPERT); break;
+                case 'B': out.add(PlayStyle.BEGINNER_GAMBITS); break;
+                case 'D': out.add(PlayStyle.DEFENSIVE); break;
+                case 'E': out.add(PlayStyle.ENDGAME); break;
+                default: break;
+            }
+        }
+    }
+
     private static java.util.List<Line> lines;
 
     static synchronized java.util.List<Line> lines() {
         if (lines == null) {
             java.util.List<Line> result = new java.util.ArrayList<Line>();
             java.util.List<Object[]> all = new java.util.ArrayList<Object[]>();
-            for (Object[] raw : RAW) all.add(new Object[]{raw[0], raw[1], raw[2], raw[3], Family.ALIEN});
-            for (Object[] raw : CLASSIC) all.add(new Object[]{raw[0], raw[1], raw[2], raw[3], Family.CLASSIC});
-            for (Object[] raw : TROLL) all.add(new Object[]{raw[0], raw[1], raw[2], raw[3], Family.TROLL});
+            for (Object[] raw : RAW) all.add(new Object[]{raw[0], raw[1], raw[2], raw[3], Family.ALIEN, ""});
+            for (Object[] raw : CLASSIC) all.add(new Object[]{raw[0], raw[1], raw[2], raw[3], Family.CLASSIC, ""});
+            for (Object[] raw : GAMBIT) all.add(new Object[]{raw[0], raw[1], raw[2], raw[3], Family.GAMBIT, raw[4]});
+            for (Object[] raw : TROLL) all.add(new Object[]{raw[0], raw[1], raw[2], raw[3], Family.TROLL, ""});
             for (Object[] raw : all) {
-                Line line = new Line((String) raw[0], (Side) raw[1], (Soundness) raw[2], (String) raw[3], (Family) raw[4]);
+                Line line = new Line((String) raw[0], (Side) raw[1], (Soundness) raw[2], (String) raw[3], (Family) raw[4], (String) raw[5]);
                 GameState state = GameState.initial();
                 for (String token : line.san.trim().split("\\s+")) {
                     Move move = San.parse(state, token);
@@ -246,12 +405,12 @@ final class OpeningBook {
     static java.util.List<Choice> candidates(GameState state, Side engineSide, PlayStyle style, OpponentType opponent, String preferred) {
         java.util.List<Choice> out = new java.util.ArrayList<Choice>();
         if (!state.isFromInitialPosition() || state.getTurn() != engineSide) return out;
-        if (style.book != PlayStyle.Book.ALIEN && style.book != PlayStyle.Book.CLASSIC) return out;
-        Family family = style.book == PlayStyle.Book.CLASSIC ? Family.CLASSIC : Family.ALIEN;
+        if (style == PlayStyle.SOLID) return out;
         java.util.List<String> history = state.getMoveHistory();
         for (Line l : lines()) {
-            if (l.error != null || l.side != engineSide) continue;
-            if (l.family != family && (preferred == null || !l.name.equals(preferred))) continue;
+            if (l.error != null || l.side != engineSide || l.family == Family.TROLL || l.family == Family.THEORY) continue;
+            if (!l.styles.contains(style) && (preferred == null || !l.name.equals(preferred))) continue;
+            if (l.refutation && history.size() < 2) continue;      // erst reagieren, wenn der Gegner gezogen hat
             if (l.soundness == Soundness.WILD && opponent == OpponentType.ENGINE) continue;
             if (history.size() >= l.uci.size()) continue;
             boolean match = true;
@@ -268,8 +427,18 @@ final class OpeningBook {
             Choice troll = chooseTroll(state, engineSide, preferred, random);
             if (troll != null) return troll;
         }
-        if (style.book == PlayStyle.Book.THEORY) return chooseTheory(state, engineSide, style, random);
         java.util.List<Choice> candidates = candidates(state, engineSide, style, opponent, preferred);
+        if (style.book == PlayStyle.Book.THEORY) {
+            // Theorie-Stile mischen ihre Gambits (und Widerlegungen) unter die Hauptvarianten:
+            // laeuft die Partie schon in einer Gambit-Linie, bleibt sie meist dort.
+            Choice theory = chooseTheory(state, engineSide, style, random);
+            if (candidates.isEmpty()) return theory;
+            boolean preferredHere = false;
+            for (Choice c : candidates) if (preferred != null && !preferred.isEmpty() && c.line.name.equals(preferred)) preferredHere = true;
+            boolean onLine = state.getMoveHistory().size() >= 2;
+            double rate = preferredHere ? 1.0 : onLine ? 0.85 : gambitRate(style);
+            if (theory != null && random.nextDouble() >= rate) return theory;
+        }
         if (candidates.isEmpty()) return null;
         double total = 0;
         double[] weights = new double[candidates.size()];
@@ -278,6 +447,8 @@ final class OpeningBook {
             double w = 1.0;
             if (style == PlayStyle.AGGRESSIVE && l.soundness == Soundness.WILD) w = 0.35;
             if (style == PlayStyle.GAMBIT_CHAOS && l.soundness == Soundness.WILD) w = 2.0;
+            // Neue Gambit-Sammlung: im Aggressiv-Stil etwas oefter als die exotischen Alien-Linien
+            if (style == PlayStyle.AGGRESSIVE && l.family == Family.GAMBIT) w *= 1.5;
             if (preferred != null && !preferred.isEmpty() && l.name.equals(preferred)) w *= 60;
             // 1.b4 nur gelegentlich als Ueberraschung
             if (state.getMoveHistory().isEmpty() && candidates.get(i).uci.equals("b2b4")) w *= 0.25;
@@ -323,6 +494,18 @@ final class OpeningBook {
 
     // ====================================================================== Theorie-Repertoires
 
+    /** Wie oft ein Theorie-Stil zu Beginn eine seiner Gambit-Linien statt der Hauptvariante waehlt. */
+    static double gambitRate(PlayStyle style) {
+        switch (style) {
+            case TACTICIAN: return 0.6;
+            case MIDDLEGAME: return 0.4;
+            case OPENING_EXPERT: return 0.3;
+            case POSITIONAL: return 0.3;
+            case DEFENSIVE: case ENDGAME: return 0.9;   // Widerlegungen nur, wenn der Gegner ein Gambit spielt
+            default: return 0.5;
+        }
+    }
+
     /** Lieblingslinien je Stil (Teilstrings von "Gruppe: Name" aus OpeningTheory). */
     static String[] repertoire(PlayStyle style) {
         switch (style) {
@@ -366,7 +549,7 @@ final class OpeningBook {
         double pick = random.nextDouble() * total;
         OpeningTheory.Line chosen = lines.get(lines.size() - 1);
         for (int i = 0; i < lines.size(); i++) { pick -= weights[i]; if (pick <= 0) { chosen = lines.get(i); break; } }
-        Line wrapper = new Line(chosen.id(), engineSide, Soundness.SHARP, chosen.san, Family.CLASSIC);
+        Line wrapper = new Line(chosen.id(), engineSide, Soundness.SHARP, chosen.san, Family.THEORY);
         return new Choice(chosen.uci.get(history.size()), wrapper);
     }
 

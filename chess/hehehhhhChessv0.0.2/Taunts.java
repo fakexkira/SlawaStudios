@@ -21,7 +21,7 @@ final class Taunts {
         return false;
     }
 
-    String pick(GameState state, ComputerPlayer.Decision d) {
+    String pick(GameState state, Decision d) {
         int ply = state.plyCount();
         String note = d.note == null ? "" : d.note;
         String text = null;

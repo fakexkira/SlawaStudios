@@ -1,7 +1,7 @@
 import javax.swing.*;
 import java.awt.*;
 
-/** Einstellungsfenster mit Reitern Engine / Partie / Brett / Stockfish. */
+/** Einstellungsfenster mit Reitern Engine / Partie / Brett / Stockfish (optional). */
 final class SettingsDialog extends JDialog {
     private final Settings settings;
     private boolean accepted, timeChanged;
@@ -15,6 +15,8 @@ final class SettingsDialog extends JDialog {
     private final JComboBox<String> gambit = new JComboBox<String>();
     private final JSpinner engineSeconds;
     private final JComboBox<String> tempo = new JComboBox<String>(Settings.TEMPO_NAMES);
+    private final JCheckBox allowResign = new JCheckBox("KI darf aufgeben, wenn die Stellung klar verloren ist");
+    private final JCheckBox useStockfish = new JCheckBox("Stockfish verwenden (sonst spielt und analysiert die eigene Engine)");
     private final JCheckBox background = new JCheckBox("Analyse waehrend du nachdenkst (Bewertungsbalken)");
     // Partie
     private final JSpinner minutes, increment;
@@ -117,6 +119,7 @@ final class SettingsDialog extends JDialog {
         row(p, y++, "Feste Sekunden pro Zug", engineSeconds);
         row(p, y++, null, note("0 = Tempo-Einstellung benutzen. Sonst denkt die KI genau so lange (gedeckelt durch die Uhr)."));
         row(p, y++, null, background);
+        row(p, y++, null, allowResign);
         difficulty.addActionListener(e -> customElo.setEnabled(difficulty.getSelectedItem() == Difficulty.CUSTOM));
         return p;
     }
@@ -159,6 +162,9 @@ final class SettingsDialog extends JDialog {
             if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) path.setText(chooser.getSelectedFile().getAbsolutePath());
         });
         pathRow.add(path, BorderLayout.CENTER); pathRow.add(browse, BorderLayout.EAST);
+        row(p, y++, null, useStockfish);
+        row(p, y++, null, note("Standard: aus. Die eigene Engine spielt alle Stufen, Stile, Hinweise und die Analyse selbst. "
+                + "Mit Stockfish werden Zuege ab 1320 Elo, Tipps und die Bewertungsleiste von Stockfish berechnet."));
         row(p, y++, "Programmdatei", pathRow);
         row(p, y++, null, note("Leer lassen = automatisch suchen (stockfish.exe im Projektordner, Umgebungsvariable STOCKFISH_PATH, ...)."));
         row(p, y++, "Threads", threads);
@@ -178,6 +184,8 @@ final class SettingsDialog extends JDialog {
         for (int i = 1; i < gambit.getItemCount(); i++) if (gambit.getItemAt(i).equals(s.preferredGambit)) gambit.setSelectedIndex(i);
         engineSeconds.setValue(s.engineSeconds);
         background.setSelected(s.backgroundAnalysis);
+        allowResign.setSelected(s.allowResign);
+        useStockfish.setSelected(s.useStockfish);
         minutes.setValue(s.clockMinutes);
         increment.setValue(s.incrementSeconds);
         autoQueen.setSelected(s.autoQueen);
@@ -210,6 +218,8 @@ final class SettingsDialog extends JDialog {
         settings.preferredGambit = gambit.getSelectedIndex() <= 0 ? "" : (String) gambit.getSelectedItem();
         settings.engineSeconds = (Integer) engineSeconds.getValue();
         settings.backgroundAnalysis = background.isSelected();
+        settings.allowResign = allowResign.isSelected();
+        settings.useStockfish = useStockfish.isSelected();
         settings.clockMinutes = newMinutes;
         settings.incrementSeconds = newInc;
         settings.autoQueen = autoQueen.isSelected();

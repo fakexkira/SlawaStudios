@@ -1,6 +1,14 @@
-hehehhhhChessv0.0.2 - BlueJ Chess (Gambit Edition, Stand 0.0.6)
+hehehhhhChessv0.0.2 - BlueJ Chess (Gambit Edition, Stand 0.0.7)
 
-WICHTIG VOR DEM ERSTEN START:
+STOCKFISH IST JETZT OPTIONAL:
+Die KI spielt und analysiert standardmaessig mit der eigenen Java-Engine - ohne Stockfish.
+Wer Stockfish trotzdem nutzen will: stockfish.exe (nicht im Repository, zu gross fuer GitHub)
+aus dem alten Ordner hehehhhhChessv0.0.1 in diesen Ordner kopieren und unter
+Extras > Einstellungen > Stockfish den Haken "Stockfish verwenden" setzen.
+
+HANDY-VERSION: siehe Ordner ../hehehhhhChessHandy (README.txt dort).
+
+START:
 stockfish.exe ist NICHT im Repository (die Datei ist zu gross fuer GitHub).
 Kopiere stockfish.exe aus dem alten Ordner hehehhhhChessv0.0.1 in diesen Ordner.
 Ohne Stockfish spielt die KI mit der eingebauten Java-Engine (deutlich schwaecher).
@@ -15,6 +23,46 @@ TEST:
 Rechtsklick auf TestRunner > main starten. Prueft Zuggenerator (Perft), FEN, SAN,
 PGN, Uhr, alle Buch- und Theorielinien, die Zugbewertung (Brillant ... Patzer),
 die Puzzle-Sammlung, die interne Engine und ob Stockfish antwortet.
+
+NEU IN 0.0.7 - Eigene Engine, menschliche Elo-Stufen, viel mehr Gambits, Handy-App
+- EIGENE ENGINE STATT STOCKFISH: spielt, gibt Tipps und analysiert ohne Stockfish.
+  * Mehrere beste Varianten gleichzeitig (MultiPV), bessere Zeiteinteilung:
+    klare Zuege (Schlagen zurueck, einziger guter Zug) kommen schnell, bei schwierigen
+    Stellungen, wechselndem besten Zug oder fallender Bewertung rechnet sie laenger.
+  * Staerke gemessen gegen Stockfish mit Elo-Begrenzung 2000 (je 0,5 s pro Zug, 32 Partien):
+    +21 =2 -9, also etwa 2140 Elo bei 0,5 s - mit mehr Bedenkzeit staerker.
+  * Stockfish laesst sich in den Einstellungen zuschalten (dann wie bisher).
+- MENSCHLICHE ELO-STUFEN (400 bis 2800, dazwischen stufenlos):
+  Die KI "rechnet" pro Zug unterschiedlich tief (bei 400 meist nur den eigenen Zug,
+  bei 2400 sieben bis neun Halbzuege), uebersieht unauffaellige Zuege (Rueckzuege,
+  lange Laeuferzuege, Springer am Rand) eher als Schlagzuege und Schachs und waehlt
+  zwischen aehnlich guten Zuegen wie ein Mensch. Fehler entstehen so aus Uebersehen und
+  zu kurzem Rechnen - nicht aus Zufallszuegen. In klar gewonnenen Stellungen bleibt sie
+  zielstrebig (nimmt freies Material, zieht nicht sinnlos herum).
+  Kalibriert mit Selbstpartien gegen Daten von lichess (siehe "ELO-STUFEN" unten).
+- KI GIBT AUF: steht sie drei eigene Zuege in Folge hoffnungslos (oder Matt in Sicht),
+  gibt sie auf statt sinnlos weiterzuziehen. Abschaltbar unter Einstellungen > Engine.
+- GAMBITS: 220 Buchlinien, davon 178 Gambits, jede mit Stockfish nachgeprueft
+  (Opfer nur, wenn die Stellung danach haelt: hoechstens -1,0 bei "scharf", -1,8 bei "wild").
+  Neu u.a.: Koenigsgambit (Kieseritzky, Modern, Fischer, Cunningham, Laeufergambit,
+  Allgaier), Evans, Daenisch, Smith-Morra, Blackmar-Diemer (+ Ryder), Marshall-Angriff,
+  Albin, Englund, Wiener Gambit, Hamppe-Allgaier, Max Lange, Urusov, Belgrader Gambit,
+  Lolli, Tennison, Milner-Barry, Alekhine-Chatard, Staunton, Schliemann, Lettisch,
+  Philidor-Gegengambit, Fritz, Ulvestad, Traxler, Falkbeer, Islaendisch, Budapester,
+  Benko, Blumenfeld, Schara-Hennig, Katalanisch u.v.m.
+  Zuordnung zu den Stilen (Anzahl Linien):
+    Aggressiv 143 - Gambit-Chaos 138 - Taktiker 56 - Anfaenger-Gambits 35 -
+    Mittelspiel 33 - Verteidiger 22 (sichere Antworten auf Gambits) - Endspiel 22 -
+    Theoretiker 19 - Positionell 14 (dazu das Theoriebuch).
+  Gegen gegnerische Gambits spielen Verteidiger und Endspieler gepruefte sichere
+  Widerlegungen (z.B. Fischer gegen das Koenigsgambit).
+- KI-ZUG AENDERN (Strg+E): nimmt den letzten Zug der KI zurueck, du setzt einen anderen
+  Zug fuer sie und spielst von dort weiter.
+- VARIANTE (Strg+B): freies Ziehen fuer beide Seiten ("was waere wenn"), Uhr angehalten.
+  "Zur Partie" stellt die echte Partie wieder her.
+- ANALYSE: laeuft ohne Stockfish auf mehreren Prozessorkernen parallel; die Partie-Elo
+  wird jetzt mit Bereich angezeigt (z.B. "1400" und darunter "1250 - 1550") und richtet
+  sich nach den typischen Genauigkeiten auf lichess.
 
 NEU IN 0.0.6 - Ragebait-Taktiker und automatischer Stil
 - TAKTIKER = RAGEBAIT: spielt gegen Menschen so nervig wie moeglich - und gewinnt trotzdem.
@@ -178,6 +226,22 @@ waehlen, dessen Zuege hier eingeben und die Antworten dort nachspielen.
 In diesem Modus weicht die KI nie vom besten Zug ab und spielt nur korrekte,
 scharfe Eroeffnungen (keine wilden Gambits). Ehrlich gesagt: auf diesem Niveau
 enden Engine-gegen-Engine-Partien meist remis - Siege sind moeglich, aber nicht garantiert.
+
+ELO-STUFEN (Messung fuer 0.0.7)
+Je 12 Selbstpartien pro Stufe (0,4 s pro Zug, ohne Buch), jeder Zug mit Stockfish
+(Tiefe 12) bewertet. Genauigkeit nach der lichess-Formel; Zielwerte = typische
+Genauigkeit echter Spieler dieser Wertungszahl auf lichess.
+   Stufe   Genauigkeit   Ziel    grobe Patzer je Partie (Ziel)
+    400       65 %       58 %        4,4   (ca. 3,2)
+    800       66 %       66 %        5,6   (ca. 2,8)
+   1200       71 %       73 %        4,9   (ca. 2,5)
+   1600       80 %       78 %        2,9   (ca. 2,0)
+   2000       82 %       82 %        2,2   (ca. 1,6)
+   2400       87 %       85 %        0,8   (ca. 1,2)
+   2800       89 %       -           1,5   (ca. 0,9)
+Die Messung streut um etwa +-3 % Genauigkeit. Bekannte Abweichung: zwischen 800 und
+1200 patzt die KI etwas haeufiger grob als echte Spieler, spielt dafuer zwischen den
+Patzern genauer. "Maximum" macht keine absichtlichen Fehler.
 
 WICHTIG:
 - Keine alte ChessGame.java in diesen Ordner kopieren.

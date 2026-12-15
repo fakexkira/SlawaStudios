@@ -18,7 +18,7 @@ public enum PlayStyle {
             + "und wer genau spielt, die reine Engine. Der aktuelle Stil steht unter dem Namen der KI. "
             + "Gegen Engines spielt er immer die objektiv besten Zuege."),
     AGGRESSIVE("Aggressiv - Angriff, Opfer, keine Damentausche", 35, 4, 45, 25),
-    GAMBIT_CHAOS("Gambit-Chaos - wilde Gambits, Opfer um jeden Preis", 95, 5, 90, 60),
+    GAMBIT_CHAOS("Gambit-Chaos - die wildesten Gambits, Opfer nur wenn sie halten", 60, 5, 90, 60),
 
     BEGINNER_GAMBITS("Anfaenger-Gambits - Koenigsgambit, Fried Liver, Stafford und Co.", "Anfaenger", "Klassiker",
             Book.CLASSIC, 40, 4, 40, 20, false,
@@ -76,8 +76,10 @@ public enum PlayStyle {
                 label.contains("Gambit") || label.startsWith("Aggressiv") ? Book.ALIEN : Book.NONE,
                 toleranceCp, multiPv, aggression, contempt, false,
                 label.startsWith("Solide") ? "Spielt immer den objektiv besten Zug der Engine, ohne Buch und ohne Stilabweichung."
-                : label.startsWith("Aggressiv") ? "Seltene, scharfe Gambits im Stil des Alien-Gambits, danach Koenigsangriff, Opfer und keine Damentausche."
-                : "Die wildesten Gambits aus dem Buch und Opfer um jeden Preis - gegen Menschen extrem unangenehm.");
+                : label.startsWith("Aggressiv") ? "Koenigsgambit, Evans, Daenisch, Smith-Morra, Blackmar-Diemer, Marshall, Albin, Englund, "
+                + "Benko und seltene Alien-Gambits - danach Koenigsangriff, keine Damentausche, Opfer nur wenn sie halten."
+                : "Die wildesten Gambits aus dem Buch (Allgaier, Hamppe-Allgaier, Lettisch, Traxler, Fritz, Halloween, Englund, "
+                + "Blackmar-Diemer ...), danach maximaler Koenigsangriff. Opfer nur, wenn die Engine sie nachgerechnet hat.");
     }
 
     PlayStyle(String label, String shortName, String persona, Book book, int toleranceCp, int multiPv,
