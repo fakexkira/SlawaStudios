@@ -110,22 +110,23 @@ L.straw(1.3, 0.3, 1.4, 0.9, name='MeinStroh', seed=40)
 # Möbel/Requisiten
 wood = L.mat_wood('Kiste', c=(0.14, 0.09, 0.05), scale=3)
 bm = bmesh.new()
-L.bm_box(bm, (0.2, 1.4, 0.3), (0.6, 0.45, 0.6), 0)            # Kiste mit Kerze
+for k in range(4):                                             # Bretterkiste mit Kerze
+    L.bm_box(bm, (0.2, 1.4, 0.075 + k * 0.15), (0.6, 0.45, 0.14), 0)
+for dx in (-0.29, 0.29):
+    L.bm_box(bm, (0.2 + dx, 1.4, 0.3), (0.04, 0.47, 0.6), 0)
+L.bm_box(bm, (0.2, 1.4, 0.605), (0.64, 0.49, 0.02), 0)
 L.bm_box(bm, (-0.2, -0.4, 0.72), (1.2, 0.7, 0.05), 0)          # Tisch
 for dx in (-0.55, 0.55):
     for dy in (-0.3, 0.3):
         L.bm_box(bm, (-0.2 + dx, -0.4 + dy, 0.36), (0.05, 0.05, 0.72), 0)
 L.bm_box(bm, (0.6, -0.2, 0.22), (0.35, 0.35, 0.04), 0)           # Hocker
-L.bm_cyl(bm, (X1 - 0.5, -2.1, 0), 0.32, 0.3, 0.85, 16, 0)        # Fass
 L.obj_from_bm(bm, 'Moebel', [wood])
 bm = bmesh.new(); L.bm_cyl(bm, (-0.3, -0.4, 0.745), 0.12, 0.07, 0.07, 16, 0); L.bm_cyl(bm, (0.1, -0.3, 0.745), 0.05, 0.05, 0.12, 12, 0)
-L.bm_cyl(bm, (-2.0, 1.9, 0), 0.17, 0.15, 0.3, 14, 0)
 L.obj_from_bm(bm, 'Geschirr', [M['iron']])
-# Wäscheleine mit Lumpen
-bm = bmesh.new(); L.bm_box(bm, (-0.8, 1.8, 1.9), (3.0, 0.01, 0.01), 0)
-for i in range(4):
-    L.bm_box(bm, (-2.0 + i * 0.75 + rr.random() * 0.2, 1.8, 1.6), (0.45, 0.01, 0.6), 0)
-L.obj_from_bm(bm, 'Waesche', [rag])
+# Wäscheleine mit Lumpen an der linken Wand
+import arch as A
+A.washing_line((X0 + 0.45, -2.2, 2.05), (X0 + 0.45, 1.6, 2.0), n=5, seed=8, colors=[(0.16, 0.12, 0.09), (0.12, 0.1, 0.08), (0.2, 0.17, 0.12)])
+A.clutter(21, [(X1 - 0.5, -2.1, 0.3, 'barrel'), (-2.0, 1.9, 0.0, 'bucket'), (2.9, -0.2, 0.2, 'sack'), (-3.1, -0.2, 1.4, 'litter'), (1.9, 1.9, 0.5, 'washtub')])
 # Wasser am Boden (Pfütze mit Spiegelung)
 water = L.mat_simple('Wasser', (0.01, 0.012, 0.012), rough=0.02)
 bpy.ops.mesh.primitive_circle_add(vertices=24, radius=1.0, fill_type='NGON', location=(-0.6, 1.4, 0.006)); pw = bpy.context.object
@@ -187,7 +188,7 @@ c = L.camera(lens=16, name='c14'); cams['c14'] = c
 L.cam_path(c, [(300, (DX1 + 0.2, Y1 - 0.25, 2.0), (0.6, -1.6, 0.1)), (380, (DX1 + 0.6, Y1 - 0.6, 1.85), (1.4, -1.7, 0.2)), (440, (DX1 + 0.62, Y1 - 0.62, 1.84), (1.45, -1.7, 0.22))], sway=0.01)
 # c21: Kerze erlischt neben einem schlafenden Kind
 c = L.camera(lens=28, name='c21'); cams['c21'] = c
-L.cam_path(c, [(500, (1.05, 0.05, 0.5), (-0.2, 1.05, 0.35)), (580, (0.85, 0.2, 0.48), (-0.25, 1.1, 0.4)), (640, (0.84, 0.21, 0.48), (-0.25, 1.1, 0.41))], sway=0.008)
+L.cam_path(c, [(500, (1.25, 0.0, 0.95), (-0.3, 1.0, 0.3)), (580, (1.0, 0.25, 0.82), (-0.35, 1.0, 0.3)), (640, (0.99, 0.26, 0.82), (-0.35, 1.0, 0.31))], sway=0.008)
 
 CLIPS = {'c01': (1, 150, 210), 'c14': (300, 380, 440), 'c21': (500, 580, 640)}
 L.run_clips(CLIPS, cams)

@@ -38,6 +38,20 @@ KZ, KR, KL = 2.0, 1.35, 8.0
 kessel = bpy.data.objects.new('Kessel', None); kessel.location = (0, 0, KZ); L.link(kessel)
 bm = bmesh.new(); L.bm_cyl(bm, (0, 0, 0), KR, KR, KL, 40, 0, caps=False)
 for i in range(9): L.bm_cyl(bm, (0, 0, 0.05 + i * 0.98), KR + 0.025, KR + 0.025, 0.07, 40, 1)
+for i in range(9):                                               # Nietreihen an jedem Schuss
+    z = 0.05 + i * 0.98 + 0.035
+    for j in range(56):
+        a = 2 * PI * j / 56
+        n_ = Vector((math.cos(a), math.sin(a), 0))
+        for dz in (-0.05, 0.05):
+            sp = bmesh.ops.create_uvsphere(bm, u_segments=6, v_segments=4, radius=0.018)
+            for v in sp['verts']:
+                v.co = v.co * Vector((1, 1, 1)) + n_ * (KR + 0.03) + Vector((0, 0, z + dz))
+                                                                 # Längsnaht oben
+for k in range(int(KL / 0.09)):
+    for dx in (-0.05, 0.05):
+        sp = bmesh.ops.create_uvsphere(bm, u_segments=6, v_segments=4, radius=0.016)
+        for v in sp["verts"]: v.co = v.co + Vector((dx, -(KR + 0.005), 0.04 + k * 0.09))   # lokal -y = oben
 body = L.obj_from_bm(bm, 'Kesselmantel', [iron, rust])
 body.rotation_euler = (-PI / 2, 0, 0); body.parent = kessel
 for p in body.data.polygons: p.use_smooth = True
@@ -136,10 +150,22 @@ mats_d = [brick, iron, glut, rust]
 for i in range(90):
     kind = rr.choice((0, 0, 1, 2, 2, 3))
     bm = bmesh.new()
-    if kind == 0: L.bm_box(bm, (0, 0, 0), (0.22, 0.1, 0.07), 0)
-    elif kind in (1, 3): L.bm_box(bm, (0, 0, 0), (rr.uniform(0.15, 0.5), rr.uniform(0.15, 0.4), 0.012), 0)
-    else: L.bm_box(bm, (0, 0, 0), (rr.uniform(0.05, 0.12),) * 3, 0)
+    if kind == 0:                                                # Ziegel, teils halbiert
+        L.bm_box(bm, (0, 0, 0), (0.22 * rr.choice((1, 1, 0.55)), 0.105, 0.065), 0)
+    elif kind in (1, 3):                                         # gerissenes, verbogenes Blech
+        lx, ly = rr.uniform(0.15, 0.5), rr.uniform(0.15, 0.4); bend = rr.uniform(-0.5, 0.5)
+        r_ = bmesh.ops.create_grid(bm, x_segments=6, y_segments=5, size=0.5)
+        for v in r_['verts']:
+            x_, y_ = v.co.x * lx, v.co.y * ly
+            x_ += rr.uniform(-0.02, 0.02) * (abs(v.co.x) > 0.45); y_ += rr.uniform(-0.03, 0.03) * (abs(v.co.y) > 0.45)
+            v.co = Vector((x_, y_, bend * x_ * x_ * 2 + rr.uniform(-0.004, 0.004)))
+        bmesh.ops.solidify(bm, geom=bm.faces[:], thickness=0.01)
+    else:                                                        # Kohlebrocken: unregelmäßig
+        r_ = bmesh.ops.create_icosphere(bm, subdivisions=1, radius=rr.uniform(0.03, 0.07))
+        for v in r_['verts']: v.co = v.co * rr.uniform(0.7, 1.3)
     ob = L.obj_from_bm(bm, f'Truemmer{i}', [mats_d[kind]]); pieces.append(ob)
+    if kind == 0:
+        bv = ob.modifiers.new('bev', 'BEVEL'); bv.width = 0.006; bv.segments = 1
     p0 = Vector((rr.uniform(-1.0, 1.0), rr.uniform(-0.6, 0.2), rr.uniform(0.4, KZ + 0.8)))
     v = Vector((rr.uniform(-9, 9), rr.uniform(-16, -3), rr.uniform(-1, 8)))
     if kind == 2: p0.z = rr.uniform(0.4, 0.7)
@@ -183,9 +209,10 @@ keys += [(BOOM, (0.62, -0.8, 2.4), G),
          (BOOM + 4, (0.3, -2.6, 1.9), (0.0, 0, 3.4), 25),
          (BOOM + 9, (-0.1, -3.9, 0.8), (0.5, -0.5, 4.5), 55),
          (BOOM + 13, (-0.2, -4.2, 0.35), (0.2, -1.0, 3.8), 62),
-         (BOOM + 30, (-0.2, -4.25, 0.32), (0.1, -1.5, 3.2), 50),
-         (BOOM + 60, (-0.15, -4.25, 0.33), (0.0, 1.0, 1.6), 22),
-         (260, (-0.12, -4.22, 0.34), (0.0, 1.5, 1.4), 16)]
+         (BOOM + 28, (-0.2, -4.25, 0.32), (0.1, -1.5, 3.2), 44),
+         (BOOM + 46, (-0.15, -4.25, 0.36), (0.05, 1.0, 1.5), 9),
+         (BOOM + 56, (-0.14, -4.24, 0.37), (0.05, 1.2, 1.45), 7),
+         (260, (-0.12, -4.22, 0.38), (0.05, 1.5, 1.4), 5)]
 L.cam_path(c, keys, sway=0.01)
 # Kamera-Erschütterung kurz nach dem Knall (additiv)
 for fc in L._fcurves(c.animation_data.action):

@@ -13,14 +13,46 @@ M = L.mats()
 rr = random.Random(1848)
 PI = math.pi
 cams = {}
-mud = L.mat_simple('Matsch', (0.05, 0.042, 0.034), rough=0.35, noise=0.7, noise_scale=1.2)
-grassm = L.mat_simple('Gras', (0.05, 0.06, 0.035), rough=0.85, noise=0.6, noise_scale=4)
+mud = L.mat_simple('Matsch', (0.065, 0.05, 0.036), rough=0.4, noise=0.9, noise_scale=1.6)
+grassm = L.mat_simple('Gras', (0.07, 0.075, 0.035), rough=0.85, noise=0.6, noise_scale=4)
 wood = L.mat_wood('Kreuzholz', c=(0.09, 0.07, 0.05), scale=4)
 stone = L.mat_simple('Grabstein', (0.2, 0.2, 0.19), rough=0.8, noise=0.4, noise_scale=6)
 
 # ================================================================ c04 · Armenfriedhof
 L.plane(1, (0, 30, 0), mud, 'F_Boden', scale_xy=(120, 120))
-bm_w = bmesh.new(); bm_s = bmesh.new(); bm_m = bmesh.new()
+bm_w = bmesh.new(); bm_s = bmesh.new(); bm_m = bmesh.new(); bm_g = bmesh.new()
+def mound(bm, x, y, lx, ly, h, rot=0.0):
+    """Grabhügel: abgeflachte, leicht unregelmäßige Halbkugel."""
+    r = bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=1.0)
+    for v in r['verts']:
+        co = v.co.copy()
+        if co.z < 0: co.z *= 0.05
+        co.x *= lx; co.y *= ly; co.z *= h * (1 + 0.12 * math.sin(co.x * 7 + co.y * 5))
+        c, s_ = math.cos(rot), math.sin(rot)
+        v.co = Vector((x + co.x * c - co.y * s_, y + co.x * s_ + co.y * c, co.z))
+def tuft(bm, x, y, k=1.0):
+    """Grasbüschel aus schmalen, gebogenen Halmen."""
+    for _ in range(rr.randint(4, 7)):
+        a = rr.uniform(0, 2 * PI); h = rr.uniform(0.08, 0.22) * k; lean = rr.uniform(0.02, 0.07)
+        dx, dy = math.cos(a), math.sin(a)
+        p0 = Vector((x + rr.uniform(-0.03, 0.03), y + rr.uniform(-0.03, 0.03), 0))
+        w = 0.008
+        vs = [bm.verts.new(p0 + Vector((-dy * w, dx * w, 0))), bm.verts.new(p0 + Vector((dy * w, -dx * w, 0))),
+              bm.verts.new(p0 + Vector((dx * lean, dy * lean, h)))]
+        bm.faces.new(vs)
+def headstone(bm, x, y, k, tilt, rot):
+    """Sandsteingrabstein mit Rundbogen, leicht schief eingesunken."""
+    w, t, hh = 0.42 * k, 0.09, 0.55 * k
+    r = bmesh.ops.create_cube(bm, size=1.0)
+    for v in r['verts']: v.co = Vector((v.co.x * w, v.co.y * t, (v.co.z + 0.5) * hh - 0.08))
+    r2 = bmesh.ops.create_cone(bm, cap_ends=True, segments=14, radius1=w / 2, radius2=w / 2, depth=t)
+    for v in r2['verts']:
+        co = v.co.copy(); v.co = Vector((co.x, co.z, co.y + hh - 0.08))
+    for v in r['verts'] + r2['verts']:
+        co = v.co
+        co = Vector((co.x, co.y * math.cos(tilt) - co.z * math.sin(tilt), co.y * math.sin(tilt) + co.z * math.cos(tilt)))
+        c, s_ = math.cos(rot), math.sin(rot)
+        v.co = Vector((x + co.x * c - co.y * s_, y + co.x * s_ + co.y * c, co.z))
 for row in range(18):
     for i in range(20):
         x = -14 + i * 1.45 + rr.uniform(-0.2, 0.2); y = 2 + row * 1.6 + rr.uniform(-0.2, 0.2)
@@ -28,22 +60,56 @@ for row in range(18):
         small = rr.random() < 0.6
         k = 0.55 if small else 1.0
         tilt = rr.uniform(-0.12, 0.12)
-        L.bm_box(bm_m, (x, y - 0.45 * k, 0.06), (0.5 * k, 1.0 * k, 0.14), 0)   # Grabhügel
+        mound(bm_m, x + rr.uniform(-0.05, 0.05), y - 0.5 * k, 0.26 * k + 0.06, 0.6 * k + 0.12, rr.uniform(0.07, 0.13), rr.uniform(-0.08, 0.08))
+        for _ in range(rr.randint(1, 4)):
+            tuft(bm_g, x + rr.uniform(-0.6, 0.6), y + rr.uniform(-1.2, 0.4), rr.uniform(0.7, 1.3))
         if rr.random() < 0.75:
             v1 = L.bm_box(bm_w, (0, 0, 0.45 * k), (0.06, 0.05, 0.9 * k), 0); v2 = L.bm_box(bm_w, (0, 0, 0.66 * k), (0.4 * k, 0.05, 0.06), 0)
         else:
-            L.bm_box(bm_s, (x, y, 0.3 * k), (0.4 * k, 0.1, 0.6 * k), 0, rot_z=tilt)
+            headstone(bm_s, x, y, k, rr.uniform(-0.18, 0.12), tilt)
             continue
         bm_w.verts.ensure_lookup_table()
         for v in bm_w.verts[-16:]:
             co = v.co.copy(); co.x, co.z = co.x * math.cos(tilt) - co.z * math.sin(tilt), co.x * math.sin(tilt) + co.z * math.cos(tilt)
             v.co = co + Vector((x, y, 0))
-L.obj_from_bm(bm_w, 'Kreuze', [wood]); L.obj_from_bm(bm_s, 'Steine', [stone]); L.obj_from_bm(bm_m, 'Huegel', [L.mat_simple('Erde', (0.06, 0.045, 0.03), rough=0.9, noise=0.8, noise_scale=8)])
-# frisches Kindergrab, Schaufel, Trauernde
-bm = bmesh.new(); L.bm_box(bm, (1.9, 9.2, 0.12), (0.55, 1.0, 0.24), 0); L.obj_from_bm(bm, 'Frischgrab', [L.mat_simple('FrischeErde', (0.08, 0.05, 0.03), rough=0.6, noise=0.9, noise_scale=12)])
-bm = bmesh.new(); L.bm_box(bm, (0, 0, 0.35), (0.05, 0.04, 0.7), 0); L.bm_box(bm, (0, 0, 0.5), (0.3, 0.04, 0.05), 0); cr = L.obj_from_bm(bm, 'NeuesKreuz', [L.mat_wood('Neuholz', c=(0.3, 0.22, 0.13))]); cr.location = (1.9, 9.7, 0)
-bm = bmesh.new(); L.bm_box(bm, (0, 0, 0.6), (0.03, 0.03, 1.1), 0); L.bm_box(bm, (0, 0, 0.0), (0.2, 0.02, 0.28), 0); sh = L.obj_from_bm(bm, 'Schaufel', [M['iron']]); sh.location = (2.5, 9.0, 0); sh.rotation_euler = (0.25, 0.1, 0.3)
-mourner = L.walker((3.3, 10.4, 0), (3.30001, 10.39999, 0), 1, 2, hat='shawl', female=True, name='Trauernde', amp=0.0, coat=(0.03, 0.03, 0.035))
+for _ in range(900):                                                # Gras auch zwischen den Reihen und am Weg
+    tuft(bm_g, rr.uniform(-15, 15), rr.uniform(-0.5, 30), rr.uniform(0.6, 1.2))
+kr = L.obj_from_bm(bm_w, 'Kreuze', [wood]); st_ = L.obj_from_bm(bm_s, 'Steine', [stone])
+for ob in (kr, st_):
+    bv = ob.modifiers.new('bev', 'BEVEL'); bv.width = 0.012; bv.segments = 2; bv.limit_method = 'ANGLE'
+hg = L.obj_from_bm(bm_m, 'Huegel', [L.mat_simple('Erde', (0.075, 0.06, 0.04), rough=0.95, noise=0.9, noise_scale=10)])
+for f in hg.data.polygons: f.use_smooth = True
+gr = L.obj_from_bm(bm_g, 'Grasbueschel', [L.mat_simple('Grashalm', (0.07, 0.075, 0.04), rough=0.8, noise=0.5, noise_scale=30)])
+# eisernes Gitter um ein besseres Grab (Kontrast: Armengrab ohne Stein)
+bm = bmesh.new()
+for (gx, gy) in ((-3.4, 12.2),):
+    for e in range(4):
+        for j in range(9 if e % 2 == 0 else 13):
+            u = j / (8 if e % 2 == 0 else 12)
+            px, py = [(gx - 0.6 + 1.2 * u, gy - 1.0), (gx + 0.6, gy - 1.0 + 2.0 * u), (gx + 0.6 - 1.2 * u, gy + 1.0), (gx - 0.6, gy + 1.0 - 2.0 * u)][e]
+            L.bm_cyl(bm, (px, py, 0), 0.008, 0.008, 0.55, 6, 0)
+            L.bm_cyl(bm, (px, py, 0.55), 0.016, 0.0, 0.05, 6, 0)
+    for zz in (0.12, 0.48):
+        L.bm_box(bm, (gx, gy - 1.0, zz), (1.2, 0.015, 0.02), 0); L.bm_box(bm, (gx, gy + 1.0, zz), (1.2, 0.015, 0.02), 0)
+        L.bm_box(bm, (gx - 0.6, gy, zz), (0.015, 2.0, 0.02), 0); L.bm_box(bm, (gx + 0.6, gy, zz), (0.015, 2.0, 0.02), 0)
+L.obj_from_bm(bm, 'Grabgitter', [M['iron']])
+bm = bmesh.new(); headstone(bm, -3.4, 13.1, 1.5, -0.03, 0.0); gs = L.obj_from_bm(bm, 'Grabmal', [stone])
+bv = gs.modifiers.new('bev', 'BEVEL'); bv.width = 0.015; bv.segments = 2; bv.limit_method = 'ANGLE'
+# frisches Kindergrab: aufgeworfene Erde, Erdhaufen daneben, Schaufel, Trauernde
+bm = bmesh.new(); mound(bm, 1.9, 9.2, 0.3, 0.6, 0.17, 0.04); mound(bm, 2.75, 9.4, 0.32, 0.3, 0.22, 0.6)
+fg = L.obj_from_bm(bm, 'Frischgrab', [L.mat_simple('FrischeErde', (0.1, 0.062, 0.035), rough=0.75, noise=1.0, noise_scale=14)])
+for f in fg.data.polygons: f.use_smooth = True
+dp = fg.modifiers.new('sub', 'SUBSURF'); dp.levels = 1; dp.render_levels = 2
+tx = bpy.data.textures.new('Schollen', 'CLOUDS'); tx.noise_scale = 0.06
+dm = fg.modifiers.new('disp', 'DISPLACE'); dm.texture = tx; dm.strength = 0.035; dm.mid_level = 0.5
+bm = bmesh.new(); L.bm_box(bm, (0, 0, 0.35), (0.05, 0.04, 0.7), 0); L.bm_box(bm, (0, 0, 0.5), (0.3, 0.04, 0.05), 0)
+cr = L.obj_from_bm(bm, 'NeuesKreuz', [L.mat_wood('Neuholz', c=(0.3, 0.22, 0.13))]); cr.location = (1.9, 9.75, 0.08); cr.rotation_euler = (0, 0.04, 0.03)
+bv = cr.modifiers.new('bev', 'BEVEL'); bv.width = 0.006; bv.segments = 1
+# Spaten: Holzstiel mit Griff, Eisenblatt, im Erdhaufen steckend
+bm = bmesh.new(); L.bm_cyl(bm, (0, 0, 0.26), 0.016, 0.016, 0.82, 10, 0); L.bm_box(bm, (0, 0, 1.1), (0.13, 0.025, 0.03), 0)
+L.bm_box(bm, (0, 0, 0.12), (0.19, 0.012, 0.28), 1); L.bm_cyl(bm, (0, 0, 0.24), 0.022, 0.018, 0.08, 10, 1)
+sh = L.obj_from_bm(bm, 'Spaten', [L.mat_wood('Stielholz', c=(0.16, 0.11, 0.06)), M['iron']]); sh.location = (2.8, 9.45, 0.0); sh.rotation_euler = (0.22, -0.18, 0.5)
+mourner = L.walker((3.3, 10.4, 0), (3.30001, 10.39999, 0), 1, 2, hat='shawl', female=True, name='Trauernde', amp=0.0, coat=(0.03, 0.03, 0.035), hold=(-1, 1))
 mourner.rotation_euler = (0.12, 0, 2.3)
 L.walker((-6, 40, 0), (-5.99, 40.01, 0), 1, 2, hat='top', name='Kuester', amp=0.0)
 # Kirchhofmauer, toter Baum, Schlote im Nebel
@@ -51,6 +117,10 @@ bm = bmesh.new()
 for sx in (-1, 1): L.bm_box(bm, (sx * 16, 18, 0.9), (0.5, 40, 1.8), 0)
 L.bm_box(bm, (-4.25, -1, 0.9), (7.5, 0.5, 1.8), 0); L.bm_box(bm, (4.25, -1, 0.9), (7.5, 0.5, 1.8), 0); L.bm_box(bm, (sx * 0, 46, 0.9), (32, 0.5, 1.8), 0)
 L.obj_from_bm(bm, 'Mauer', [M['brick2']])
+bm = bmesh.new()                                                    # Abdecksteine auf der Mauer
+for sx in (-1, 1): L.bm_box(bm, (sx * 16, 18, 1.86), (0.66, 40.2, 0.12), 0)
+L.bm_box(bm, (-4.25, -1, 1.86), (7.6, 0.66, 0.12), 0); L.bm_box(bm, (4.25, -1, 1.86), (7.6, 0.66, 0.12), 0); L.bm_box(bm, (0, 46, 1.86), (32.2, 0.66, 0.12), 0)
+L.obj_from_bm(bm, 'Mauerabdeckung', [stone])
 bm = bmesh.new()
 def branch(p, d, l, r, depth):
     e = p + d * l; v = L.bm_cyl(bm, (0, 0, 0), r, r * 0.65, l, 6, 0)
@@ -60,15 +130,15 @@ def branch(p, d, l, r, depth):
         for _ in range(2 if depth < 3 else 3):
             nd = (d + Vector((rr.uniform(-0.8, 0.8), rr.uniform(-0.8, 0.8), rr.uniform(0.0, 0.6)))).normalized()
             branch(e, nd, l * 0.68, r * 0.62, depth - 1)
-branch(Vector((-5, 14, 0)), Vector((0.1, 0, 1)), 3.0, 0.22, 4)
+branch(Vector((-5, 14, 0)), Vector((0.1, 0, 1)), 3.0, 0.22, 5)
 L.obj_from_bm(bm, 'Baum', [L.mat_wood('Rinde', c=(0.03, 0.025, 0.02))])
 for (x, y, h) in ((-30, 90, 45), (10, 110, 52), (35, 80, 40), (-60, 120, 55)):
     ob, top = L.chimney_stack(x, y, h)
-L.fog_box((0, 40, 6), (120, 120, 12), density=0.06, color=(0.75, 0.76, 0.78), name='Friedhofsnebel')
+L.fog_box((0, 40, 6), (120, 120, 12), density=0.04, color=(0.75, 0.76, 0.78), name='Friedhofsnebel')
 L.sun((20, 0, 160), energy=1.4, color=(0.85, 0.88, 0.95), angle=10, name='F_Sonne')
 c = L.camera(lens=26, name='c04'); cams['c04'] = c
-L.cam_path(c, [(1, (0, -3.5, 1.65), (0, 20, 1.2)), (60, (0.1, 4, 1.65), (0.5, 14, 0.8)), (110, (0.7, 7.3, 1.6), (1.9, 9.6, 0.3)),
-               (150, (0.95, 7.9, 1.45), (1.95, 9.6, 0.25)), (210, (0.97, 7.95, 1.44), (1.95, 9.62, 0.24))], bob=0.015, bob_freq=1.4, sway=0.01)
+L.cam_path(c, [(1, (0, -3.5, 1.65), (0, 20, 1.2)), (60, (0.1, 4, 1.65), (0.5, 14, 0.8)), (110, (0.6, 7.0, 1.6), (2.0, 9.8, 0.55)),
+               (150, (0.85, 7.5, 1.5), (2.15, 9.95, 0.65)), (210, (0.87, 7.55, 1.49), (2.15, 9.97, 0.64))], bob=0.015, bob_freq=1.4, sway=0.01)
 
 # ================================================================ c15 · Ducie Bridge, Blick auf den Irk
 BX = 300.0

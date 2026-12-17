@@ -21,53 +21,6 @@ def key(ob, f, loc=None, rot=None, scale=None):
     if scale is not None: ob.scale = scale; ob.keyframe_insert('scale', frame=f)
 
 
-def person(loc, rotz, coat, hair=(0.03, 0.025, 0.02), beard=True, seated=True, name='Person', bushy=False, k=1.0, hands=(-1, 1)):
-    """Metaball-Figur (weich modelliert): Mantel, Arme auf dem Tisch, Kopf, Bart."""
-    mb = bpy.data.metaballs.new(name + '_mb'); mb.resolution = 0.04; mb.render_resolution = 0.014; mb.threshold = 0.22
-    def el(t, co, r, size=None, rot=(0, 0, 0), stiff=2.0, neg=False):
-        e = mb.elements.new(type=t); e.co = Vector(co) * k; e.radius = r * k; e.stiffness = stiff; e.use_negative = neg
-        if size: e.size_x, e.size_y, e.size_z = size
-        e.rotation = Euler(rot).to_quaternion()
-        return e
-    z0 = -0.45 if seated else 0.0
-    el('ELLIPSOID', (0, 0, 1.25 + z0), 0.34, (0.8, 0.58, 1.0))             # Oberkörper
-    el('CAPSULE', (0, 0, 1.47 + z0), 0.13, (0.2, 1, 1))                    # Schultern
-    if seated:
-        el('ELLIPSOID', (0, 0.12, 0.85 + z0), 0.3, (0.8, 1.1, 0.5))        # Schoß
-        for sx in hands:
-            el('CAPSULE', (sx * 0.24, 0.22, 1.3 + z0), 0.075, (0.2, 1, 1), rot=(0.5, PI / 2, 0))    # Oberarme
-            el('CAPSULE', (sx * 0.2, 0.4, 1.25 + z0), 0.068, (0.16, 1, 1), rot=(0, PI / 2, 0.4 * sx))  # Unterarme auf dem Tisch
-    else:
-        el('ELLIPSOID', (0, 0, 0.6), 0.42, (0.72, 0.55, 1.4))
-        for sx in (-1, 1): el('CAPSULE', (sx * 0.27, 0.02, 1.1), 0.08, (0.26, 1, 1), rot=(0, PI / 2, 0))
-    el('BALL', (0, 0, 1.58 + z0), 0.075)
-    head = el('ELLIPSOID', (0, 0.01, 1.74 + z0), 0.17, (0.85, 0.95, 1.1))
-    ob = bpy.data.objects.new(name, mb); L.link(ob)
-    mb.materials.append(L.mat_simple(name + '_rock', coat, rough=0.9, noise=0.3, noise_scale=30))
-    # Gesicht + Haar + Bart als eigene Metaballs (andere Materialien)
-    mf = bpy.data.metaballs.new(name + '_kopf'); mf.resolution = 0.03; mf.render_resolution = 0.01; mf.threshold = 0.22
-    def ef(t, co, r, size=None):
-        e = mf.elements.new(type=t); e.co = Vector(co) * k; e.radius = r * k
-        if size: e.size_x, e.size_y, e.size_z = size
-    ef('ELLIPSOID', (0, 0.03, 1.76 + z0), 0.155, (0.82, 0.9, 1.05))
-    ef('ELLIPSOID', (0, 0.14, 1.72 + z0), 0.02, (0.8, 1.0, 1.4))           # Nase
-    if seated:
-        for sx in hands: ef('ELLIPSOID', (sx * 0.17, 0.52, 1.25 + z0), 0.06, (1.0, 1.3, 0.6))   # Hände
-    fo = bpy.data.objects.new(name + '_Gesicht', mf); L.link(fo); mf.materials.append(M['skin'])
-    mh = bpy.data.metaballs.new(name + '_haar'); mh.resolution = 0.03; mh.render_resolution = 0.01; mh.threshold = 0.22
-    def eh(t, co, r, size=None):
-        e = mh.elements.new(type=t); e.co = Vector(co) * k; e.radius = r * k
-        if size: e.size_x, e.size_y, e.size_z = size
-    eh('ELLIPSOID', (0, -0.05, 1.85 + z0), 0.17 if bushy else 0.15, (1.08 if bushy else 0.95, 0.95, 0.62))
-    if beard:
-        eh('ELLIPSOID', (0, 0.08, 1.58 + z0), 0.13 if bushy else 0.1, (1.0, 0.6, 1.05 if bushy else 0.9))
-        for sx in (-1, 1): eh('ELLIPSOID', (sx * 0.11, 0.05, 1.72 + z0), 0.06, (0.6, 0.9, 1.4))
-    ho = bpy.data.objects.new(name + '_Haar', mh); L.link(ho); mh.materials.append(L.mat_simple(name + '_haarm', hair, rough=0.8, noise=0.6, noise_scale=80))
-    for o in (fo, ho): o.parent = ob
-    ob.location = loc; ob.rotation_euler.z = rotz
-    return ob
-
-
 # ================================================================ c23 · Café de la Régence
 floor = L.mat_simple('Parkett', (0.12, 0.07, 0.04), rough=0.3, noise=0.5, noise_scale=6)
 wallm = L.mat_plaster('Cafewand', c=(0.45, 0.33, 0.2), stain=0.15, scale=2)
@@ -102,8 +55,10 @@ for i, (x, y) in enumerate(tables):
             for oy in (-0.18, 0.18): L.bm_box(bm, (x + ox, y + sy * 0.62 + oy, 0.22), (0.03, 0.03, 0.45), 0)
         L.obj_from_bm(bm, f'Stuhl{i}{sy}', [chairm])
         if i > 0 and rr.random() < 0.85:
-            person((x, y + sy * 0.62, 0.0), 0 if sy < 0 else PI, rr.choice([(0.03, 0.03, 0.035), (0.05, 0.035, 0.025), (0.02, 0.025, 0.04)]),
-                   hair=rr.choice([(0.03, 0.025, 0.02), (0.15, 0.12, 0.08), (0.2, 0.2, 0.2)]), beard=rr.random() < 0.5, name=f'Gast{i}{sy}')
+            g = L.walker((x, y + sy * 0.66, 0), (x + 0.0001, y + sy * 0.66, 0), 1, 2, hat=None, pose='sit', seat=0.53, name=f'Gast{i}{sy}',
+                         coat=rr.choice([(0.03, 0.03, 0.035), (0.05, 0.035, 0.025), (0.02, 0.025, 0.04)]),
+                         hair=rr.choice([(0.03, 0.025, 0.02), (0.15, 0.12, 0.08), (0.2, 0.2, 0.2)]), beard=rr.choice([0, 1, 2]), hold=(-1, 1))
+            g.rotation_euler.z = 0 if sy < 0 else PI
 # Schachfiguren auf dem eigenen Tisch
 piece_w = L.mat_simple('Elfenbein', (0.7, 0.64, 0.52), rough=0.3); piece_b = L.mat_simple('Ebenholz', (0.02, 0.018, 0.016), rough=0.25)
 sq = 0.4 / 8
@@ -130,19 +85,15 @@ pcs[(4, 3)] = piece(4, 3, 'p', True); pcs[(4, 4)] = piece(4, 4, 'p', False); pcs
 # Marx zieht den Springer (b8 -> c6), hebt ihn an
 kn = pcs[(1, 7)]; p0 = kn.location.copy(); p1 = Vector(((2 - 3.5) * sq, (5 - 3.5) * sq, 0.785))
 key(kn, 1, loc=p0); key(kn, 112, loc=p0); key(kn, 120, loc=p0 + Vector((0, 0, 0.06))); key(kn, 130, loc=p1 + Vector((0, 0, 0.06))); key(kn, 136, loc=p1)
-hand = bpy.data.objects.new('Marxhand', None); L.link(hand)
-bpy.ops.mesh.primitive_uv_sphere_add(radius=0.045, segments=16, ring_count=10); hb = bpy.context.object; hb.scale = (1.0, 1.3, 0.6); hb.data.materials.append(M['skin']); hb.parent = hand
-for p in hb.data.polygons: p.use_smooth = True
-rest = Vector((0.17, 0.1, 0.81)); up = Vector((0, 0, 0.07))
-key(hand, 1, loc=rest); key(hand, 100, loc=rest); key(hand, 112, loc=p0 + up); key(hand, 120, loc=p0 + up * 1.85); key(hand, 130, loc=p1 + up * 1.85); key(hand, 136, loc=p1 + up); key(hand, 150, loc=rest)
-bm = bmesh.new(); L.bm_cyl(bm, (0, 0, 0), 0.06, 0.05, 1.0, 14, 0)
-for v in bm.verts: v.co = Vector((v.co.x, v.co.z, v.co.y))
-arm = L.obj_from_bm(bm, 'Marxarm', [L.mat_simple('Marxarm_rock', (0.018, 0.018, 0.02), rough=0.9, noise=0.3, noise_scale=30)])
-for p in arm.data.polygons: p.use_smooth = True
-arm.location = (0.22, 0.6, 1.0)
-cn = arm.constraints.new('STRETCH_TO'); cn.target = hand; cn.rest_length = 1.0; cn.volume = 'NO_VOLUME'
-marx = person((0, 0.62, 0.0), PI, (0.018, 0.018, 0.02), hair=(0.025, 0.022, 0.02), beard=True, name='Marx', bushy=True, hands=(1,))
+# Marx (Gegenüber): sitzend, dunkler Gehrock, buschiges Haar und Vollbart; rechte Hand führt den Springer
+marx = L.walker((0, 0.66, 0), (0.0001, 0.66, 0), 1, 2, hat=None, pose='sit', seat=0.53, name='Marx', coat=(0.018, 0.018, 0.02),
+                hair=(0.025, 0.022, 0.02), beard=2, hold=(-1, 1), bald=False, bushy=1.35, hair_strands=True)
+marx.rotation_euler.z = PI
+bpy.data.objects['Marx_kopf'].rotation_euler = (-0.32, 0, 0.12)     # Blick aufs Brett
 L.drv(marx, 'rotation_euler', f'{PI:.4f}+0.03*sin(frame*0.05)', 2)
+rarm = bpy.data.objects['Marx_arm1']
+for f, rx in ((1, 0.0), (104, 0.0), (114, 0.38), (128, 0.42), (138, 0.3), (150, 0.0)):
+    rarm.rotation_euler = (rx, 0, 0); rarm.keyframe_insert('rotation_euler', frame=f)
 # Kaffee, Zeitungen, Gaskronleuchter, Rauch
 bm = bmesh.new()
 for (x, y) in ((0.3, -0.25), (-0.32, 0.22)):
@@ -174,7 +125,7 @@ c = L.camera(lens=26, name='c23'); cams['c23'] = c
 L.cam_path(c, [(1, (1.5, -5.2, 1.68), (0.0, 0.6, 1.1)), (40, (0.8, -2.6, 1.66), (0, 0.6, 1.0)),
                (70, (0.15, -1.2, 1.62), (0, 0.62, 1.2)), (95, (0.0, -0.75, 1.22), (0, 0.6, 1.2)),
                (112, (0.0, -0.72, 1.18), (0, 0.1, 0.8)), (140, (0.0, -0.7, 1.18), (-0.05, 0.25, 0.8)),
-               (150, (0.0, -0.74, 1.24), (0, 0.3, 0.92)), (210, (0.0, -0.75, 1.25), (0, 0.32, 0.93))], bob=0.012, bob_freq=1.6, sway=0.01)
+               (150, (0.12, -0.95, 1.26), (-0.02, 0.4, 0.98)), (210, (0.12, -0.96, 1.27), (-0.02, 0.42, 0.99))], bob=0.012, bob_freq=1.6, sway=0.01)
 
 # ================================================================ c24 · Druckerei, 46 Liverpool Street, Februar 1848
 PX = 200.0

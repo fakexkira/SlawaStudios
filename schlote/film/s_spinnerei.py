@@ -57,7 +57,7 @@ for x, s in WIN:
 L.obj_from_bm(bm, 'Sprossen', [M['iron']])
 
 # ---------------------------------------------------------------- Transmission: Wellen, Scheiben, Riemen
-belt = L.mat_simple('Lederriemen', (0.09, 0.05, 0.03), rough=0.55, noise=0.3)
+belt = L.mat_simple('Lederriemen', (0.035, 0.022, 0.014), rough=0.5, noise=0.4, noise_scale=20)
 shafts = []
 for y in (-4.6, 4.6):
     bm = bmesh.new()
@@ -72,16 +72,6 @@ for y in (-4.6, 4.6):
     sh.location = (0, y, HH - 0.55)
     L.drv(sh, 'rotation_euler', 'frame*0.42', 0)
     shafts.append(sh)
-    bm = bmesh.new()
-    for xx in range(3, 41, 6):
-        for dx in (-0.06, 0.06):
-            pass
-        L.bm_box(bm, (xx - 0.0, y + (0.3 if y > 0 else -0.3) * 0.0 + 0.0, (HH - 0.55 + 1.15) / 2), (0.16, 0.012, HH - 0.55 - 1.15), 0)
-        L.bm_box(bm, (xx - 0.0, y + (0.62 if y < 0 else -0.62), (HH - 0.55 + 1.15) / 2), (0.16, 0.012, HH - 0.55 - 1.15), 0)
-    bl = L.obj_from_bm(bm, f'Riemen{y}', [belt])
-    bl.rotation_euler = (math.radians(-8 if y < 0 else 8), 0, 0)
-    bl.location = (0, (0.31 if y < 0 else -0.31) * 0.0, 0)
-    L.drv(bl, 'location', '0.004*sin(frame*2.7)', 1)
 
 # ---------------------------------------------------------------- Spinnmaschinen (Mule) mit fahrendem Wagen
 cotton = L.mat_simple('Baumwolle', (0.82, 0.8, 0.74), rough=0.9)
@@ -129,6 +119,65 @@ for mi, (y0, s) in enumerate(MULES):
     th = L.obj_from_bm(bm, f'Faeden{mi}', [yarn]); th.location = (0, y0, 1.06)
     L.drv(th, 'scale', f'(0.6+0.75*(1-cos(frame*0.105+{ph:.2f})))/1.0', 1)
 
+# ---------------------------------------------------------------- Mule-Details: Kopfstock, Riffelwalzen, Spulengatter, Riemen, Abfall
+HXS = 21.0
+for mi, (y0, s) in enumerate(MULES):
+    bm = bmesh.new()
+    # Kopfstock (Antrieb) mit Riemenscheiben und Zahnrädern
+    L.bm_box(bm, (HXS, y0 - s * 0.1, 0.75), (1.1, 0.9, 1.5), 1)
+    L.bm_box(bm, (HXS, y0 - s * 0.1, 1.52), (1.2, 1.0, 0.06), 1)
+    for dx in (-0.12, 0.12):
+        v = L.bm_cyl(bm, (0, 0, -0.07), 0.36, 0.36, 0.14, 28, 1)
+        for vv in v: vv.co = Vector((vv.co.z + HXS + dx, vv.co.y + y0 - s * 0.1, vv.co.x + 1.9))
+    for k in range(3):
+        L.bm_cyl(bm, (HXS - 0.6, y0 - s * 0.1 + (k - 1) * 0.25, 0.5 + k * 0.3), 0.16, 0.16, 0.05, 20, 1)
+    # Riffelwalzen (3 Paare) entlang des Streckwerks
+    for k in range(3):
+        v = L.bm_cyl(bm, (0, 0, MX0), 0.018, 0.018, MX1 - MX0, 10, 1)
+        for vv in v: vv.co = Vector((vv.co.z, vv.co.y + y0 - s * (0.12 + k * 0.08), vv.co.x + 1.12))
+    # zweistöckiges Spulengatter mit Vorgarnspulen
+    for t, zt in enumerate((1.55, 1.82)):
+        L.bm_box(bm, ((MX0 + MX1) / 2, y0 - s * (0.38 + t * 0.12), zt - 0.06), (MX1 - MX0, 0.18, 0.025), 0)
+    for x in [MX0 + i * 1.0 for i in range(35)]:
+        L.bm_box(bm, (x, y0 - s * 0.44, 1.65), (0.03, 0.03, 0.4), 0)
+    fx = L.obj_from_bm(bm, f'Kopfstock{mi}', [wood, M['iron']])
+    bm = bmesh.new()
+    n2 = int((MX1 - MX0) / 0.24)
+    for t, zt in enumerate((1.55, 1.82)):
+        for i in range(n2):
+            x = MX0 + 0.12 + i * 0.24 + t * 0.12
+            L.bm_cyl(bm, (x, y0 - s * (0.38 + t * 0.12), zt - 0.04), 0.055, 0.055, 0.2, 10, 0)
+            L.bm_cyl(bm, (x, y0 - s * (0.38 + t * 0.12), zt - 0.05), 0.02, 0.02, 0.24, 6, 1)
+    sp = L.obj_from_bm(bm, f'Vorgarn{mi}', [cotton, wood])
+    for p_ in sp.data.polygons: p_.use_smooth = True
+    # Treibriemen von der Transmissionswelle (offener Riemen, zwei Trume)
+    ys = -4.6 if y0 < 0 else 4.6
+    top = Vector((HXS, ys, HH - 0.55)); bot = Vector((HXS, y0 - s * 0.1, 1.9))
+    bm = bmesh.new()
+    for off in (-0.3, 0.3):
+        a_ = top + Vector((0, 0, off)); b_ = bot + Vector((0, 0, off * 1.2))
+        d = b_ - a_; mid = (a_ + b_) / 2
+        vs = L.bm_box(bm, (0, 0, 0), (0.11, 0.006, d.length), 0)
+        ang = math.atan2(d.y, d.z)
+        for vv in vs:
+            vv.co.rotate(L.Euler((-ang, 0, 0))); vv.co += mid
+    L.obj_from_bm(bm, f'Treibriemen{mi}', [belt])
+    # Baumwollabfall unter der Maschine
+    bm = bmesh.new()
+    for k in range(70):
+        e = bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1)
+        c_ = Vector((rr.uniform(MX0, MX1), y0 + s * rr.uniform(0.1, 1.3), 0.012))
+        sc_ = rr.uniform(0.03, 0.09)
+        for vv in e['verts']:
+            vv.co = Vector((vv.co.x * sc_ * rr.uniform(0.8, 1.6), vv.co.y * sc_, max(vv.co.z, -0.2) * sc_ * 0.5)) + c_
+    fl_ = L.obj_from_bm(bm, f'Flusen{mi}', [cotton])
+    for p_ in fl_.data.polygons: p_.use_smooth = True
+# Ölflecken
+oil = L.mat_simple('Oel', (0.01, 0.008, 0.006), rough=0.12)
+for k in range(14):
+    bpy.ops.mesh.primitive_circle_add(vertices=24, radius=rr.uniform(0.15, 0.5), fill_type='NGON', location=(rr.uniform(4, 36), rr.choice((-1, 1)) * rr.uniform(0.5, 7), 0.003))
+    o_ = bpy.context.object; o_.scale = (1, rr.uniform(0.5, 1), 1); o_.data.materials.append(oil)
+
 # ---------------------------------------------------------------- Menschen
 for i, (x, y, rot, hat, ch, fem) in enumerate([(9.0, 0.0, 0.3, 'shawl', False, True), (17.5, 0.2, -0.2, 'shawl', False, True), (25.0, -0.1, 3.0, 'cap', True, False),
                                                  (12.0, -4.9, 0.2, 'shawl', False, True), (21.0, 4.8, 3.3, 'cap', False, False), (31.0, -4.8, 0.0, 'shawl', True, True),
@@ -136,7 +185,7 @@ for i, (x, y, rot, hat, ch, fem) in enumerate([(9.0, 0.0, 0.3, 'shawl', False, T
     w = L.walker((x, y), (x + 0.01 * math.cos(rot), y + 0.01 * math.sin(rot)), 0, 10, hat=hat, child=ch, female=fem, amp=0.12, name=f'Arbeiterin{i}',
                  phase=i, coat=(0.05 + 0.03 * (i % 3), 0.04, 0.035))
     arm = bpy.data.objects[f'Arbeiterin{i}_arm1']; arm.driver_remove('rotation_euler', 0)
-    L.drv(arm, 'rotation_euler', f'-0.9+0.35*sin(frame*0.3+{i})', 0)
+    L.drv(arm, 'rotation_euler', f'0.75+0.3*sin(frame*0.3+{i})', 0)
 # Aufseher mit Zylinder
 L.walker((-0.5, 0.8), (6, 0.8), 1, 400, hat='top', name='Aufseher', coat=(0.05, 0.05, 0.06))
 
@@ -160,40 +209,124 @@ eroom = L.mat_brick('Maschinenhaus', c1=(0.3, 0.13, 0.08), c2=(0.22, 0.1, 0.06),
 L.room((EX, 0, 0), (22, 16, 12), eroom, L.mat_simple('Fliesen', (0.12, 0.11, 0.1), rough=0.35, noise=0.4, noise_scale=4), ceil=eroom, name='MH')
 brass = L.mat_simple('Messing', (0.75, 0.52, 0.22), rough=0.25, metal=1.0)
 green = L.mat_simple('Maschinengruen', (0.06, 0.12, 0.08), rough=0.35, metal=0.3)
-# Schwungrad
-bpy.ops.object.empty_add(location=(EX + 3, 0, 4.0)); fw = bpy.context.object; fw.name = 'Schwungrad'
-bpy.ops.mesh.primitive_torus_add(major_radius=3.4, minor_radius=0.28, major_segments=72, minor_segments=12, location=(0, 0, 0))
-rim = bpy.context.object; rim.rotation_euler = (0, math.pi / 2, 0); rim.data.materials.append(green); rim.parent = fw
-for p in rim.data.polygons: p.use_smooth = True
-bm = bmesh.new()
-for k in range(8):
-    a_ = k * math.pi / 4
-    v = L.bm_cyl(bm, (0, 0, 0.0), 0.12, 0.07, 3.3, 10, 0)
-    for vv in v: vv.co.rotate(L.Euler((a_, 0, 0)))
-hub = L.obj_from_bm(bm, 'Speichen', [green]); hub.parent = fw
-L.drv(fw, 'rotation_euler', 'frame*0.06', 0)
-# Zahnräder (Rad + Ritzel)
-def gear(r, teeth, w, name, mat):
-    bm = bmesh.new(); L.bm_cyl(bm, (0, 0, -w / 2), r, r, w, 48, 0)
+# Schwungrad (Speichenrad mit Rechteckkranz) auf Welle y=0, z=4.0 entlang x
+FZ = 4.0
+def spoked(r, rw, w, spokes, name, mat, teeth=0, hub=0.35):
+    bm = bmesh.new()
+    for rad, dz in ((r, w), (r - rw, w)):
+        L.bm_cyl(bm, (0, 0, -dz / 2), rad, rad, dz, 96, 0, caps=False)
+    ring = [v for v in bm.verts]
+    L.bm_cyl(bm, (0, 0, -w * 0.9), hub, hub, w * 1.8, 24, 0)
+    if spokes == 0:
+        L.bm_cyl(bm, (0, 0, -w * 0.3), r - rw + 0.01, r - rw + 0.01, w * 0.6, 48, 0)
+    for k in range(spokes):
+        a_ = 2 * math.pi * k / spokes
+        vs = L.bm_box(bm, (0, 0, 0), ((r - rw) - hub + 0.1, 0.2, w * 0.45), 0)
+        for vv in vs:
+            t_ = (vv.co.x + ((r - rw) - hub + 0.1) / 2) / ((r - rw) - hub + 0.1)
+            vv.co.y *= 1.4 - 0.6 * t_
+            vv.co.x += hub + ((r - rw) - hub) / 2
+            vv.co.rotate(L.Euler((0, 0, a_)))
     for k in range(teeth):
-        a = k * 2 * math.pi / teeth
-        L.bm_box(bm, ((r + 0.06) * math.cos(a), (r + 0.06) * math.sin(a), 0), (0.14, 0.1, w), 0, rot_z=a)
-    L.bm_cyl(bm, (0, 0, -w), 0.15, 0.15, 2 * w, 16, 0)
+        a_ = 2 * math.pi * k / teeth
+        tw = 2 * math.pi * r / teeth
+        vs = L.bm_box(bm, (0, 0, 0), (0.16, tw * 0.48, w), 0)
+        for vv in vs:
+            if vv.co.x > 0: vv.co.y *= 0.6
+            vv.co.x += r + 0.07
+            vv.co.rotate(L.Euler((0, 0, a_)))
+    # Kranz-Stirnseiten als dünne Ringe
+    for z in (-w / 2, w / 2):
+        rr_ = bmesh.ops.create_circle(bm, segments=96, radius=r)['verts']
+        ri_ = bmesh.ops.create_circle(bm, segments=96, radius=r - rw)['verts']
+        for vv in rr_ + ri_: vv.co.z = z
+        for k in range(96):
+            f = bm.faces.new([rr_[k], rr_[(k + 1) % 96], ri_[(k + 1) % 96], ri_[k]]); f.material_index = 0
+    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-5)
     for vv in bm.verts: vv.co = Vector((vv.co.z, vv.co.x, vv.co.y))
-    return L.obj_from_bm(bm, name, [mat])
-g1 = gear(1.6, 48, 0.3, 'Zahnrad', M['iron']); g1.location = (EX + 3, -2.2, 6.2); L.drv(g1, 'rotation_euler', 'frame*0.06', 0)
-g2 = gear(0.55, 16, 0.3, 'Ritzel', M['iron']); g2.location = (EX + 3, -2.2 + 2.3, 6.2 + 1.0)
-L.drv(g2, 'rotation_euler', '-frame*0.18+0.1', 0)
-# Balancier + Zylinder
-bm = bmesh.new(); L.bm_box(bm, (0, 0, 0), (0.4, 9, 0.6), 0); L.bm_cyl(bm, (0, 0, -0.3), 0.25, 0.25, 0.6, 16, 1)
-beam = L.obj_from_bm(bm, 'Balancier', [green, brass]); beam.location = (EX - 3, 0, 8.5)
-L.drv(beam, 'rotation_euler', '0.16*sin(frame*0.06)', 0)
-bm = bmesh.new(); L.bm_cyl(bm, (EX - 3, -3.6, 0), 0.9, 0.9, 3.2, 32, 0); L.bm_cyl(bm, (EX - 3, -3.6, 3.2), 1.0, 1.0, 0.2, 32, 1)
-for z in (0.6, 1.6, 2.6): L.bm_cyl(bm, (EX - 3, -3.6, z), 0.93, 0.93, 0.08, 32, 1)
+    ob = L.obj_from_bm(bm, name, [mat])
+    bev = ob.modifiers.new('bev', 'BEVEL'); bev.width = 0.012; bev.segments = 1; bev.limit_method = 'ANGLE'
+    return ob
+fw = spoked(3.4, 0.32, 0.42, 8, 'Schwungrad', green); fw.location = (EX + 3, 0, FZ)
+L.drv(fw, 'rotation_euler', 'frame*0.06', 0)
+bm = bmesh.new(); v = L.bm_cyl(bm, (0, 0, -9.5), 0.16, 0.16, 15.0, 24, 0)
+for vv in v: vv.co = Vector((vv.co.z, vv.co.y, vv.co.x))
+for xx in (EX - 1.4, EX + 7.6):           # Lagerböcke
+    L.bm_box(bm, (xx - (EX + 3), 0, -FZ / 2 - 0.1), (0.6, 0.9, FZ - 0.2), 1)
+    L.bm_box(bm, (xx - (EX + 3), 0, 0), (0.7, 0.55, 0.5), 1)
+shaft = L.obj_from_bm(bm, 'Hauptwelle', [M['iron'], green]); shaft.location = (EX + 3, 0, FZ)
+# großes Stirnrad auf der Hauptwelle, Ritzel darüber (eigene Achse, kämmend)
+g1 = spoked(2.1, 0.22, 0.34, 6, 'Zahnrad', M['iron'], teeth=72, hub=0.3); g1.location = (EX + 5.0, 0, FZ)
+L.drv(g1, 'rotation_euler', 'frame*0.06', 0)
+g2 = spoked(0.62, 0.15, 0.34, 0, 'Ritzel', M['iron'], teeth=21, hub=0.2); g2.location = (EX + 5.0, 0, FZ + 2.1 + 0.62 + 0.14)
+L.drv(g2, 'rotation_euler', f'-frame*{0.06 * 72 / 21:.4f}+0.07', 0)
+bm = bmesh.new(); v = L.bm_cyl(bm, (0, 0, -0.5), 0.11, 0.11, 7.0, 16, 0)
+for vv in v: vv.co = Vector((vv.co.z, vv.co.y, vv.co.x))
+L.obj_from_bm(bm, 'Ritzelwelle', [M['iron']]).location = (EX + 5.0, 0, FZ + 2.86)
+# Kurbel am Wellenende (x = EX-3) + Pleuelstange zum Balancier
+crank = bpy.data.objects.new('Kurbel', None); L.link(crank); crank.location = (EX - 3, 0, FZ)
+L.drv(crank, 'rotation_euler', 'frame*0.06', 0)
+bm = bmesh.new(); L.bm_box(bm, (0, 0, 0.6), (0.3, 0.5, 1.6), 0); L.bm_cyl(bm, (0, 0, 1.2), 0.12, 0.12, 0.001, 12, 0)
+ca = L.obj_from_bm(bm, 'Kurbelarm', [green]); ca.parent = crank
+pin = bpy.data.objects.new('Kurbelzapfen', None); L.link(pin); pin.parent = crank; pin.location = (0.25, 0, 1.2)
+# Balancier: Drehpunkt y=-4, Länge 8 (Enden y=-8 Zylinder, y=0 Pleuel)
+BY = -4.0; BZ = 8.5
+bm = bmesh.new()
+for k in range(-8, 9):
+    t_ = k / 8.0; hgt = 0.75 - 0.4 * t_ * t_
+    L.bm_box(bm, (0, t_ * 4.0, 0), (0.35, 0.52, hgt), 0)
+L.bm_cyl(bm, (-0.3, 0, 0), 0.32, 0.32, 0.001, 20, 1)
+beam = L.obj_from_bm(bm, 'Balancier', [green, brass]); beam.location = (EX - 3, BY, BZ)
+L.drv(beam, 'rotation_euler', '0.13*sin(frame*0.06)', 0)
+bend = bpy.data.objects.new('Balancierende', None); L.link(bend); bend.parent = beam; bend.location = (0, 4.0, 0)
+bm = bmesh.new(); L.bm_cyl(bm, (0, 0, 0), 0.11, 0.09, 1.0, 16, 0)
+for k_ in (0.0, 1.0): L.bm_cyl(bm, (0, 0, k_ - 0.08), 0.17, 0.17, 0.16, 16, 1)
+rodc = L.obj_from_bm(bm, 'Pleuel', [green, brass])
+c1 = rodc.constraints.new('COPY_LOCATION'); c1.target = pin
+c2 = rodc.constraints.new('STRETCH_TO'); c2.target = bend; c2.volume = 'NO_VOLUME'; c2.keep_axis = 'PLANE_X'
+# Dampfzylinder unter dem anderen Balancierende, mit Kolbenstange
+CY = BY - 3.6
+bm = bmesh.new(); L.bm_cyl(bm, (EX - 3, CY, 0), 0.95, 0.95, 3.4, 40, 0); L.bm_cyl(bm, (EX - 3, CY, 3.4), 1.05, 1.05, 0.22, 40, 1)
+L.bm_cyl(bm, (EX - 3, CY, 0), 1.15, 1.15, 0.3, 40, 1)
+for z in (0.7, 1.7, 2.7): L.bm_cyl(bm, (EX - 3, CY, z), 0.97, 0.97, 0.06, 40, 1)
+for k in range(16):
+    a_ = 2 * math.pi * k / 16
+    L.bm_cyl(bm, (EX - 3 + 0.98 * math.cos(a_), CY + 0.98 * math.sin(a_), 3.62), 0.035, 0.035, 0.05, 6, 1)
 L.obj_from_bm(bm, 'Zylinder', [green, brass])
-bm = bmesh.new(); L.bm_cyl(bm, (0, 0, -2.2), 0.08, 0.08, 2.2, 12, 0)
-rod = L.obj_from_bm(bm, 'Kolbenstange', [brass]); rod.location = (EX - 3, -3.6, 5.6)
-L.drv(rod, 'location', '5.6-0.7*sin(frame*0.06)', 2)
+bm = bmesh.new(); L.bm_cyl(bm, (0, 0, -2.6), 0.08, 0.08, 2.6, 12, 0)
+rod = L.obj_from_bm(bm, 'Kolbenstange', [brass]); rod.parent = beam; rod.location = (0, -3.6, 0)
+rod.constraints.new('LIMIT_ROTATION').use_limit_x = True
+# dorische Säulen + Gebälk (Balancier-Lager), typisch für Balanciermaschinen
+bm = bmesh.new()
+for yy in (BY - 1.6, BY + 1.6):
+    for xx in (EX - 4.2, EX - 1.8):
+        r_ = bmesh.ops.create_cone(bm, cap_ends=True, segments=32, radius1=0.26, radius2=0.21, depth=BZ - 0.9)
+        for vv in r_['verts']:
+            a_ = math.atan2(vv.co.y, vv.co.x); k_ = 1 + 0.06 * math.cos(a_ * 16)
+            vv.co.x *= k_; vv.co.y *= k_; vv.co += Vector((xx, yy, (BZ - 0.9) / 2))
+        L.bm_box(bm, (xx, yy, 0.15), (0.7, 0.7, 0.3), 1)
+        L.bm_box(bm, (xx, yy, BZ - 0.85), (0.62, 0.62, 0.16), 1)
+    L.bm_box(bm, (EX - 3, yy, BZ - 0.6), (3.2, 0.6, 0.4), 1)
+L.bm_box(bm, (EX - 3, BY, BZ - 0.6), (0.6, 3.8, 0.4), 1)
+L.obj_from_bm(bm, 'Saeulen', [green, brass])
+# Fliehkraftregler (Messingkugeln) auf Säule neben dem Schwungrad
+gov = bpy.data.objects.new('Regler', None); L.link(gov); gov.location = (EX + 0.4, 2.8, 4.6)
+L.drv(gov, 'rotation_euler', 'frame*0.35', 2)
+bm = bmesh.new(); L.bm_cyl(bm, (0, 0, -4.6), 0.12, 0.08, 4.4, 16, 0); L.bm_cyl(bm, (0, 0, 0), 0.03, 0.03, 0.9, 8, 1)
+L.obj_from_bm(bm, 'Reglersaeule', [green, brass]).location = (EX + 0.4, 2.8, 4.6)
+bm = bmesh.new()
+for sx in (-1, 1):
+    vs = L.bm_box(bm, (sx * 0.22, 0, 0.55), (0.025, 0.025, 0.62), 0)
+    for vv in vs:
+        vv.co -= Vector((sx * 0.22, 0, 0.55)); vv.co.rotate(L.Euler((0, sx * 0.62, 0))); vv.co += Vector((sx * 0.2, 0, 0.6))
+    e = bmesh.ops.create_uvsphere(bm, u_segments=16, v_segments=12, radius=0.14)
+    for vv in e['verts']: vv.co += Vector((sx * 0.4, 0, 0.32))
+L.bm_cyl(bm, (0, 0, 0.3), 0.07, 0.07, 0.08, 12, 0)
+gb = L.obj_from_bm(bm, 'Reglerkugeln', [brass]); gb.parent = gov
+for p_ in gb.data.polygons: p_.use_smooth = True
+# Ölkännchen, Putzlappen auf dem Boden
+A_ = __import__('arch')
+A_.clutter(12, [(EX + 6.5, 4.5, 0.3, 'bucket'), (EX + 7.2, 5.4, 0.0, 'litter'), (EX - 7, 6, 0.2, 'barrel'), (EX - 6.2, 6.6, 0.8, 'barrel')])
 # Galerie
 bm = bmesh.new(); L.bm_box(bm, (EX + 9, 0, 5.0), (4, 16, 0.15), 0)
 for y in range(-7, 8): L.bm_box(bm, (EX + 7.1, y, 5.55), (0.05, 0.05, 1.0), 1)
@@ -205,7 +338,7 @@ fl = L.point((EX - 9.8, 4, 1.0), energy=600, color=(1.0, 0.42, 0.12), size=0.6, 
 L.area((EX, 0, 11.8), (EX, 0, 0), energy=1600, size=10, color=(0.7, 0.75, 0.85), name='Oberlicht')
 L.spot((EX + 10.8, -6, 10), (EX, 0, 3), energy=6000, angle=35, color=(0.8, 0.85, 0.95), size=0.5, name='Hochfenster')
 L.fog_box((EX, 0, 6), (22, 16, 12), density=0.035, color=(0.8, 0.8, 0.8), name='Dampfluft')
-st = L.smoke_plume((EX - 3, -3.6, 3.4), length=3.0, radius=0.6, wind=(0.2, 0.3, 1), density=0.6, color=(0.8, 0.8, 0.8), name='Dampf', speed=1.2)
+st = L.smoke_plume((EX - 3, -7.6, 3.6), length=3.0, radius=0.6, wind=(0.2, 0.3, 1), density=0.6, color=(0.8, 0.8, 0.8), name='Dampf', speed=1.2)
 
 # ---------------------------------------------------------------- Kameras
 cams = {}

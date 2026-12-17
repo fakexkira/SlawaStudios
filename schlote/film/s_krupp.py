@@ -170,14 +170,22 @@ YR = (1855, 1868, 1873, 1887, 1900, 1914)
 NUM = (704, 4229, 12000, 13044, 27355, 70000)
 xs = (-15, -11.5, -8, -4.5, -1, 3.5)
 cols = []
-cool = L.mat_simple('Saeulenglut', (0.06, 0.03, 0.02), rough=0.4, metal=0.4, noise=0.7, noise_scale=3, emit=(1.0, 0.16, 0.0), emit_str=0.9)
+cool = L.mat_simple('Saeulenglut', (0.05, 0.03, 0.022), rough=0.45, metal=0.6, noise=0.8, noise_scale=5, emit=(1.0, 0.2, 0.02), emit_str=0.55)
 for i, (yr, n, x) in enumerate(zip(YR, NUM, xs)):
     h = max(0.08, n / 10000.0); w = 1.3 + 0.25 * (i == 5)
-    bm = bmesh.new(); L.bm_box(bm, (0, 0, 0.5), (w, w, 1.0), 0); col = L.obj_from_bm(bm, f'Saeule{yr}', [cool]); L._soft(col, 0.04)
+    # Säule aus gestapelten Stahlbrammen: 1 Bramme (10 cm) = 1000 Beschäftigte, letzte anteilig
+    bm = bmesh.new(); rs = random.Random(yr); nfull = int(n // 1000); rest = (n % 1000) / 1000.0
+    slabs = [0.1] * nfull + ([0.1 * rest] if rest > 0.05 else [])
+    z = 0.0
+    for t in slabs:
+        L.bm_box(bm, (rs.uniform(-0.025, 0.025), rs.uniform(-0.025, 0.025), z + (t - 0.006) / 2), (w + rs.uniform(-0.03, 0.03), w + rs.uniform(-0.03, 0.03), t - 0.006), 0, rot_z=rs.uniform(-0.03, 0.03))
+        z += t
+    col = L.obj_from_bm(bm, f'Saeule{yr}', [cool])
+    bv = col.modifiers.new('bev', 'BEVEL'); bv.width = 0.012; bv.segments = 2; bv.limit_method = 'ANGLE'
     col.location = (x, -12, 0)
     f0 = 312 + i * 22; f1 = f0 + 18 + int(6 * math.sqrt(h))
     col.scale = (1, 1, 0.001); col.keyframe_insert('scale', frame=300); col.keyframe_insert('scale', frame=f0)
-    col.scale = (1, 1, h * 1.04); col.keyframe_insert('scale', frame=f1 - 3); col.scale = (1, 1, h); col.keyframe_insert('scale', frame=f1)
+    col.scale = (1, 1, 1.04); col.keyframe_insert('scale', frame=f1 - 3); col.scale = (1, 1, 1); col.keyframe_insert('scale', frame=f1)
     li = L.point((x, -13.4, min(h, 4) * 0.5 + 0.3), energy=0, color=(1.0, 0.45, 0.12), size=0.8, name=f'Saeulenlicht{i}')
     li.data.keyframe_insert('energy', frame=f0); li.data.energy = 300 + 200 * min(h, 6); li.data.keyframe_insert('energy', frame=f1)
     pl = L.text_plane(os.path.join(T, f'krupp_{yr}.png'), 1.5, (x, -13.75, 0.025), name=f'Platte{yr}', rough=0.45, bump=0.3)

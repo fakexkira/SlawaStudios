@@ -65,6 +65,20 @@ table_m = L.mat_simple('Tischplatte', (0.45, 0.4, 0.33), rough=0.6, noise=0.3)
 mach_m = L.mat_simple('Maschine', (0.08, 0.09, 0.1), rough=0.35, metal=0.5, noise=0.3)
 bm_t = bmesh.new(); bm_m = bmesh.new(); bm_c = bmesh.new()
 needles = []
+def sew_machine(bm, x, y):
+    """Industrie-Steppstichmaschine: Grundplatte, Ständer, Arm, Kopf, Handrad, Garnrolle."""
+    L.bm_box(bm, (x, y, 0.775), (0.48, 0.2, 0.03), 0)                       # Grundplatte
+    L.bm_box(bm, (x + 0.17, y, 0.9), (0.09, 0.13, 0.22), 0)                 # Ständer
+    L.bm_box(bm, (x + 0.02, y, 1.0), (0.38, 0.1, 0.07), 0)                  # Arm
+    L.bm_box(bm, (x - 0.16, y, 0.93), (0.08, 0.1, 0.2), 0)                  # Kopf
+    L.bm_cyl(bm, (x - 0.17, y, 0.81), 0.006, 0.006, 0.04, 6, 0)             # Nadelstange
+    r = L.bm_cyl(bm, (0, 0, 0), 0.07, 0.07, 0.025, 16, 0)                   # Handrad (Achse x)
+    for v in r: v.co = Vector((x + 0.235 + v.co.z, y + v.co.y, 0.97 + v.co.x))
+    L.bm_cyl(bm, (x + 0.08, y + 0.02, 1.035), 0.018, 0.018, 0.045, 10, 0)    # Garnrolle
+def stool(bm, x, y):
+    L.bm_box(bm, (x, y, 0.47), (0.36, 0.32, 0.03), 0)
+    for dx in (-0.15, 0.15):
+        for dy in (-0.13, 0.13): L.bm_box(bm, (x + dx, y + dy, 0.23), (0.03, 0.03, 0.46), 0)
 for row in range(-5, 6):
     y = row * 1.2
     for i in range(12):
@@ -72,30 +86,30 @@ for row in range(-5, 6):
         if (abs(x - 0.0) < 0.5 and row == -1): continue                 # Platz der Kamera
         L.bm_box(bm_t, (x, y, 0.74), (1.2, 0.62, 0.04), 0)
         for dx in (-0.55, 0.55): L.bm_box(bm_t, (x + dx, y, 0.37), (0.04, 0.55, 0.74), 0)
-        L.bm_box(bm_m, (x + 0.1, y + 0.05, 0.86), (0.42, 0.16, 0.2), 0); L.bm_box(bm_m, (x - 0.08, y + 0.05, 1.0), (0.08, 0.14, 0.24), 0)
-        L.bm_box(bm_m, (x + 0.12, y + 0.05, 1.08), (0.36, 0.12, 0.08), 0)
+        sew_machine(bm_m, x + 0.05, y + 0.05)
         for k in range(rr.randint(1, 4)):
             L.bm_box(bm_c, (x + rr.uniform(-0.5, 0.5), y + rr.uniform(-0.2, 0.2), 0.77 + 0.03 * k), (rr.uniform(0.25, 0.5), rr.uniform(0.25, 0.4), 0.03), rr.randrange(8))
         if rr.random() < 0.85:
-            w = L.walker((x, y - 0.55, -0.42), (x + 0.0001, y - 0.55, -0.42), 1, 2, hat=None, female=False,
-                         name=f'Naeherin{row}_{i}', amp=0.0, coat=cloth_cols[rr.randrange(8)])
+            stool(bm_t, x + 0.05, y - 0.66)
+            w = L.walker((x + 0.05, y - 0.62, 0), (x + 0.0501, y - 0.62, 0), 1, 2, hat=None, female=True, pose='sit', seat=0.53,
+                         name=f'Naeherin{row}_{i}', coat=cloth_cols[rr.randrange(8)], hold=(-1, 1),
+                         hair=rr.choice([(0.012, 0.01, 0.008), (0.02, 0.014, 0.01)]))
             w.rotation_euler.z = 0.0
-            for ch in w.children:
-                if '_arm' in ch.name: ch.rotation_euler.x = -1.1 + 0.15 * math.sin(i + row)
 for i in range(30):
     x = rr.uniform(-9.5, 9.5); y = rr.choice((-6.6, 6.5)) if i < 20 else rr.uniform(-6, 6)
     h = rr.uniform(0.3, 1.3)
     L.bm_box(bm_c, (x, y, h / 2), (rr.uniform(0.6, 1.4), rr.uniform(0.5, 0.9), h), rr.randrange(8))
-L.obj_from_bm(bm_t, 'Naehtische', [table_m]); L.obj_from_bm(bm_m, 'Naehmaschinen', [mach_m]); L.obj_from_bm(bm_c, 'Stoffe', cloth_m)
+L.obj_from_bm(bm_t, 'Naehtische', [table_m]); nm = L.obj_from_bm(bm_m, 'Naehmaschinen', [mach_m]); L.obj_from_bm(bm_c, 'Stoffe', cloth_m)
+bv = nm.modifiers.new('bev', 'BEVEL'); bv.width = 0.008; bv.segments = 2; bv.limit_method = 'ANGLE'
 # eigener Platz: Maschine mit laufender Nadel, Stoff, Etikett
 bm = bmesh.new(); L.bm_box(bm, (0, -1.2, 0.74), (1.2, 0.62, 0.04), 0); L.obj_from_bm(bm, 'MeinTisch', [table_m])
-bm = bmesh.new(); L.bm_box(bm, (0.1, -1.15, 0.86), (0.42, 0.16, 0.2), 0); L.bm_box(bm, (-0.08, -1.15, 1.0), (0.08, 0.14, 0.24), 0); L.bm_box(bm, (0.12, -1.15, 1.08), (0.36, 0.12, 0.08), 0)
+bm = bmesh.new(); sew_machine(bm, 0.43, -1.15)
 L.obj_from_bm(bm, 'MeineMaschine', [mach_m])
-bm = bmesh.new(); L.bm_cyl(bm, (0, 0, 0), 0.002, 0.002, 0.09, 6, 0); nd = L.obj_from_bm(bm, 'Nadel', [M['iron']]); nd.location = (0.27, -1.15, 0.95)
-L.drv(nd, 'location', '0.95-0.03*abs(sin(frame*1.6))*(frame<112)', 2)
-bm = bmesh.new(); L.bm_box(bm, (0, 0, 0), (0.5, 0.42, 0.006), 0); shirt = L.obj_from_bm(bm, 'MeinStoff', [cloth_m[1]]); shirt.location = (0.2, -1.3, 0.765)
+bm = bmesh.new(); L.bm_cyl(bm, (0, 0, 0), 0.002, 0.002, 0.09, 6, 0); nd = L.obj_from_bm(bm, 'Nadel', [M['iron']]); nd.location = (0.26, -1.15, 0.77)
+L.drv(nd, 'location', '0.77-0.02*abs(sin(frame*1.6))*(frame<112)', 2)
+bm = bmesh.new(); L.bm_box(bm, (0, 0, 0), (0.5, 0.42, 0.006), 0); shirt = L.obj_from_bm(bm, 'MeinStoff', [cloth_m[1]]); shirt.location = (0.2, -1.3, 0.796)
 L.drv(shirt, 'location', '0.2+((frame*0.004)%0.06)*(frame<112)', 0)
-lab = L.text_plane(os.path.join(T, 'etikett.png'), 0.09, (0.05, -1.38, 0.77), rot=(0, 0, 0.1), name='Etikett', rough=0.7)
+lab = L.text_plane(os.path.join(T, 'etikett.png'), 0.09, (0.05, -1.38, 0.8), rot=(0, 0, 0.1), name='Etikett', rough=0.7)
 # Neonröhren
 tube_m = L.mat_emit('Neon', (0.85, 0.95, 1.0), 6)
 tubes = []
@@ -133,7 +147,8 @@ keys = [(1, E, (0.22, -1.15, 0.8)), (30, E + Vector((0, 0.03, 0)), (0.18, -1.2, 
         (46, E + Vector((0.05, 0, 0.05)), (-3, 6, 1.6)), (62, E + Vector((0.1, 0, 0.08)), (2.0, 2.8, 2.4)),
         (92, E + Vector((0.1, 0.05, 0.1)), (2.0, 2.8, 1.7)), (CRASH - 4, E + Vector((0.05, 0.05, 0.12)), (0.5, 2, 3.1)),
         (CRASH + 4, E + Vector((-0.2, -0.3, -0.3)), (0.0, 1.0, 3.2), 18), (CRASH + 10, (0.0, -2.4, 0.25), (0.3, 0.5, 0.6), 75),
-        (CRASH + 18, (0.0, -2.45, 0.2), (0.4, 0.0, 0.3), 82), (170, (0.0, -2.45, 0.22), (0.2, -1.3, 0.05), 60), (230, (0.0, -2.44, 0.22), (0.2, -1.3, 0.06), 58)]
+        (CRASH + 18, (0.0, -2.45, 0.2), (0.4, 0.0, 0.3), 70), (150, (0.0, -2.45, 0.22), (0.5, 1.5, 0.45), 16),
+        (170, (0.0, -2.45, 0.23), (0.6, 2.0, 0.55), 9), (230, (0.0, -2.44, 0.23), (0.62, 2.1, 0.56), 8)]
 L.cam_path(c, keys, sway=0.008)
 for fc in L._fcurves(c.animation_data.action):
     if fc.data_path in ('rotation_euler', 'location'):
@@ -157,49 +172,39 @@ ob, top = L.chimney_stack(OX - 55, 70, 42)                    # alter Schlot zwi
 stone = L.mat_simple('Statuenstein', (0.36, 0.34, 0.3), rough=0.75, noise=0.35, noise_scale=12)
 bm = bmesh.new(); L.bm_box(bm, (OX, 12, 0.75), (1.6, 1.6, 1.5), 0); L.bm_box(bm, (OX, 12, 1.55), (1.3, 1.3, 0.1), 0); L.obj_from_bm(bm, 'Sockel', [stone])
 def statue(base, k=1.85):
-    """Stehende Figur im langen Mantel mit Vollbart – Metaball-Skulptur (weich verschmolzen wie gehauener Stein)."""
-    mb = bpy.data.metaballs.new('Statue_mb'); mb.resolution = 0.03; mb.render_resolution = 0.012; mb.threshold = 0.22
-    from mathutils import Quaternion, Euler
-    def el(t, co, r, size=None, rot=(0, 0, 0), stiff=2.0):
-        e = mb.elements.new(type=t); e.co = Vector(co); e.radius = r; e.stiffness = stiff
-        if size: e.size_x, e.size_y, e.size_z = size
-        e.rotation = Euler(rot).to_quaternion()
-    el('ELLIPSOID', (0, 0, 0.7), 0.42, (0.72, 0.55, 1.3)); el('ELLIPSOID', (0, 0, 0.32), 0.4, (0.9, 0.7, 0.75))                     # Mantelschoß
-    for sx in (-1, 1): el('CAPSULE', (sx * 0.1, 0.0, 0.12), 0.1, (0.1, 1, 1), rot=(0, math.pi / 2, 0))   # Beine unten
-    for sx in (-1, 1): el('ELLIPSOID', (sx * 0.1, 0.08, 0.03), 0.12, (0.6, 1.2, 0.4))                    # Schuhe
-    el('ELLIPSOID', (0, 0, 1.22), 0.34, (0.82, 0.6, 0.95))                       # Brust
-    el('CAPSULE', (0, 0, 1.46), 0.13, (0.2, 1, 1))                               # Schultern
-    for sx in (-1, 1):
-        el('CAPSULE', (sx * 0.27, 0.02, 1.1), 0.08, (0.26, 1, 1), rot=(0, math.pi / 2, 0))  # Arme
-        el('BALL', (sx * 0.27, 0.05, 0.8), 0.075)                                 # Hände
-    el('CAPSULE', (0, 0.06, 1.3), 0.045, (0.2, 1, 1), rot=(0, math.pi / 2, 0), stiff=1.0)  # Knopfleiste
-    el('BALL', (0, 0, 1.58), 0.075)                                              # Hals
-    el('ELLIPSOID', (0, 0, 1.74), 0.17, (0.85, 0.95, 1.1))                       # Kopf
-    el('ELLIPSOID', (0, 0.07, 1.6), 0.12, (0.95, 0.65, 1.15))                    # Vollbart
-    el('ELLIPSOID', (0, -0.02, 1.8), 0.14, (0.95, 0.95, 0.6))                    # Haar
-    for sx in (-1, 1): el('ELLIPSOID', (sx * 0.12, 0.17, 1.38), 0.06, (0.9, 0.3, 1.6), rot=(0, sx * 0.3, 0), stiff=1.0)  # Revers
-    ob = bpy.data.objects.new('Engels_Statue', mb); L.link(ob); mb.materials.append(stone)
-    ob.location = base; ob.scale = (k, k, k); ob.rotation_euler.z = PI
-    return ob
+    """Stehende Figur im langen Gehrock mit Vollbart, ganz aus Sandstein (gleicher Figurenbau wie die Menschen, aber Stein)."""
+    import people as P
+    body, legs, arms = P.human('EngelsStatue', 1.0, hat='top', beard=2, coat=(0.3, 0.3, 0.3), seed=7)
+    allobs = [body] + [o for o in body.children_recursive]
+    for o in list(allobs):
+        if o.name.endswith('_zylinder'):                       # Statue barhäuptig
+            allobs.remove(o); bpy.data.objects.remove(o)
+    for o in allobs:
+        if o.type != 'MESH': continue
+        for i in range(len(o.data.materials)): o.data.materials[i] = stone
+    for side, arm in arms: arm.rotation_euler = (0.06, side * 0.05, 0)
+    for side, leg in legs: leg.rotation_euler = (0, side * 0.03, 0)
+    body.scale = (k, k, k); body.location = (base[0], base[1], base[2] + 0.92 * k); body.rotation_euler.z = PI
+    return body
 st = statue((OX, 12, 1.6))
 plaque = L.text_plane(os.path.join(T, 'plakette.png'), 0.9, (OX, 12 - 0.81, 0.85), rot=(PI / 2, 0, 0), name='Plakette', rough=0.4)
 # Bäume, Bänke, Passanten mit Handys, Tauben
 fol = L.mat_foliage('Platanen')
+import arch as A
 for i in range(10):
     x, y = OX + rr.uniform(-22, 22), rr.uniform(-10, 35)
     if abs(x - OX) < 5 and abs(y - 12) < 6: continue
-    bm = bmesh.new(); L.bm_cyl(bm, (x, y, 0), 0.18, 0.12, 4.0, 8, 0); L.obj_from_bm(bm, f'Stamm{i}', [M['wood']])
-    bpy.ops.mesh.primitive_ico_sphere_add(radius=2.4, subdivisions=2, location=(x, y, 5.4)); tr = bpy.context.object; tr.data.materials.append(fol); tr.scale = (1, 1, 0.8)
+    A.tree(x, y, h=rr.uniform(8, 11), seed=40 + i, name=f'Platane{i}', foliage=fol)
 for i in range(24):
     p0 = (OX + rr.uniform(-25, 25), rr.uniform(-12, 40), 0); ang = rr.uniform(0, 2 * PI); dist = rr.uniform(10, 22)
     p1 = (p0[0] + dist * math.cos(ang), p0[1] + dist * math.sin(ang), 0)
     w = L.walker(p0, p1, 300, 520, hat=None, name=f'Passant{i}', phase=rr.uniform(0, 6), female=rr.random() < 0.5,
-                 coat=rr.choice([(0.05, 0.05, 0.06), (0.15, 0.03, 0.03), (0.04, 0.07, 0.12), (0.2, 0.18, 0.15), (0.3, 0.28, 0.25)]))
-    if i % 3 == 0:
-        bm = bmesh.new(); L.bm_box(bm, (0, 0, 0), (0.075, 0.01, 0.15), 0)
-        ph = L.obj_from_bm(bm, f'Handy{i}', [L.mat_emit('Display', (0.6, 0.75, 1.0), 2.5)]); ph.parent = w; ph.location = (0.12, 0.28, 0.42); ph.rotation_euler = (1.0, 0, 0)
-        for ch in w.children:
-            if '_arm1' in ch.name: ch.driver_remove('rotation_euler', 0); ch.rotation_euler.x = 1.2
+                 coat=rr.choice([(0.05, 0.05, 0.06), (0.15, 0.03, 0.03), (0.04, 0.07, 0.12), (0.2, 0.18, 0.15), (0.3, 0.28, 0.25)]),
+                 hold=(1,) if i % 3 == 0 else (), amp=0.7 if i % 3 == 0 else 1.0)
+    if i % 3 == 0:                                            # Blick aufs Handy: Unterarm angewinkelt, Gerät in der Hand
+        bm = bmesh.new(); L.bm_box(bm, (0, 0, 0), (0.072, 0.008, 0.15), 0)
+        ph = L.obj_from_bm(bm, f'Handy{i}', [L.mat_emit('Display', (0.6, 0.75, 1.0), 2.5)]); ph.parent = w
+        ph.location = (0.09, 0.36, 0.27); ph.rotation_euler = (-0.75, 0, 0.1)
 L.sun((48, 0, 140), energy=1.6, color=(0.95, 0.96, 1.0), angle=8, name='Bewoelkt')
 L.fog_box((OX, 20, 20), (220, 220, 40), density=0.004, color=(0.8, 0.82, 0.86), name='Dunst')
 c = L.camera(lens=24, name='c41'); cams['c41'] = c

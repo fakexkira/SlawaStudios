@@ -89,6 +89,20 @@ L.obj_from_bm(bm, 'Pumpe', [M['iron']])
 bm = bmesh.new(); L.bm_box(bm, (0, -0.45, 0), (0.05, 0.9, 0.05), 0); hd = L.obj_from_bm(bm, 'Pumpenschwengel', [M['iron']])
 hd.location = (66.5, -SH + 1.0, 1.6); hd.rotation_euler = (0.35, 0, 0)
 
+# ---------------------------------------------------------------- Alltagsdinge
+import arch as A
+YW = SH - 0.38
+spots = [(4.5, YW, 0.3, 'barrel'), (5.3, YW, 1.1, 'barrel'), (5.0, YW - 0.55, 0.2, 'bucket'), (22.5, YW, 0.1, 'crate'),
+         (23.4, YW, 0.4, 'sack', 0.12), (27.0, 2.1, 0.08, 'cart'), (18.0, 0.6, 0.4, 'litter'), (31.0, -0.8, 1.2, 'litter'),
+         (44.0, 1.2, 0.3, 'dung'), (52.0, -1.0, 2.0, 'dung'), (49.5, -YW, 0.0, 'barrel'), (50.3, -YW, 0.9, 'crate'),
+         (55.0, YW, 0.2, 'washtub'), (55.0, YW - 0.6, 0.0, 'bucket'), (60.0, -2.2, -0.15, 'cart'), (62.0, 0.4, 0.7, 'litter'),
+         (71.0, YW, 0.5, 'barrel'), (72.0, -YW, 0.2, 'crate'), (78.0, 1.6, 0.4, 'dung'), (85.0, -YW, 0.3, 'sack', 0.12),
+         (88.0, YW, 0.1, 'barrel'), (92.0, 0.2, 1.4, 'litter'), (13.5, 1.4, 0.6, 'litter'), (40.0, 2.6, 0.2, 'litter')]
+A.clutter(5, spots)
+A.washing_line((19.0, -SH, 5.6), (20.2, SH, 5.3), n=7, seed=1)
+A.washing_line((57.0, -SH, 5.2), (56.2, SH, 5.5), n=6, seed=2)
+A.washing_line((83.0, -SH, 5.4), (84.0, SH, 5.1), n=5, seed=3)
+
 # ---------------------------------------------------------------- Menschen
 rr = random.Random(11)
 for i in range(34):
@@ -97,16 +111,12 @@ for i in range(34):
     L.walker((x0, y), (x0 + spd * 1300, y + rr.uniform(-0.6, 0.6)), -200, 1100, hat=rr.choice(['cap', 'cap', 'shawl', 'cap']),
              child=rr.random() < 0.28, female=rr.random() < 0.4, name=f'Arbeiter{i}', phase=rr.uniform(0, 6),
              coat=(rr.uniform(0.02, 0.06), rr.uniform(0.02, 0.05), rr.uniform(0.02, 0.045)))
-eng = L.walker((46.2, SH - 1.65), (46.2, SH - 1.66), 0, 10, hat='top', name='Engels', coat=(0.13, 0.11, 0.085), amp=0.0)
+eng = L.walker((46.2, SH - 1.65), (46.2, SH - 1.66), 0, 10, hat='top', name='Engels', coat=(0.13, 0.11, 0.085), amp=0.0, beard=0,
+               hair=(0.09, 0.06, 0.035), hold=(-1, 1))
 eng.rotation_euler = (0, 0, math.radians(200))
-arm = bpy.data.objects['Engels_arm1']; arm.driver_remove('rotation_euler', 0)
-L.drv(arm, 'rotation_euler', '-1.05+0.06*sin(frame*0.55)*sin(frame*0.21)', 0)
-arm2 = bpy.data.objects['Engels_arm-1']; arm2.driver_remove('rotation_euler', 0); arm2.rotation_euler = (-0.95, 0, 0.25)
 note = L.mat_simple('Notizbuch', (0.75, 0.72, 0.62), rough=0.6)
-bpy.ops.mesh.primitive_cube_add(size=1); nb = bpy.context.object; nb.scale = (0.16, 0.11, 0.012); nb.data.materials.append(note)
-nb.parent = eng; nb.location = (0.02, 0.36, 0.22); nb.rotation_euler = (0.5, 0, 0)
-bm = bmesh.new(); L.bm_cyl(bm, (0, 0, 0), 0.012, 0.012, 0.95, 8, 0); stick = L.obj_from_bm(bm, 'Stock', [M['iron']])
-stick.parent = eng; stick.location = (-0.32, 0.12, -0.92)
+bpy.ops.mesh.primitive_cube_add(size=1); nb = bpy.context.object; nb.scale = (0.17, 0.12, 0.012); nb.data.materials.append(note)
+nb.parent = eng; nb.location = (0.0, 0.33, 0.27); nb.rotation_euler = (0.55, 0, 0)
 
 # ---------------------------------------------------------------- Licht + Luft
 L.sun((82, 0, -60), energy=2.2, color=(1.0, 0.62, 0.38), angle=4)

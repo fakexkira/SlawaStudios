@@ -330,9 +330,9 @@ def mats():
         slate=mat_slate(),
         iron=mat_simple('Eisen', (0.03, 0.03, 0.03), rough=0.45, metal=0.9, noise=0.5),
         wood=mat_wood('Holz'),
-        cobble=mat_cobble(),
-        flag=mat_simple('Gehweg', (0.11, 0.1, 0.09), rough=0.4, noise=0.7, noise_scale=1.5),
-        lamp=mat_simple('Lampe', (0.3, 0.2, 0.1), rough=0.3, emit=(1.0, 0.5, 0.18), emit_str=9),
+        cobble=__import__('arch').mat_setts(),
+        flag=__import__('arch').mat_flags(),
+        lamp=mat_simple('Lampe', (0.3, 0.2, 0.1), rough=0.3, emit=(1.0, 0.42, 0.12), emit_str=1.6),
         cloth=mat_simple('Stoff', (0.03, 0.028, 0.026), rough=0.95, noise=0.4, noise_scale=30),
         skin=mat_simple('Haut', (0.32, 0.22, 0.17), rough=0.6),
     )
@@ -725,9 +725,9 @@ def rain(center, size, count=3000, speed=9.0, length=0.45, strength=0.6, name='R
     H = size[2]
     for i in range(count):
         x = rr.uniform(-size[0] / 2, size[0] / 2); y = rr.uniform(-size[1] / 2, size[1] / 2); z = rr.uniform(0, 2 * H)
-        vs = [bm.verts.new((x - 0.004, y, z)), bm.verts.new((x + 0.004, y, z)), bm.verts.new((x + 0.004, y + 0.03, z + length)), bm.verts.new((x - 0.004, y + 0.03, z + length))]
+        vs = [bm.verts.new((x - 0.0016, y, z)), bm.verts.new((x + 0.0016, y, z)), bm.verts.new((x + 0.0016, y + 0.03, z + length)), bm.verts.new((x - 0.0016, y + 0.03, z + length))]
         bm.faces.new(vs)
-    m = mat_simple(name + '_m', (0.3, 0.32, 0.34), rough=0.35, emit=(0.55, 0.58, 0.62), emit_str=strength)
+    m = mat_simple(name + '_m', (0.3, 0.32, 0.34), rough=0.35, emit=(0.55, 0.58, 0.62), emit_str=strength * 0.6)
     ob = obj_from_bm(bm, name, [m])
     ob.location = (center[0], center[1], center[2])
     drv(ob, 'location', f'{center[2] - H:.3f}-((frame*{speed / 24:.4f}) % {H:.3f})', 2)
@@ -919,10 +919,16 @@ def run_clips(CLIPS, cams):
     import sys
     args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     sc = bpy.context.scene
+    bake_modifiers()
     if args and args[0] == 'stills':   # stills c08 1 c09 300 ...
         for i in range(1, len(args) - 1, 2):
             name, f = args[i], int(args[i + 1]); sc.camera = cams[name]
             still(f'/tmp/claude-0/s/880449286303/scratchpad/{name}_{f}.png', f)
+        return
+    if args and args[0] == 'trans':   # v4: Übergangsframes (Kamera zeitgerafft, Welt in Echtzeit) für die genannten Clips
+        for n in (args[1:] or list(CLIPS)):
+            a, b, c = CLIPS[n]
+            render_transition(n, a, b, cams[n])
         return
     if args and args[0] == 'still':
         name, f = args[1], int(args[2]); sc.camera = cams[name]
@@ -980,3 +986,199 @@ def instance(src, loc, rot_z=0.0, scale=1.0, name=None):
     ob = bpy.data.objects.new(name or src.name + '_i', src.data)
     ob.location = loc; ob.rotation_euler = (0, 0, rot_z); ob.scale = (scale, scale, scale)
     link(ob); return ob
+
+
+# ================================================================ v4: detaillierte Modelle (überschreiben die einfachen Varianten)
+from people import walker, sleeper  # noqa: E402,F811
+from arch import terraced_house, row, gas_lamp, chimney_stack  # noqa: E402,F811
+
+
+
+def trans_len(a, b):
+    """Dauer des Übergangs in Frames aus der Länge der Kamerafahrt (1,6 – 2,6 s)."""
+    sec = max(1.6, min(2.6, (b - a) / 24.0 / 2.4))
+    return int(round(sec * 24))
+
+
+def _ease_out(u, p=2.0):
+    return 1 - (1 - u) ** p
+
+
+def render_transition(name, a, b, cam, outdir=None):
+    """Rendert die Kamerafahrt a..b zeitgerafft in N Frames (sanft auslaufend); Szene läuft in Echtzeit (b-N+1..b).
+    Kopfwippen/Wackeln werden für die Fahrt abgeschaltet (sonst durch die Raffung hektisch) und zum Ende hin
+    weich wieder eingeblendet -> letzter Frame = exakt die Standbild-Pose. Bewegungsunschärfe aus der echten Kamerabewegung."""
+    from mathutils import Quaternion
+    outdir = outdir or _os.environ.get('TRANS_DIR', '/home/user/render/v4t')
+    sc = bpy.context.scene
+    sc.camera = cam
+    N = trans_len(a, b)
+    f0 = b - N + 1
+    fcs = _fcurves(cam.animation_data.action) if cam.animation_data and cam.animation_data.action else []
+    sc.frame_set(b)
+    full_b = cam.matrix_world.copy()
+    for fc in fcs:
+        for m in fc.modifiers: m.mute = True
+    sc.frame_set(b)
+    smooth_b = cam.matrix_world.copy()
+    lb_f, qb_f, _ = full_b.decompose(); lb_s, qb_s, _ = smooth_b.decompose()
+    dq = qb_f @ qb_s.inverted(); dl = lb_f - lb_s
+    mats_, lens_ = [], []
+    for i in range(N):
+        u = i / (N - 1)
+        t = a + (b - a) * _ease_out(u)
+        fi = int(math.floor(t)); fr = t - fi
+        sc.frame_set(fi, subframe=fr)
+        loc, q, _s = cam.matrix_world.decompose()
+        w = u * u * (3 - 2 * u)                       # Wackel-Offset der Endpose weich einblenden
+        q = Quaternion((1, 0, 0, 0)).slerp(dq, w) @ q
+        mats_.append((loc + dl * w, q)); lens_.append(cam.data.lens)
+    cam.animation_data_clear()
+    if cam.data.animation_data: cam.data.animation_data_clear()
+    cam.rotation_mode = 'QUATERNION'
+    prev = None
+    for i in range(N):
+        loc, q = mats_[i]
+        q = q.copy()
+        if prev is not None: q.make_compatible(prev)
+        prev = q
+        cam.location = loc; cam.rotation_quaternion = q; cam.data.lens = lens_[i]
+        cam.keyframe_insert('location', frame=f0 + i); cam.keyframe_insert('rotation_quaternion', frame=f0 + i)
+        cam.data.keyframe_insert('lens', frame=f0 + i)
+    for fc in _fcurves(cam.animation_data.action):
+        for kp in fc.keyframe_points: kp.interpolation = 'LINEAR'
+    try:
+        sc.render.use_motion_blur = _os.environ.get('MB', '1') == '1'; sc.render.motion_blur_shutter = 0.5
+        sc.eevee.motion_blur_steps = 1
+    except Exception as ex:
+        print('mblur', ex)
+    d = _os.path.join(outdir, name); _os.makedirs(d, exist_ok=True)
+    import json
+    json.dump({'N': N, 'f0': f0, 'a': a, 'b': b}, open(_os.path.join(d, 'info.json'), 'w'))
+    for i in range(N):
+        fp = _os.path.join(d, f'{i:04d}.png')
+        if _os.path.exists(fp) and _os.path.getsize(fp) > 0: continue
+        sc.frame_set(f0 + i); sc.render.filepath = fp
+        bpy.ops.render.render(write_still=True)
+
+
+
+BAKE_TYPES = {'SUBSURF', 'SOLIDIFY', 'BEVEL', 'SKIN', 'MIRROR', 'TRIANGULATE', 'WELD', 'DISPLACE', 'SMOOTH'}
+
+
+def lod_subsurf(step=12):
+    """Detailstufe nach Kameraabstand: was nie näher als ~10 m an eine Kamera kommt, braucht keine 2. Unterteilung."""
+    sc = bpy.context.scene
+    cams = [o for o in sc.objects if o.type == 'CAMERA']
+    tgt = [o for o in sc.objects if o.type == 'MESH' and any(m.type == 'SUBSURF' and m.render_levels > 0 for m in o.modifiers)]
+    if not cams or not tgt: return
+    f0 = sc.frame_current
+    dmin = {o.name: 1e9 for o in tgt}
+    moving = [o for o in tgt if o.animation_data or (o.parent and o.parent.animation_data)
+              or any(p.animation_data for p in _parents(o))]
+    static = [o for o in tgt if o not in moving]
+    spos = {o.name: o.matrix_world.translation.copy() for o in static}
+    for f in range(sc.frame_start, sc.frame_end + 1, step):
+        sc.frame_set(f)
+        cps = [c.matrix_world.translation.copy() for c in cams]
+        for o in moving:
+            p = o.matrix_world.translation
+            d = min((p - c).length for c in cps)
+            if d < dmin[o.name]: dmin[o.name] = d
+        for o in static:
+            d = min((spos[o.name] - c).length for c in cps)
+            if d < dmin[o.name]: dmin[o.name] = d
+    sc.frame_set(f0)
+    n = 0
+    for o in tgt:
+        d = dmin[o.name] - max(o.dimensions) * 0.5
+        for m in o.modifiers:
+            if m.type != 'SUBSURF': continue
+            if d > 25: nl = 0
+            elif d > 9: nl = min(m.render_levels, 1)
+            else: continue
+            if nl < m.render_levels: m.render_levels = nl; n += 1
+    print('lod_subsurf reduced', n, 'of', len(tgt))
+
+
+def _parents(o):
+    r = []
+    while o.parent: o = o.parent; r.append(o)
+    return r
+
+
+def bake_modifiers():
+    """Wendet starre Modifikatoren einmalig an (Renderstufe) -> kein Neuberechnen bei jedem Renderaufruf."""
+    lod_subsurf()
+    dg = bpy.context.evaluated_depsgraph_get()
+    obs = [o for o in bpy.context.scene.objects if o.type == 'MESH' and o.modifiers
+           and all(m.type in BAKE_TYPES for m in o.modifiers)]
+    for o in obs:
+        for m in o.modifiers:
+            if m.type == 'SUBSURF': m.levels = m.render_levels
+    dg.update()
+    done = {}
+    for o in obs:
+        ev = o.evaluated_get(dg)
+        me = bpy.data.meshes.new_from_object(ev, preserve_all_data_layers=False, depsgraph=dg)
+        o.modifiers.clear()
+        o.data = me
+    print('bake_modifiers', len(obs))
+    merge_static_children()
+
+
+def _is_static(o):
+    if o.animation_data and (o.animation_data.action or len(o.animation_data.drivers)): return False
+    if o.constraints: return False
+    if o.data.animation_data: return False
+    if o.data.shape_keys: return False
+    return True
+
+
+def merge_static_children():
+    """Hängt starre Mesh-Kinder (ohne eigene Animation) in das Eltern-Mesh ein -> weniger Objekte, schnelleres Rendern."""
+    sc = bpy.context.scene
+    used = set()
+    for o in sc.objects:          # Objekte, auf die Treiber/Constraints zeigen, nicht verschmelzen
+        for c in o.constraints:
+            t = getattr(c, 'target', None)
+            if t: used.add(t.name)
+        ad = o.animation_data
+        if ad:
+            for d in ad.drivers:
+                for v in d.driver.variables:
+                    for t in v.targets:
+                        if t.id: used.add(t.id.name)
+    n = 0
+    def depth(o):
+        k = 0
+        while o.parent: o = o.parent; k += 1
+        return k
+    cand = [o for o in sc.objects if o.type == 'MESH' and o.parent and o.parent.type == 'MESH' and not o.modifiers
+            and not o.parent.modifiers and _is_static(o) and o.name not in used and not o.hide_render and not o.children
+            and o.data.users == 1 and o.parent.data.users == 1]
+    changed = True
+    while changed:
+        changed = False
+        for o in sorted([o for o in sc.objects if o.type == 'MESH' and o.parent and o.parent.type == 'MESH'], key=depth, reverse=True):
+            if o.children or o.modifiers or o.parent.modifiers or not _is_static(o) or o.name in used or o.hide_render: continue
+            if o.data.users != 1 or o.parent.data.users != 1: continue
+            P = o.parent
+            bm = bmesh.new(); bm.from_mesh(P.data)
+            pm = list(P.data.materials)
+            remap = []
+            for m in o.data.materials:
+                if m in pm: remap.append(pm.index(m))
+                else: P.data.materials.append(m); pm.append(m); remap.append(len(pm) - 1)
+            b2 = bmesh.new(); b2.from_mesh(o.data)
+            T = P.matrix_world.inverted() @ o.matrix_world
+            b2.transform(T)
+            if T.determinant() < 0: bmesh.ops.reverse_faces(b2, faces=b2.faces[:])
+            for f in b2.faces: f.material_index = remap[f.material_index] if remap else 0
+            tmp = bpy.data.meshes.new('tmp'); b2.to_mesh(tmp); b2.free()
+            bm.from_mesh(tmp); bpy.data.meshes.remove(tmp)
+            bm.to_mesh(P.data); bm.free()
+            bpy.data.objects.remove(o)
+            n += 1; changed = True
+            break
+    print('merged', n)
