@@ -238,6 +238,16 @@ if __name__ == '__main__':
     if sys.argv[1:2] == ['stills']:                             # nur Standbilder (Layout-Test)
         for e in plan: still_graded(e['clip']).save(os.path.join(OUT, f"s{e['nn']:02d}.jpg"), quality=88, optimize=True, progressive=True)
         sys.exit(0)
+    if sys.argv[1:2] == ['ready']:                              # alles bauen, wofür beide HQ-Standbilder vorliegen
+        skip = set(int(a) for a in sys.argv[2:])
+        for k, e in enumerate(plan):
+            prev = plan[k - 1]['clip'] if k else None
+            need = [e['clip']] + ([prev] if prev else [])
+            if e['nn'] in skip or not all(os.path.exists(os.path.join(HQ, c + '.png')) for c in need): continue
+            js = os.path.join(OUT, f"t{e['nn']:02d}.json")
+            if os.path.exists(js) and all(os.path.getmtime(js) > os.path.getmtime(os.path.join(HQ, c + '.png')) for c in need): continue
+            build(e['nn'], e['clip'], prev, e['style'])
+        sys.exit(0)
     want = set(int(a) for a in sys.argv[1:])
     for k, e in enumerate(plan):
         if want and e['nn'] not in want: continue

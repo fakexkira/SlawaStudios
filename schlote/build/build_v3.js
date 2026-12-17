@@ -128,9 +128,9 @@ function quote(d) {
   const L = d.side !== 'R', x = L ? 0.5 : W - 0.5 - 6.2;
   P(HUD(L ? 'grad_L.png' : 'grad_R.png'), { name: 'seite_verlauf', x: L ? 0 : W - 7.6, y: 0, w: 7.6, h: H }, 'fade', 0, { dur: 300 });
   R({ name: 'zitat_block', x, y: 1.2, w: 6.2, h: 4.05, fill: { color: COL.blk, transparency: 10 } }, 'wipe', 200, { dur: 280 });
-  T('„', { name: 'zitat_zeichen', x: x + 0.25, y: 1.0, w: 1.4, h: 1.6, fontFace: F.D, fontSize: 150, color: COL.red }, 'slam', 380, { dur: 240 });
+  T('„', { name: 'zitat_zeichen', x: x + 0.25, y: 0.55, w: 1.4, h: 1.45, fontFace: F.D, fontSize: 150, color: COL.red }, 'slam', 380, { dur: 240 });
   const q = d.quote.t.replace(/^„|“$/g, '');
-  T(q, { name: 'zitat', x: x + 0.35, y: 2.15, w: 5.5, h: 2.45, fontFace: F.S, italic: true, fontSize: q.length > 120 ? 20 : 30, valign: 'middle' }, 'fade', 520, { dur: 600 });
+  T(q, { name: 'zitat', x: x + 0.35, y: 2.95, w: 5.5, h: 1.7, fontFace: F.S, italic: true, fontSize: q.length > 120 ? 21 : 32, valign: 'top' }, 'fade', 520, { dur: 600 });
   T(d.quote.a, { name: 'zitat_autor', x: x + 0.35, y: 4.72, w: 5.5, h: 0.35, fontFace: F.MB, fontSize: 8.5, color: COL.red, charSpacing: 2, valign: 'bottom' }, 'fade', 900);
 }
 
