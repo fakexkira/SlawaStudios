@@ -216,7 +216,7 @@ module.exports = [
     src: 'Zahlen nach GEO Epoche „Das Prinzip Krupp“ (1873 und 1914 gerundet).',
     notes: `[SPRECHER C]
 „Jetzt zu den Unternehmern – und zu einem der berühmtesten: Alfred Krupp aus Essen. Die Firma wurde 1811 von seinem Vater gegründet. Als der Vater 1826 stirbt, ist sie fast pleite, und Alfred, 14 Jahre alt, übernimmt.“
-„Jede Säule hier steht für die Zahl der Beschäftigten: 1855 gerade einmal 704, 1863 über 4.000, 1873 rund 12.000, 1900 über 27.000 – und 1914 fast 70.000.“
+„Jede Säule hier steht für die Zahl der Beschäftigten: 1855 gerade einmal 704, 1868 schon 4.229, 1873 rund 12.000, 1900 über 27.000 – und 1914 fast 70.000.“
 „Groß gemacht haben Krupp nahtlose Radreifen für Eisenbahnen – daher die drei Ringe im Firmenzeichen – und Kanonen. Krupp wird zur Waffenschmiede des Reiches. Aber auch Krupp gerät in Krisen: Nach dem Börsenkrach von 1873 muss ihn ein Bankenkonsortium mit 30 Millionen Mark retten.“` },
   { clip: 'c33', sp: 'C', chap: III, place: 'KOLONIE CRONENBERG · ESSEN', time: 'UM 1890', sub: 'Gärten, Konsum, Schule. Und am Brett: die Hausordnung.', quest: Q2,
     stats: [['KRUPP GIBT', 'Werkswohnungen, Krankenkasse, Rente, Konsumläden, Schulen, Krankenhaus.'], ['KRUPP VERLANGT', 'Treue zur Firma. Keine Gewerkschaft. Wer streikt, fliegt – samt Wohnung.'], ['80 %', 'der Bewohner von Krupp-Siedlungen wählen 1893 nationalliberal.']], side: 'R',

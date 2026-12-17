@@ -12,3 +12,6 @@ build/raw_fetch*.out
 build/deck_v2_*
 build/qa2/
 **/__pycache__/
+build/v3/
+build/deck_v3_*
+build/sprechzettel_v3.*
