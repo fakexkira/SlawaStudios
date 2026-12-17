@@ -930,6 +930,18 @@ def run_clips(CLIPS, cams):
             a, b, c = CLIPS[n]
             render_transition(n, a, b, cams[n])
         return
+    if args and args[0] == 'pick':     # Debug: pick clip frame u v [u v ...] (u, v in 0..1 von oben links) -> Objektname
+        from bpy_extras.view3d_utils import region_2d_to_vector_3d  # noqa: F401  (nur Verfügbarkeit)
+        name, f = args[1], int(args[2]); sc.camera = cams[name]; sc.frame_set(f)
+        cam = sc.camera; dg = bpy.context.evaluated_depsgraph_get()
+        fr = [cam.matrix_world @ v for v in cam.data.view_frame(scene=sc)]   # tr, br, bl, tl
+        o = cam.matrix_world.translation
+        for i in range(3, len(args) - 1, 2):
+            u, v = float(args[i]), float(args[i + 1])
+            top = fr[3].lerp(fr[0], u); bot = fr[2].lerp(fr[1], u); p = top.lerp(bot, v)
+            hit, loc, nor, idx, ob, mw = sc.ray_cast(dg, o, (p - o).normalized())
+            print('PICK', u, v, ob.name if ob else None, tuple(round(c, 2) for c in loc) if hit else None)
+        return
     if args and args[0] == 'still':
         name, f = args[1], int(args[2]); sc.camera = cams[name]
         out = args[3] if len(args) > 3 else f'/tmp/claude-0/s/880449286303/scratchpad/{name}_{f}.png'

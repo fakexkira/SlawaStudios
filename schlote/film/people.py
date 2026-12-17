@@ -460,13 +460,7 @@ def human(name, s=1.0, hat='cap', female=False, child=False, coat=(0.03, 0.028, 
                   ((0, -0.01 * s, -0.28 * s), (0.052 * s, 0.055 * s)), ((-side * 0.03 * s, 0.13 * s, -0.27 * s), (0.047 * s, 0.047 * s)),
                   ((-side * 0.055 * s, 0.25 * s, -0.235 * s), (0.042 * s, 0.04 * s)), ((-side * 0.06 * s, 0.29 * s, -0.225 * s), (0.038 * s, 0.035 * s))]
         arm = tube_obj(f'{name}_arm{side}', [c for c, r in ch], [r for c, r in ch], [mc], seg=14)
-        bm = bmesh.new()
-        e = bmesh.ops.create_uvsphere(bm, u_segments=14, v_segments=10, radius=1.0)
-        for v in e['verts']:
-            v.co = Vector((v.co.x * 0.022 * s, v.co.y * 0.045 * s, v.co.z * 0.07 * s))
-        e = bmesh.ops.create_uvsphere(bm, u_segments=8, v_segments=6, radius=1.0)    # Daumen
-        for v in e['verts']:
-            v.co = Vector((v.co.x * 0.012 * s - side * 0.006 * s, v.co.y * 0.014 * s + 0.035 * s, v.co.z * 0.035 * s + 0.01 * s))
+        bm = hand_bm(s, side)
         hand = mesh_ob(f'{name}_hand{side}', bm, [msk], sub=1); hand.parent = arm
         hand.location = (side * 0.004 * s, 0.032 * s, -0.615 * s); hand.rotation_euler = (0.15, 0, 0)
         if side in hold:
@@ -520,6 +514,26 @@ def walker(p0, p1, f0, f1, hat='cap', child=False, coat=(0.03, 0.028, 0.026), na
         else:
             arm.rotation_euler = (0.08, side * 0.07, side * -0.05)
     return body
+
+
+def hand_bm(s=1.0, side=1, flat=False):
+    """Hand: Handteller + vier Finger (leicht gekrümmt) + Daumen. Lokal: Breite y, Dicke x, Finger nach -z.
+    flat=True: auf einer Fläche liegend (Finger nach +x, Handrücken oben)."""
+    bm = bmesh.new()
+    def blob(c, r, u=12, w=8):
+        e = bmesh.ops.create_uvsphere(bm, u_segments=u, v_segments=w, radius=1.0)
+        for v in e['verts']:
+            v.co = Vector((c[0] + v.co.x * r[0], c[1] + v.co.y * r[1], c[2] + v.co.z * r[2])) * s
+    blob((0, 0, -0.005), (0.015, 0.041, 0.046), 14, 10)                      # Handteller
+    for i, (L, dz) in enumerate(((0.03, 0.006), (0.037, 0.0), (0.04, 0.0), (0.036, 0.003))):   # kleiner Finger .. Zeigefinger
+        y = -0.03 + 0.02 * i
+        blob((0.004, y, -0.044 - L * 0.85 + dz), (0.0085, 0.0088, L), 8, 6)
+    blob((-side * 0.006, 0.038, 0.002), (0.011, 0.012, 0.034), 8, 6)       # Daumen
+    if flat:
+        for v in bm.verts:
+            x, y, z = v.co
+            v.co = Vector((-z, y, x))
+    return bm
 
 
 # ---------------------------------------------------------------- Schlafende unter Decken
@@ -593,12 +607,13 @@ def sleeper(x, y, rot=0.0, length=1.7, name='Schlaefer', seed=0, blanket=(0.12, 
     ho = mesh_ob(name + '_haar', hb, [mat_hair(name + '_haarm', rr.choice([(0.03, 0.02, 0.012), (0.06, 0.035, 0.018), (0.015, 0.012, 0.01)]))], sub=1)
     ho.parent = head
     bm = bmesh.new(); e = bmesh.ops.create_uvsphere(bm, u_segments=14, v_segments=8, radius=1)
-    for v in e['verts']: v.co = Vector((v.co.x * 0.15, v.co.y * 0.22, max(v.co.z, -0.3) * 0.05 + 0.015))
-    pil = mesh_ob(name + '_kissen', bm, [mat_cloth(name + '_sack', (0.2, 0.16, 0.1), seed=seed + 1, weave=80)], sub=1)
+    for v in e['verts']:   # Strohsack: prall, unregelmäßig, mit Knautschfalten statt glatter Scheibe
+        lump = 1 + 0.12 * math.sin(v.co.x * 7 + seed) * math.sin(v.co.y * 5 + seed * 0.3)
+        v.co = Vector((v.co.x * 0.14, v.co.y * 0.2, (max(v.co.z, -0.4) + 0.4) * 0.06 * lump))
+    pil = mesh_ob(name + '_kissen', bm, [mat_cloth(name + '_sack', (0.11, 0.085, 0.055), seed=seed + 1, weave=80, dirt=0.6)], sub=1)
     pil.parent = root; pil.location = (hx + 0.02, 0, 0)
     if rr.random() < 0.6:    # Hand auf der Decke
-        bm = bmesh.new(); e = bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=1)
-        for v in e['verts']: v.co = Vector((v.co.x * 0.075, v.co.y * 0.04, v.co.z * 0.018))
+        bm = hand_bm(0.9 if child else 1.0, 1, flat=True)
         hd = mesh_ob(name + '_hand', bm, [mat_skin()], sub=1); hd.parent = root
         hx2 = 0.2 * s; hit = bvh.ray_cast(Vector((hx2, 0.1, 2)), Vector((0, 0, -1)))
         hd.location = (hx2, 0.1, (hit[0].z if hit[0] else 0.15) + 0.05); hd.rotation_euler = (0, 0, rr.uniform(-0.6, 0.6))

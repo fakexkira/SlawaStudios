@@ -3,7 +3,7 @@
 Blender (EEVEE/CPU) stürzt hier nach ~16 Renderaufrufen in einem Prozess ab; jeder Auftrag wird daher
 so oft neu gestartet, bis alle Frames vorliegen (die Szene überspringt fertige Frames).
 Aufruf: python3 render4.py [clip ...]       (ohne Argumente: alle Clips in Folienreihenfolge)
-Umgebung: HQ_W/HQ_S (Standbild, Standard 1920/24), TR_W/TR_S (Fahrt, Standard 960/5)
+Umgebung: ONLY=hq (nur Standbilder), HQ_W/HQ_S (Standbild, Standard 1920/24), TR_W/TR_S (Fahrt, Standard 960/5)
 """
 import os, sys, json, re, subprocess, time, glob
 
@@ -77,5 +77,5 @@ if __name__ == '__main__':
         if os.path.exists(stop): print('STOP'); break
         scene, (a, b, c) = m[clip]
         hq(clip, scene, b)
-        trans(clip, scene)
+        if os.environ.get('ONLY') != 'hq': trans(clip, scene)
     print('FERTIG', flush=True)

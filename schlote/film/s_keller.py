@@ -134,9 +134,9 @@ pw.scale = (1.8, 0.9, 1); pw.data.materials.append(water)
 bpy.ops.mesh.primitive_circle_add(vertices=24, radius=1.0, fill_type='NGON', location=(1.2, -0.7, 0.006)); pw = bpy.context.object
 pw.scale = (0.9, 0.5, 1); pw.data.materials.append(water)
 # Tropfen von der Decke
-drop = L.mat_simple('Tropfen', (0.5, 0.55, 0.6), rough=0.05, emit=(0.4, 0.45, 0.5), emit_str=0.4)
-for i, (x, y) in enumerate(((-0.5, 1.2), (1.4, -0.6), (0.4, 0.2))):
-    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.012, location=(x, y, H)); d = bpy.context.object; d.data.materials.append(drop)
+drop = L.mat_simple('Tropfen', (0.3, 0.33, 0.36), rough=0.05, emit=(0.4, 0.45, 0.5), emit_str=0.08)
+for i, (x, y) in enumerate(((-0.5, 1.2), (1.4, -0.6), (-1.3, 0.9))):   # über den Pfützen, nicht vor der Kamera
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.006, location=(x, y, H)); d = bpy.context.object; d.data.materials.append(drop); d.scale = (1, 1, 1.8)
     L.drv(d, 'location', f'{H - 0.02}-((((frame+{i * 17})%{40 + i * 9})/{12.0})**2)*0.9*({H})', 2)
 
 # Kerze
