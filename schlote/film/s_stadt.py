@@ -126,13 +126,13 @@ for i in range(170):
     extra.append((ob, T, (x, y, 50 * sc_)))
 for i, (ob, T, top) in enumerate(extra):   # übertrieben: jeder zweite Schornstein raucht
     if i % 2: continue
-    pl = L.smoke_plume(top, length=top[2] * 3.5, radius=top[2] / 5, wind=(-1, 0.35, 0.05), density=0.4, name=f'FahneX{i}', speed=0.3)
+    pl = L.smoke_plume(top, length=top[2] * 3.5, radius=top[2] / 5, wind=(-1, 0.35, 0.05), density=0.6, name=f'FahneX{i}', speed=0.3)
     nd = pl.data.materials[0].node_tree.nodes['DICHTE']; base = nd.inputs[1].default_value
     L.drv(nd.inputs[1], 'default_value',
           f'{base:.3f}*(1 if frame<1400 else max(0,1-(frame-1400)/90.0))*(1 if (frame<{GROW[0]} or frame>{GROW[1]}) else (1 if frame>{T + 22:.0f} else 0))')
 # Rauchfahnen (Auswahl)
 for i, (ob, ch, T, top) in enumerate(mills):  # jede Fabrik raucht
-    pl = L.smoke_plume(top, length=top[2] * 3.2, radius=top[2] / 5, wind=(-1, 0.35, 0.05), density=0.45, name=f'Fahne{i}', speed=0.3)
+    pl = L.smoke_plume(top, length=top[2] * 3.2, radius=top[2] / 5, wind=(-1, 0.35, 0.05), density=0.65, name=f'Fahne{i}', speed=0.3)
     nd = pl.data.materials[0].node_tree.nodes['DICHTE']
     base = nd.inputs[1].default_value
     L.drv(nd.inputs[1], 'default_value',

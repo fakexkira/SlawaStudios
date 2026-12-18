@@ -77,7 +77,7 @@ bm = bmesh.new()
 L.bm_box(bm, (-1.75, KL / 2, 1.0), (0.6, KL, 2.0), 0); L.bm_box(bm, (1.75, KL / 2, 1.0), (0.6, KL, 2.0), 0)
 L.bm_box(bm, (0, -0.15, 0.45), (2.9, 0.3, 0.9), 0)
 L.obj_from_bm(bm, 'Ummauerung', [brick])
-glut = L.mat_molten('Feuerglut', scale=4, strength=2.2, speed=0.5)
+glut = L.mat_molten('Feuerglut', scale=4, strength=0.9, speed=0.5)
 bm = bmesh.new(); L.bm_box(bm, (0, -0.31, 0.5), (1.3, 0.02, 0.45), 0); L.obj_from_bm(bm, 'Feuerloch', [glut])
 fire = L.point((0, -0.8, 0.55), energy=700, color=(1.0, 0.4, 0.1), size=0.4, shadow=True, name='Feuer'); L.flicker(fire, 700, amp=0.3, speed=0.8, seed=1)
 # Stirnplatte (fliegt weg), Nieten, Manometer, Wasserstandsglas

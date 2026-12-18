@@ -127,11 +127,15 @@ if L.want('c40'):
     L.drv(tl.data, 'energy', '700*(1-0.85*(frame>34)*(frame<37)-0.9*(frame>70)*(frame<72)-0.6*(frame>90)*(frame<94))*(frame<112)')
     L.drv(tube_m.node_tree.nodes['Emission'].inputs['Strength'], 'default_value', '6*(1-0.85*(frame>34)*(frame<37)-0.9*(frame>70)*(frame<72)-0.6*(frame>90)*(frame<94))*(frame<112)')
     L.sun((62, 0, 165), energy=5.0, color=(1.0, 0.88, 0.7), angle=1.5, name='Morgensonne')
-    # Einsturz: Deckenplatten über/vor der Kamera fallen
+    # Einsturz: Deckenplatten über/vor der Kamera fallen – mit gebrochenen, unregelmäßigen Kanten
+    brk = bpy.data.textures.new('Bruchkante', 'CLOUDS'); brk.noise_scale = 0.32; brk.noise_depth = 2
     for s in slabs:
         x, y = s.location.x, s.location.y
         d = math.hypot(x - 0.5, y + 0.8)
         if d < 6.5:
+            sm = s.modifiers.new('Bruch_sub', 'SUBSURF'); sm.subdivision_type = 'SIMPLE'; sm.levels = sm.render_levels = 4
+            dm = s.modifiers.new('Bruch', 'DISPLACE'); dm.texture = brk; dm.strength = 0.26; dm.mid_level = 0.5
+            s.scale = (rr.uniform(0.75, 1.0), rr.uniform(0.75, 1.0), 1.0)
             f0 = CRASH + int(d * 2.2) + rr.randint(0, 3)
             z1 = 0.9 + rr.uniform(0, 0.4) if abs(x) < 8 else 0.15
             key(s, 1, loc=s.location.copy(), rot=(0, 0, 0)); key(s, f0, loc=s.location.copy(), rot=(0, 0, 0))
@@ -168,7 +172,7 @@ if L.want('c40'):
     dust = L.mat_smoke('Betonstaub', density=0.9, color=(0.55, 0.53, 0.5), scale=1.5, speed=1.5)
     bpy.ops.mesh.primitive_uv_sphere_add(segments=20, ring_count=10, radius=1.0, location=(0.5, -0.8, 1.5)); dc = bpy.context.object; dc.name = 'Staubwolke'; dc.data.materials.append(dust)
     key(dc, 1, scale=(0.01, 0.01, 0.01)); key(dc, CRASH + 2, scale=(0.01, 0.01, 0.01)); key(dc, CRASH + 14, scale=(8, 7, 2.2)); key(dc, 230, scale=(11, 9, 2.6))
-    L.drv(dust.node_tree.nodes['DICHTE'].inputs[1], 'default_value', '5.4*max(0.035, 1-max(0,frame-128)/46)')
+    L.drv(dust.node_tree.nodes['DICHTE'].inputs[1], 'default_value', '5.4*max(0.085, 1-max(0,frame-128)/46)')
     L.sparks((2.0, 2.6, RH - 0.1), rate=60, f0=60, f1=112, life=24, vel=(0, 0, -0.5), rand=0.3, size=0.02, name='Rieseln', strength=0.6, gravity=1.0)
     L.fog_box((0, 0, RH / 2), (RX1 - RX0, RY1 - RY0, RH), density=0.01, color=(0.9, 0.9, 0.88), name='Saalluft')
     beam = L.spot((1.5, 0.5, RH + 3), (0.2, -1.3, 0), energy=0, angle=14, blend=0.3, color=(1.0, 0.92, 0.8), size=0.1, name='Lichtloch')
@@ -198,7 +202,11 @@ if L.want('c41'):
         m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; N = nt.nodes; Lk = nt.links
         bs = N['Principled BSDF']
         geo = N.new('ShaderNodeNewGeometry'); sep = N.new('ShaderNodeSeparateXYZ'); Lk.new(geo.outputs['Position'], sep.inputs[0])
-        add = N.new('ShaderNodeMath'); add.operation = 'ADD'; Lk.new(sep.outputs[0], add.inputs[0]); Lk.new(sep.outputs[1], add.inputs[1])
+        sn = N.new('ShaderNodeSeparateXYZ'); Lk.new(geo.outputs['Normal'], sn.inputs[0])
+        # waagrechte Koordinate in der Wandebene: u = y*nx - x*ny (für beliebig gedrehte Wände, nie entartet)
+        m1 = N.new('ShaderNodeMath'); m1.operation = 'MULTIPLY'; Lk.new(sep.outputs[0], m1.inputs[0]); Lk.new(sn.outputs[1], m1.inputs[1])
+        m2 = N.new('ShaderNodeMath'); m2.operation = 'MULTIPLY'; Lk.new(sep.outputs[1], m2.inputs[0]); Lk.new(sn.outputs[0], m2.inputs[1])
+        add = N.new('ShaderNodeMath'); add.operation = 'SUBTRACT'; Lk.new(m2.outputs[0], add.inputs[0]); Lk.new(m1.outputs[0], add.inputs[1])
         comb = N.new('ShaderNodeCombineXYZ'); Lk.new(add.outputs[0], comb.inputs[0]); Lk.new(sep.outputs[2], comb.inputs[1])
         br = N.new('ShaderNodeTexBrick'); Lk.new(comb.outputs[0], br.inputs['Vector'])
         br.inputs['Scale'].default_value = 1.0; br.inputs['Mortar Size'].default_value = 0.06; br.inputs['Brick Width'].default_value = w
@@ -218,13 +226,21 @@ if L.want('c41'):
     except Exception as e:
         print('PH Manchester', e); stonef = None
     bpy.data.objects['Platz'].data.materials[0] = pave
-    oldmill = L.mat_facade('Altbau', wall=(0.32, 0.13, 0.08), win_w=4.4, floor_h=3.8, lit=(1.0, 0.8, 0.55), lit_str=1.0, soot=0.4, bias=0.7)   # breite Fabrikfenster
+    oldmill = L.mat_facade('Altbau', wall=(0.32, 0.13, 0.08), win_w=4.4, floor_h=3.8, lit=(1.0, 0.8, 0.55), lit_str=0.12, soot=0.4, bias=0.7, glass=(0.04, 0.045, 0.05))   # breite Fabrikfenster
     for i in range(16):
         a = i / 16 * 2 * PI; r = rr.uniform(45, 80)
         x, y = OX + r * math.cos(a), r * math.sin(a) + 20
         h = rr.uniform(14, 45) if i % 3 else rr.uniform(70, 120)
-        bm = bmesh.new(); L.bm_box(bm, (x, y, h / 2), (rr.uniform(14, 26), rr.uniform(14, 26), h), 0, rot_z=a)
+        bw, bd = rr.uniform(14, 26), rr.uniform(14, 26)
+        bm = bmesh.new(); L.bm_box(bm, (x, y, h / 2), (bw, bd, h), 0, rot_z=a)
+        if i % 4 and h > 30: L.bm_box(bm, (x, y, h + 4), (bw * 0.7, bd * 0.7, 8), 0, rot_z=a)       # Staffelgeschoss
         L.obj_from_bm(bm, f'Gebaeude{i}', [oldmill if i % 4 == 0 else (glass if i % 3 else (stonef or glass2)) if i % 2 else glass2])
+        bm = bmesh.new()                                                  # Dachaufbauten: Technikboxen, Antennen, Geländer
+        top_z = h + (8 if (i % 4 and h > 30) else 0)
+        for k in range(rr.randint(3, 6)):
+            L.bm_box(bm, (x + rr.uniform(-4, 4), y + rr.uniform(-4, 4), top_z + 1.2), (rr.uniform(2, 5), rr.uniform(2, 5), rr.uniform(1.5, 3)), 0, rot_z=a)
+        for k in range(rr.randint(1, 3)): L.bm_cyl(bm, (x + rr.uniform(-3, 3), y + rr.uniform(-3, 3), top_z), 0.08, 0.04, rr.uniform(4, 9), 6, 0)
+        L.obj_from_bm(bm, f'Dachtechnik{i}', [L.mat_simple('Dachtechnik', (0.35, 0.35, 0.36), rough=0.5, metal=0.4)])
     ob, top = L.chimney_stack(OX - 55, 70, 42)                    # alter Schlot zwischen den Glastürmen, kalt
     # Sockel + Statue (Sandstein, über 3 m)
     stone = L.mat_simple('Statuenstein', (0.36, 0.34, 0.3), rough=0.75, noise=0.35, noise_scale=12)
