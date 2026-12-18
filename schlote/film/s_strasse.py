@@ -99,13 +99,31 @@ spots = [(4.5, YW, 0.3, 'barrel'), (5.3, YW, 1.1, 'barrel'), (5.0, YW - 0.55, 0.
          (71.0, YW, 0.5, 'barrel'), (72.0, -YW, 0.2, 'crate'), (78.0, 1.6, 0.4, 'dung'), (85.0, -YW, 0.3, 'sack', 0.12),
          (88.0, YW, 0.1, 'barrel'), (92.0, 0.2, 1.4, 'litter'), (13.5, 1.4, 0.6, 'litter'), (40.0, 2.6, 0.2, 'litter')]
 A.clutter(5, spots)
+# dichter: an jeder Hauswand Fässer, Kisten, Körbe, Eimer, Werkzeug, Ratten (übertrieben voll, damit die Straße arbeitet)
+rq = random.Random(23); more = []
+for side in (-1, 1):
+    x = -24.0
+    while x < 100:
+        x += rq.uniform(2.2, 4.5)
+        if side < 0 and (7.5 < x < 12.5 or 28.5 < x < 43.5 or 64.5 < x < 68.5): continue
+        if side > 0 and 44.0 < x < 48.8: continue
+        kind = rq.choice(['barrel', 'crate', 'crate', 'bucket', 'basket', 'basket', 'stool', 'broken', 'washtub', 'sack', 'spade', 'ladder', 'rat', 'litter'])
+        yy = side * (YW - (0.05 if kind in ('spade', 'ladder') else rq.uniform(0.0, 0.25)))
+        rz = rq.uniform(-0.5, 0.5) + (math.pi if side > 0 else 0.0)
+        if kind == 'ladder': rz = (math.pi if side > 0 else 0.0)
+        more.append((x, yy, rz, kind, 0.12))
+        if rq.random() < 0.35:   # Gruppen
+            more.append((x + rq.uniform(0.5, 0.9), side * (YW - rq.uniform(0.0, 0.3)), rq.uniform(0, 6), rq.choice(['bucket', 'basket', 'crate', 'rat', 'sack']), 0.12))
+for k in range(10):           # Ratten auf dem Pflaster
+    more.append((rq.uniform(-10, 95), rq.uniform(-2.6, 2.6), rq.uniform(0, 6.28), 'rat'))
+A.clutter(6, more)
 A.washing_line((19.0, -SH, 5.6), (20.2, SH, 5.3), n=7, seed=1)
 A.washing_line((57.0, -SH, 5.2), (56.2, SH, 5.5), n=6, seed=2)
 A.washing_line((83.0, -SH, 5.4), (84.0, SH, 5.1), n=5, seed=3)
 
 # ---------------------------------------------------------------- Menschen
 rr = random.Random(11)
-for i in range(34):
+for i in range(52):
     x0 = rr.uniform(-40, 90); y = rr.uniform(-2.5, 2.5)
     spd = rr.uniform(0.048, 0.062)
     L.walker((x0, y), (x0 + spd * 1300, y + rr.uniform(-0.6, 0.6)), -200, 1100, hat=rr.choice(['cap', 'cap', 'shawl', 'cap']),

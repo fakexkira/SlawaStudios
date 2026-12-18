@@ -536,6 +536,20 @@ def hand_bm(s=1.0, side=1, flat=False):
     return bm
 
 
+_PHC = {}
+def _ph_cloth(color, aid='hessian_230', size=0.55):
+    """Gescanntes grobes Gewebe (Sackleinen, Poly Haven) in der gewünschten Farbe; None, wenn nicht verfügbar."""
+    key = (aid, tuple(round(c, 3) for c in color), size)
+    if key not in _PHC:
+        try:
+            L = _lib(); k = 2.6
+            _PHC[key] = L.mat_ph(aid, size, tint=tuple(min(1.0, c * k) for c in color), grime=0.45, bump=0.8,
+                                 name=f'Gewebe_{aid}_{len(_PHC)}')
+        except Exception as e:
+            print('PH Gewebe', e); _PHC[key] = None
+    return _PHC[key]
+
+
 # ---------------------------------------------------------------- Schlafende unter Decken
 def sleeper(x, y, rot=0.0, length=1.7, name='Schlaefer', seed=0, blanket=(0.12, 0.1, 0.08), child=False, z=0.0, sitting=False):
     """Liegender Mensch unter einer echt drapierten Decke (Raycast auf Körperform) – Kopf zeigt nach +x."""
@@ -584,7 +598,7 @@ def sleeper(x, y, rot=0.0, length=1.7, name='Schlaefer', seed=0, blanket=(0.12, 
     for i in range(nx):
         for j in range(ny):
             bm.faces.new([V[(i, j)], V[(i + 1, j)], V[(i + 1, j + 1)], V[(i, j + 1)]])
-    m = mat_cloth(name + '_decke', blanket, seed=seed, weave=45, dirt=0.5)
+    m = _ph_cloth(blanket) or mat_cloth(name + '_decke', blanket, seed=seed, weave=45, dirt=0.5)
     bl = L.obj_from_bm(bm, name + '_decke', [m])
     for p in bl.data.polygons: p.use_smooth = True
     sol = bl.modifiers.new('dick', 'SOLIDIFY'); sol.thickness = 0.012; sol.offset = 1.0
@@ -610,7 +624,7 @@ def sleeper(x, y, rot=0.0, length=1.7, name='Schlaefer', seed=0, blanket=(0.12, 
     for v in e['verts']:   # Strohsack: prall, unregelmäßig, mit Knautschfalten statt glatter Scheibe
         lump = 1 + 0.12 * math.sin(v.co.x * 7 + seed) * math.sin(v.co.y * 5 + seed * 0.3)
         v.co = Vector((v.co.x * 0.14, v.co.y * 0.2, (max(v.co.z, -0.4) + 0.4) * 0.06 * lump))
-    pil = mesh_ob(name + '_kissen', bm, [mat_cloth(name + '_sack', (0.11, 0.085, 0.055), seed=seed + 1, weave=80, dirt=0.6)], sub=1)
+    pil = mesh_ob(name + '_kissen', bm, [_ph_cloth((0.11, 0.085, 0.055), 'hessian_230', 0.3) or mat_cloth(name + '_sack', (0.11, 0.085, 0.055), seed=seed + 1, weave=80, dirt=0.6)], sub=1)
     pil.parent = root; pil.location = (hx + 0.02, 0, 0)
     if rr.random() < 0.6:    # Hand auf der Decke
         bm = hand_bm(0.9 if child else 1.0, 1, flat=True)

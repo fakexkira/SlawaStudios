@@ -37,13 +37,14 @@ def run(cmd, env, log):
 def hq(clip, scene, b):
     out = os.path.join(HQ, clip + '.png')
     if os.path.exists(out) and os.path.getmtime(out) > os.path.getmtime(scene): return True
-    env = dict(os.environ, W=os.environ.get('HQ_W', '1920'), S=os.environ.get('HQ_S', '24'))
-    for attempt in range(3):
+    s0 = int(os.environ.get('HQ_S', '24'))
+    for attempt, s in enumerate((s0, s0, max(8, s0 * 2 // 3), max(6, s0 // 2))):   # Absturz bei vielen Samples -> abgestuft weniger
+        env = dict(os.environ, W=os.environ.get('HQ_W', '1920'), S=str(s))
         t = time.time()
         run([PY, scene, '--', 'still', clip, str(b), out + '.tmp.png'], env, os.path.join(LOG, clip + '_hq.log'))
         if os.path.exists(out + '.tmp.png'):
             os.replace(out + '.tmp.png', out)
-            print(f'{clip} HQ {time.time() - t:.0f}s', flush=True); return True
+            print(f'{clip} HQ {time.time() - t:.0f}s S={s}', flush=True); return True
     print(f'{clip} HQ FEHLGESCHLAGEN', flush=True); return False
 
 

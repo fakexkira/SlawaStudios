@@ -345,8 +345,33 @@ def clutter(seed, spots, scale=1.0):
     mud = M.get('mud') or L.mat_simple('Dreck', (0.03, 0.025, 0.018), rough=0.6, noise=0.6, noise_scale=12)
     M['mud'] = mud
     obs = []
+    # Gescannte Poly-Haven-Modelle (CC0) für die häufigen Dinge; prozedurale Varianten bleiben als Rückfall.
+    # (asset, skalierung, z-versatz, rotation xyz-zusatz)
+    PHK = {'barrel': [('wine_barrel_01', 0.86, 0, (0, 0, 0))], 'crate': [('wooden_crate_01', 1.0, 0, (0, 0, 0)), ('wooden_crate_02', 1.0, 0, (0, 0, 0))],
+           'bucket': [('wooden_bucket_01', 0.62, 0, (0, 0, 0))], 'washtub': [('wooden_bucket_02', 1.0, 0, (0, 0, 0))],
+           'basket': [('wicker_basket_01', 1.0, 0, (0, 0, 0)), ('wicker_basket_02', 1.0, 0, (0, 0, 0))], 'rat': [('street_rat', 1.0, 0, (0, 0, 0))],
+           'stool': [('wooden_stool_01', 1.0, 0, (0, 0, 0)), ('wooden_stool_02', 1.0, 0, (0, 0, 0)), ('folding_wooden_stool', 1.0, 0, (0, 0, 0))],
+           'broken': [('wooden_barrels_01', 0.8, 0, (0, 0, 0))], 'spade': [('rusted_spade_01', 1.0, 0, (-0.28, 0, 0))],
+           'pick': [('picke_dirty_01', 1.0, 0.03, (math.pi / 2, 0, 0))], 'ladder': [('wooden_ladder', 1.0, 0, (0, 0, 0))],
+           'bowl': [('wooden_bowl_01', 1.0, 0, (0, 0, 0))], 'hammer': [('wooden_hammer_01', 1.0, 0.015, (math.pi / 2, 0, 0))],
+           'axe': [('wooden_axe', 1.0, 0.02, (math.pi / 2, 0, 0))], 'lantern': [('wooden_lantern_01', 1.0, 0, (0, 0, 0))]}
     for i, sp_ in enumerate(spots):
         x, y, rot, kind = sp_[:4]
+        z0 = 0.0 if len(sp_) < 5 else sp_[4]
+        if kind in PHK:
+            try:
+                aid, s, dz, r3 = rr.choice(PHK[kind])
+                n = rr.choice((1, 1, 2)) if kind == 'crate' else 1
+                for k in range(n):
+                    ob = L.ph_obj(aid, (x + rr.uniform(-0.04, 0.04) * k, y, z0 + dz + k * 0.46), (r3[0], r3[1], rot + r3[2] + k * rr.uniform(-0.3, 0.3)),
+                                  s * scale, name=f'{kind}{seed}_{i}_{k}', tint=None if kind == 'rat' else (0.5, 0.45, 0.4))
+                    if kind == 'barrel' and rr.random() < 0.25:
+                        ob.rotation_euler = (math.pi / 2, 0, rot); ob.location.z += 0.32 * s * scale
+                    obs.append(ob)
+                continue
+            except Exception as e:
+                print('PH', kind, e)
+                if kind not in ('barrel', 'crate', 'bucket', 'washtub'): continue
         bm = bmesh.new()
         if kind == 'barrel':
             prof = [(0, 0.24), (0.1, 0.265), (0.38, 0.29), (0.66, 0.265), (0.76, 0.24)]

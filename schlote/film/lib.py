@@ -331,6 +331,17 @@ def mats():
         iron=mat_simple('Eisen', (0.03, 0.03, 0.03), rough=0.45, metal=0.9, noise=0.5),
         wood=mat_wood('Holz'),
         cobble=__import__('arch').mat_setts(),
+    )
+    # Gescannte Poly-Haven-Oberflächen (CC0) statt prozeduraler, wo verfügbar – Ruß, Nässe und Schmutz darübergelegt
+    try:
+        MAT.update(
+            brick=mat_ph('castle_brick_07', 2.5, tint=(0.62, 0.5, 0.45), grime=0.55, soot=(3.0, 11.0), name='Ziegel'),
+            brick2=mat_ph('broken_brick_wall', 1.8, tint=(0.45, 0.36, 0.33), grime=0.65, soot=(2.0, 9.0), name='Ziegel2'),
+            cobble=mat_ph('cobblestone_floor_08', 2.0, tint=(0.42, 0.4, 0.38), rough_mul=0.55, grime=0.5, name='Pflaster'),
+        )
+    except Exception as e:
+        print('Poly Haven nicht verfügbar, prozedurale Materialien:', e)
+    MAT.update(
         flag=__import__('arch').mat_flags(),
         lamp=mat_simple('Lampe', (0.3, 0.2, 0.1), rough=0.3, emit=(1.0, 0.42, 0.12), emit_str=1.6),
         cloth=mat_simple('Stoff', (0.03, 0.028, 0.026), rough=0.95, noise=0.4, noise_scale=30),
@@ -1194,3 +1205,108 @@ def merge_static_children():
             n += 1; changed = True
             break
     print('merged', n)
+
+
+# ================================================================ Poly Haven (CC0) über ph.py (BlenderMCP-Logik, Batch-tauglich)
+_PH_COLL = {}
+
+
+def ph_obj(aid, loc=(0, 0, 0), rot=(0, 0, 0), scale=1.0, name=None, res='1k', tint=None):
+    """Poly-Haven-Modell als Collection-Instanz (einmal importiert, beliebig oft platziert, kein Speicher pro Kopie).
+    tint: optionale Abdunklung/Verschmutzung (Multiplikator auf Base Color), damit Neuware nach 1840 aussieht."""
+    import ph
+    key = (aid, res, tint)
+    if key not in _PH_COLL:
+        before = set(bpy.data.objects)
+        bpy.ops.import_scene.gltf(filepath=ph.model(aid, res))
+        new = [o for o in bpy.data.objects if o not in before]
+        coll = bpy.data.collections.new('PH_' + aid + ('_t' if tint else ''))
+        for o in new:
+            for c in list(o.users_collection): c.objects.unlink(o)
+            coll.objects.link(o)
+            if tint and o.type == 'MESH':
+                for i, m in enumerate(o.data.materials):
+                    if m is None: continue
+                    m2 = m.copy(); o.data.materials[i] = m2
+                    bs = next((n for n in m2.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'), None)
+                    if bs is None: continue
+                    src = bs.inputs['Base Color'].links[0].from_socket if bs.inputs['Base Color'].links else None
+                    mx = m2.node_tree.nodes.new('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.blend_type = 'MULTIPLY'
+                    mx.inputs['Factor'].default_value = 1.0; mx.inputs['B'].default_value = (*tint, 1)
+                    if src: m2.node_tree.links.new(src, mx.inputs['A'])
+                    else: mx.inputs['A'].default_value = bs.inputs['Base Color'].default_value
+                    m2.node_tree.links.new(mx.outputs['Result'], bs.inputs['Base Color'])
+        _PH_COLL[key] = coll
+    e = bpy.data.objects.new(name or ('PH_' + aid), None)
+    e.instance_type = 'COLLECTION'; e.instance_collection = _PH_COLL[key]
+    link(e); e.location = loc; e.rotation_euler = rot
+    e.scale = (scale, scale, scale) if isinstance(scale, (int, float)) else scale
+    return e
+
+
+def mat_ph(aid, size=2.0, tint=None, rough_mul=1.0, bump=1.0, name=None, res='1k', blend=0.25, grime=0.0, soot=None):
+    """Gescanntes PBR-Material (Poly Haven) mit Triplanar-Projektion in Weltkoordinaten (unsere Meshes haben keine UVs,
+    viele Flächen sind skalierte Ebenen). size: Kantenlänge (m), die eine Texturkachel abdeckt. Relief über die Höhenkarte."""
+    import ph
+    maps = ph.tex(aid, res)
+    m, nt, out = _mat(name or ('PH_' + aid)); N, L = nt.nodes, nt.links
+    geo = N.new('ShaderNodeNewGeometry')
+    sc_ = N.new('ShaderNodeVectorMath'); sc_.operation = 'SCALE'; sc_.inputs['Scale'].default_value = 1.0 / size
+    L.new(geo.outputs['Position'], sc_.inputs[0])
+    sep = N.new('ShaderNodeSeparateXYZ'); L.new(sc_.outputs['Vector'], sep.inputs[0])
+    planes = []
+    for a, b in (('Y', 'Z'), ('X', 'Z'), ('X', 'Y')):
+        cb = N.new('ShaderNodeCombineXYZ'); L.new(sep.outputs[a], cb.inputs['X']); L.new(sep.outputs[b], cb.inputs['Y']); planes.append(cb)
+    # Gewichte |N|^4, normiert
+    an = N.new('ShaderNodeVectorMath'); an.operation = 'ABSOLUTE'; L.new(geo.outputs['Normal'], an.inputs[0])
+    sn = N.new('ShaderNodeSeparateXYZ'); L.new(an.outputs['Vector'], sn.inputs[0])
+    ws = []
+    for ax in 'XYZ':
+        pw = N.new('ShaderNodeMath'); pw.operation = 'POWER'; pw.inputs[1].default_value = 4.0; L.new(sn.outputs[ax], pw.inputs[0]); ws.append(pw)
+    s1 = N.new('ShaderNodeMath'); s1.operation = 'ADD'; L.new(ws[0].outputs[0], s1.inputs[0]); L.new(ws[1].outputs[0], s1.inputs[1])
+    s2 = N.new('ShaderNodeMath'); s2.operation = 'ADD'; L.new(s1.outputs[0], s2.inputs[0]); L.new(ws[2].outputs[0], s2.inputs[1])
+    wn = []
+    for w in ws:
+        dv = N.new('ShaderNodeMath'); dv.operation = 'DIVIDE'; L.new(w.outputs[0], dv.inputs[0]); L.new(s2.outputs[0], dv.inputs[1]); wn.append(dv)
+    def tri(key, cs):
+        im = bpy.data.images.load(maps[key], check_existing=True); im.colorspace_settings.name = cs
+        acc = None
+        for cb, w in zip(planes, wn):
+            tx = N.new('ShaderNodeTexImage'); tx.image = im; L.new(cb.outputs['Vector'], tx.inputs['Vector'])
+            mu = N.new('ShaderNodeVectorMath'); mu.operation = 'SCALE'; L.new(tx.outputs['Color'], mu.inputs[0]); L.new(w.outputs[0], mu.inputs['Scale'])
+            if acc is None: acc = mu.outputs['Vector']
+            else:
+                ad = N.new('ShaderNodeVectorMath'); ad.operation = 'ADD'; L.new(acc, ad.inputs[0]); L.new(mu.outputs['Vector'], ad.inputs[1]); acc = ad.outputs['Vector']
+        return acc
+    bs = N.new('ShaderNodeBsdfPrincipled')
+    col = tri('diff', 'sRGB')
+    if tint:
+        mx = N.new('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.blend_type = 'MULTIPLY'; mx.inputs['Factor'].default_value = 1.0
+        L.new(col, mx.inputs['A']); mx.inputs['B'].default_value = (*tint, 1); col = mx.outputs['Result']
+    if 'rough' in maps:
+        r = tri('rough', 'Non-Color'); sr = N.new('ShaderNodeSeparateXYZ'); L.new(r, sr.inputs[0])
+        mm = N.new('ShaderNodeMath'); mm.operation = 'MULTIPLY'; mm.inputs[1].default_value = rough_mul
+        L.new(sr.outputs['X'], mm.inputs[0]); L.new(mm.outputs[0], bs.inputs['Roughness'])
+    if 'disp' in maps and bump > 0:
+        d = tri('disp', 'Non-Color'); sd = N.new('ShaderNodeSeparateXYZ'); L.new(d, sd.inputs[0])
+        bp = N.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = min(1.0, 0.6 * bump); bp.inputs['Distance'].default_value = 0.02 * size
+        L.new(sd.outputs['X'], bp.inputs['Height']); L.new(bp.outputs['Normal'], bs.inputs['Normal'])
+    if grime > 0 or soot:
+        # natürliche Verschmutzung: großflächige Wolken (Weltkoordinaten) + Ruß von oben (soot=(z0, z1): ab z0 dunkler bis z1)
+        nz = N.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 0.35
+        nz.inputs['Detail'].default_value = 6; L.new(geo.outputs['Position'], nz.inputs['Vector'])
+        rp = N.new('ShaderNodeMapRange'); rp.inputs['From Min'].default_value = 0.35; rp.inputs['From Max'].default_value = 0.7
+        rp.inputs['To Min'].default_value = 0.0; rp.inputs['To Max'].default_value = grime; L.new(nz.outputs['Fac'], rp.inputs[0])
+        fac = rp.outputs[0]
+        if soot:
+            sp = N.new('ShaderNodeSeparateXYZ'); L.new(geo.outputs['Position'], sp.inputs[0])
+            sr = N.new('ShaderNodeMapRange'); sr.inputs['From Min'].default_value = soot[0]; sr.inputs['From Max'].default_value = soot[1]
+            sr.inputs['To Max'].default_value = 0.75; L.new(sp.outputs['Z'], sr.inputs[0])
+            ad = N.new('ShaderNodeMath'); ad.operation = 'ADD'; ad.use_clamp = True
+            L.new(fac, ad.inputs[0]); L.new(sr.outputs[0], ad.inputs[1]); fac = ad.outputs[0]
+        dk = N.new('ShaderNodeMix'); dk.data_type = 'RGBA'; dk.blend_type = 'MIX'
+        L.new(fac, dk.inputs['Factor']); L.new(col, dk.inputs['A']); dk.inputs['B'].default_value = (0.015, 0.013, 0.012, 1)
+        col = dk.outputs['Result']
+    L.new(col, bs.inputs['Base Color'])
+    L.new(bs.outputs[0], out.inputs['Surface'])
+    return m

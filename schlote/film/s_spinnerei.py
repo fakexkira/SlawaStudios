@@ -340,6 +340,113 @@ L.spot((EX + 10.8, -6, 10), (EX, 0, 3), energy=6000, angle=35, color=(0.8, 0.85,
 L.fog_box((EX, 0, 6), (22, 16, 12), density=0.035, color=(0.8, 0.8, 0.8), name='Dampfluft')
 st = L.smoke_plume((EX - 3, -7.6, 3.6), length=3.0, radius=0.6, wind=(0.2, 0.3, 1), density=0.6, color=(0.8, 0.8, 0.8), name='Dampf', speed=1.2)
 
+# ---------------------------------------------------------------- Räderwerk: übertrieben dichtes Getriebe (Dramatik)
+# Jede Kette kämmt korrekt: Achsabstand r1+r2+0,14, Drehzahl umgekehrt zur Zähnezahl, Zahnphase so versetzt, dass Zahn in Lücke greift.
+TOOTH = 0.184
+def nteeth(r): return max(12, round(2 * math.pi * r / TOOTH))
+def gear(r, pos, w=0.3, spokes=6, mat=None, axis='x', name='Rad'):
+    n = nteeth(r)
+    ob = spoked(r, max(0.12, r * 0.12), w, spokes if r > 0.7 else 0, name, mat or M['iron'], teeth=n, hub=min(0.3, r * 0.3))
+    ob.location = pos
+    if axis == 'y': ob.rotation_euler = (0, 0, math.pi / 2)
+    ob['n'] = n; ob['r'] = r; ob['axis'] = axis
+    return ob
+def plane_angle(ob, d):
+    # Richtung d (Weltvektor) als Winkel in der Drehebene des Rades (dieselbe Konvention wie die Zahnlage)
+    return math.atan2(d.z, d.y) if ob['axis'] == 'x' else math.atan2(d.z, -d.x)
+def spin(ob, w, ph):
+    ob['w'] = w; ob['ph'] = ph
+    L.drv(ob, 'rotation_euler', f'frame*{w:.6f}+{ph:.6f}', 0)
+def mesh_to(g1, g2):
+    d = Vector(g2.location) - Vector(g1.location)
+    th = plane_angle(g1, d)
+    n1, n2 = g1['n'], g2['n']
+    d1 = (th - g1['ph']) % (2 * math.pi / n1)
+    w2 = -g1['w'] * n1 / n2
+    ph2 = th + math.pi + math.pi / n2 + d1 * n1 / n2
+    spin(g2, w2, ph2)
+def place(g1, r2, ang, x=None, axis=None, **kw):
+    """Neues Rad r2 kämmend an g1 in Richtung ang (Grad, in der Drehebene)."""
+    ax = axis or g1['axis']; dist = g1['r'] + r2 + 0.14; a = math.radians(ang)
+    c = Vector(g1.location)
+    if ax == 'x': pos = (c.x if x is None else x, c.y + dist * math.cos(a), c.z + dist * math.sin(a))
+    else: pos = (c.x - dist * math.cos(a), c.y if x is None else x, c.z + dist * math.sin(a))
+    g = gear(r2, pos, axis=ax, **kw); mesh_to(g1, g); return g
+def shaft(p0, p1, r=0.09):
+    bm = bmesh.new(); d = Vector(p1) - Vector(p0); L.bm_cyl(bm, (0, 0, 0), r, r, d.length, 14, 0)
+    ob = L.obj_from_bm(bm, 'Welle', [M['iron']]); ob.location = p0
+    ob.rotation_euler = d.to_track_quat('Z', 'Y').to_euler(); return ob
+def coaxial(g, r, dx, **kw):
+    """Zweites Rad auf derselben Welle (gleiche Drehzahl)."""
+    c = Vector(g.location); pos = (c.x + dx, c.y, c.z) if g['axis'] == 'x' else (c.x, c.y + dx, c.z)
+    h = gear(r, pos, axis=g['axis'], **kw); spin(h, g['w'], g['ph'] + 0.3)
+    shaft(c, pos, min(g['r'], r) * 0.16); return h
+g1['n'] = 72; g1['r'] = 2.1; g1['axis'] = 'x'; g1['w'] = 0.06; g1['ph'] = 0.0
+g2['n'] = 21; g2['r'] = 0.62; g2['axis'] = 'x'; g2['w'] = -0.06 * 72 / 21; g2['ph'] = 0.07
+# Kette A in der Ebene des großen Stirnrads, nach hinten (+y) und oben
+a1 = place(g1, 1.15, 8, name='RadA1');  a2 = place(a1, 0.55, 40, name='RadA2')
+a3 = coaxial(a2, 1.6, 0.42, name='RadA3'); a4 = place(a3, 0.7, -25, name='RadA4'); a5 = place(a4, 1.25, 20, name='RadA5')
+a6 = place(a5, 0.5, 80, name='RadA6'); a7 = coaxial(a6, 1.0, 0.42, name='RadA7'); a8 = place(a7, 0.8, 120, name='RadA8')
+b1 = place(g2, 0.9, 140, name='RadB1'); b2 = place(b1, 0.45, 95, name='RadB2'); b3 = coaxial(b2, 1.35, -0.42, name='RadB3')
+b4 = place(b3, 0.6, 175, name='RadB4'); b5 = place(b4, 1.0, 210, name='RadB5')
+# Wandgetriebe an der Rückwand (Achsen quer, y), angetrieben über eine Kegelrad-Welle – reine Kulisse, aber in sich kämmend
+w0 = gear(1.4, (EX - 2.5, 7.3, 6.2), axis='y', name='WandRad0'); spin(w0, 0.045, 0.0)
+w1 = place(w0, 0.6, 10, name='WandRad1'); w2 = place(w1, 1.1, -35, name='WandRad2'); w3 = place(w2, 0.45, -80, name='WandRad3')
+w4 = coaxial(w3, 0.95, -0.4, name='WandRad4'); w5 = place(w4, 1.5, 200, name='WandRad5'); w6 = place(w0, 0.8, 115, name='WandRad6')
+w7 = place(w6, 1.2, 160, name='WandRad7'); w8 = place(w2, 0.7, 45, name='WandRad8'); w9 = place(w8, 1.0, 95, name='WandRad9')
+for g_ in (a2, a6, b2, w3, w0, w2, w5, w7):   # Achsen bis zur Wand/zum Lagerbock
+    c = Vector(g_.location)
+    shaft((c.x - 0.6, c.y, c.z), (c.x + 0.6, c.y, c.z), 0.08) if g_['axis'] == 'x' else shaft((c.x, c.y - 0.2, c.z), (c.x, 8.0, c.z), 0.08)
+# Senkrechte Königswelle mit Riemenscheiben, Riemen laufen durch die Decke in die Spinnsäle
+bm = bmesh.new(); L.bm_cyl(bm, (0, 0, 0), 0.14, 0.14, 12.0, 16, 0)
+for z_ in (2.2, 4.8, 7.4, 10.0):
+    L.bm_cyl(bm, (0, 0, z_ - 0.25), 0.75, 0.75, 0.5, 32, 0)
+    for k in range(6):
+        a_ = k * math.pi / 3; L.bm_box(bm, (0.36 * math.cos(a_), 0.36 * math.sin(a_), z_), (0.7 * abs(math.cos(a_)) + 0.06, 0.7 * abs(math.sin(a_)) + 0.06, 0.06), 0)
+kw = L.obj_from_bm(bm, 'Koenigswelle', [M['iron']]); kw.location = (EX + 8.5, 6.6, 0); L.drv(kw, 'rotation_euler', 'frame*0.5', 2)
+for i, z_ in enumerate((2.2, 4.8, 7.4, 10.0)):   # Flachriemen schräg nach oben zur Decke
+    for s_ in (-1, 1):
+        bm = bmesh.new(); L.bm_box(bm, (0, 0, 0), (0.02, 0.42, 1.0), 0)
+        bo = L.obj_from_bm(bm, f'Riemen{i}{s_}', [belt])
+        top = Vector((EX + 8.5 + s_ * 2.5 - i * 0.8, 6.6 + s_ * 0.74, 12.0)); bot = Vector((EX + 8.5, 6.6 + s_ * 0.74, z_))
+        bo.location = (bot + top) / 2; bo.scale = (1, 1, (top - bot).length)
+        bo.rotation_euler = (top - bot).to_track_quat('Z', 'Y').to_euler()
+# Dampfleitungen mit Flanschen, Ventilrädern und Manometern entlang der Wände
+pipe_m = L.mat_simple('Rohr', (0.05, 0.045, 0.04), rough=0.45, metal=0.6, noise=0.5, noise_scale=6)
+def pipe(p0, p1, r=0.12):
+    d = Vector(p1) - Vector(p0); bm = bmesh.new(); L.bm_cyl(bm, (0, 0, 0), r, r, d.length, 16, 0)
+    k_ = 0.0
+    while k_ < d.length:
+        L.bm_cyl(bm, (0, 0, k_), r * 1.5, r * 1.5, 0.05, 16, 1); k_ += 1.6
+    ob = L.obj_from_bm(bm, 'Dampfrohr', [pipe_m, brass]); ob.location = p0; ob.rotation_euler = d.to_track_quat('Z', 'Y').to_euler(); return ob
+runs = [((EX - 10.8, 7.6, 2.2), (EX + 10.8, 7.6, 2.2), 0.16), ((EX - 10.8, 7.5, 3.1), (EX + 10.8, 7.5, 3.1), 0.1),
+        ((EX - 10.8, -7.6, 2.6), (EX + 10.8, -7.6, 2.6), 0.14), ((EX - 3, CY, 3.7), (EX - 3, CY, 9.5), 0.14),
+        ((EX - 3, CY, 9.5), (EX - 10.8, CY, 9.5), 0.14), ((EX - 10.6, -6.5, 0.0), (EX - 10.6, -6.5, 11.8), 0.2),
+        ((EX - 10.6, 6.5, 0.0), (EX - 10.6, 6.5, 11.8), 0.2), ((EX + 10.6, 7.6, 2.2), (EX + 10.6, 7.6, 11.8), 0.16)]
+for a_, b_, r_ in runs: pipe(a_, b_, r_)
+def valve(pos, r=0.28, rot=(0, 0, 0)):
+    bm = bmesh.new(); L.bm_cyl(bm, (0, 0, 0), r, r, 0.04, 24, 0); L.bm_cyl(bm, (0, 0, 0), r * 0.8, r * 0.8, 0.05, 24, 0)
+    for k in range(5):
+        a_ = 2 * math.pi * k / 5; L.bm_box(bm, (r * 0.45 * math.cos(a_), r * 0.45 * math.sin(a_), 0.02), (r * 0.9 * abs(math.cos(a_)) + 0.03, r * 0.9 * abs(math.sin(a_)) + 0.03, 0.03), 0)
+    L.bm_cyl(bm, (0, 0, -0.3), 0.04, 0.04, 0.3, 8, 1)
+    ob = L.obj_from_bm(bm, 'Ventilrad', [L.mat_simple('Ventilrot', (0.35, 0.04, 0.03), rough=0.4), brass]); ob.location = pos; ob.rotation_euler = rot
+def gauge(pos, rot=(math.pi / 2, 0, 0), r=0.2):
+    bm = bmesh.new(); L.bm_cyl(bm, (0, 0, 0), r, r, 0.08, 32, 0); L.bm_cyl(bm, (0, 0, 0.08), r * 0.85, r * 0.85, 0.005, 32, 1)
+    L.bm_box(bm, (r * 0.3, 0, 0.09), (r * 0.6, 0.012, 0.004), 2)
+    ob = L.obj_from_bm(bm, 'Manometer', [brass, L.mat_simple('Zifferblatt', (0.75, 0.72, 0.62), rough=0.4), M['iron']])
+    ob.location = pos; ob.rotation_euler = rot
+for i in range(9):
+    valve((EX - 9 + i * 2.2, 7.35, 2.2 + 0.45), rot=(math.pi / 2, 0, 0))
+    gauge((EX - 8 + i * 2.2, 7.7, 3.7 + 0.3 * (i % 2)), rot=(math.pi / 2, 0, math.pi))
+for i in range(5): valve((EX - 3 + 0.3, CY, 4.3 + i * 1.1), r=0.2, rot=(0, math.pi / 2, 0))
+# Dampflecks an Flanschen
+for i, (px, py, pz) in enumerate(((EX - 6, 7.5, 2.2), (EX + 2.5, 7.4, 3.1), (EX - 3, CY + 0.2, 6.0), (EX + 6.5, 7.5, 2.2))):
+    L.smoke_plume((px, py, pz), length=1.6, radius=0.3, wind=(0.3, -0.6, 1), density=0.45, color=(0.85, 0.85, 0.85), name=f'Leck{i}', speed=1.6)
+# Maschinist mit Ölkanne auf der Galerie, Heizer am Feuer
+P_ = __import__('people')
+P_.walker((EX + 8.0, 2.5, 5.08), (EX + 8.0, -1.5, 5.08), 300, 440, hat='cap', name='Maschinist', coat=(0.05, 0.05, 0.06), hold=(1,), amp=0.5)
+P_.walker((EX - 9.2, 3.0, 0), (EX - 9.2, 3.0, 0), 300, 440, hat='cap', name='Heizer', coat=(0.04, 0.035, 0.03), apron=(0.12, 0.1, 0.08), amp=0.0)
+
 # ---------------------------------------------------------------- Kameras
 cams = {}
 K = 1.12

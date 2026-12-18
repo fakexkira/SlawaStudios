@@ -3,7 +3,7 @@
 # c20 Buch öffnet sich · c22 Dominosteine · c27 Kontobuch £350 · c30 Zeitungen 1857 · c34 Gesetze + Siegel · c36 Münzstapel
 import sys, os, math, random
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import bpy, bmesh
+import bpy, random, bmesh
 from mathutils import Vector
 import lib as L
 L.NOISE_MONO = True
@@ -102,17 +102,40 @@ bm = bmesh.new(); L.bm_cyl(bm, (0.62, 0.28, DZ), 0.04, 0.035, 0.06, 16, 0); L.bm
 ob = L.obj_from_bm(bm, 'Tintenfass', [L.mat_simple('Tintenglas', (0.01, 0.012, 0.02), rough=0.05), brass]); L._soft(ob, 0.004)
 quill_m = L.mat_simple('Feder', (0.75, 0.72, 0.65), rough=0.6, noise=0.4, noise_scale=80)
 def quill(loc, rot):
-    bm = bmesh.new()
-    sp = bmesh.ops.create_uvsphere(bm, u_segments=10, v_segments=6, radius=1.0)
-    for v in sp['verts']:
-        v.co = Vector((v.co.x * 0.13, v.co.y * 0.018 * (1 - 0.3 * v.co.x), v.co.z * 0.003))
-        v.co.y += 0.01 * (v.co.x / 0.13) ** 2
-    L.bm_cyl(bm, (0, 0, 0), 0.0025, 0.0015, 0.1, 6, 0)
+    """Gänsekiel: Schaft (Kiel) als durchgehende Achse entlang x, Fahne asymmetrisch mit eingerissenen Ästen, Spitze geschnitten."""
+    bm = bmesh.new(); rq = random.Random(int(loc[0] * 1000))
+    n, m = 34, 5
+    x0, x1 = -0.03, 0.16                      # Fahne von x0 bis x1, Spule (blank) von -0.13 bis x0
+    rows = []
+    for i in range(n + 1):
+        u = i / n; x = x0 + (x1 - x0) * u
+        env = math.sin(math.pi * min(1.0, u * 1.15)) ** 0.7
+        wl, wr = 0.012 * env, 0.022 * env      # schmale und breite Seite
+        if rq.random() < 0.18: wr *= rq.uniform(0.55, 0.8)   # eingerissene Äste
+        if rq.random() < 0.12: wl *= rq.uniform(0.6, 0.85)
+        row = []
+        for j in range(m + 1):
+            s = -1 + 2 * j / m
+            y = s * (wr if s > 0 else wl)
+            z = 0.004 * (1 - s * s) + 0.006 * u * u          # leichte Wölbung, Spitze biegt nach oben
+            row.append(bm.verts.new((x + 0.012 * abs(s) * env, y, z)))
+        rows.append(row)
+    for i in range(n):
+        for j in range(m):
+            bm.faces.new([rows[i][j], rows[i + 1][j], rows[i + 1][j + 1], rows[i][j + 1]])
+    # Kiel: konische Röhre von der geschnittenen Spitze bis ans Fahnenende
+    r = bmesh.ops.create_cone(bm, cap_ends=True, segments=8, radius1=0.0032, radius2=0.0008, depth=0.29)
+    for v in r['verts']:
+        z = v.co.z; v.co = Vector((z + 0.015, v.co.y, v.co.x + 0.004 + 0.006 * ((z + 0.145) / 0.29) ** 2))
+    r = bmesh.ops.create_cone(bm, cap_ends=True, segments=8, radius1=0.0002, radius2=0.0032, depth=0.016)   # Schreibspitze
+    for v in r['verts']:
+        z = v.co.z; v.co = Vector((z - 0.138, v.co.y, v.co.x + 0.004))
     ob = L.obj_from_bm(bm, 'Feder', [quill_m])
     for p in ob.data.polygons: p.use_smooth = True
+    sol = ob.modifiers.new('d', 'SOLIDIFY'); sol.thickness = 0.0006
     ob.location = loc; ob.rotation_euler = rot
     return ob
-quill((0.57, 0.22, DZ + 0.13), (0.0, -1.1, 0.6))
+quill((0.675, 0.317, DZ + 0.18), (0.0, -1.1, 0.6))   # Spitze steckt im Tintenfass
 # Kerze im Messingleuchter
 CX, CY = -0.5, 0.36
 bm = bmesh.new(); L.bm_cyl(bm, (CX, CY, DZ), 0.07, 0.07, 0.012, 20, 0); L.bm_cyl(bm, (CX, CY, DZ + 0.012), 0.012, 0.016, 0.09, 12, 0); L.bm_cyl(bm, (CX, CY, DZ + 0.1), 0.028, 0.02, 0.02, 16, 0)
@@ -204,8 +227,11 @@ EYE = Vector((0.0, -0.78, 1.22))     # sitzend
 nb, nbh = paper('notebook.png', 0.46, (0.0, -0.02, DZ + 0.004), rotz=0.03, thick=0.014, name='Notizbuch')
 bm = bmesh.new(); L.bm_box(bm, (0, 0, 0.002), (0.48, nbh + 0.02, 0.004), 0); cov = L.obj_from_bm(bm, 'NB_Einband', [leather]); cov.parent = nb
 bm = bmesh.new(); L.bm_box(bm, (0, 0, 0.0165), (0.006, nbh, 0.004), 0); sp_ = L.obj_from_bm(bm, 'NB_Falz', [L.mat_simple('Falz', (0.2, 0.17, 0.12), rough=0.9)]); sp_.parent = nb
-f2 = quill((0.21, -0.12, DZ + 0.03), (0.02, 0.0, 2.3))
+f2 = quill((0.21, -0.12, DZ + 0.019), (0.0, 0.0, 2.3))
 vis([nb, f2], 1, 520)
+for ob in [nb, f2] + list(nb.children_recursive):   # in c09 (200-360) liegen dort Ziegel, Buch und Zahnrad
+    ob.hide_render = True; ob.keyframe_insert('hide_render', frame=200)
+    ob.hide_render = False; ob.keyframe_insert('hide_render', frame=361)
 
 c = L.camera(lens=24, name='c08'); cams['c08'] = c
 L.cam_path(c, [
@@ -221,7 +247,11 @@ L.cam_path(c, [(400, (-0.12, -0.3, 1.02), (-0.11, -0.01, DZ)), (440, (-0.1, -0.2
 # ================================================================ c09: drei Kapitel – Ziegel · Notizbuch · Zahnrad
 bm = bmesh.new(); L.bm_box(bm, (0, 0, 0.035), (0.22, 0.105, 0.07), 0); brk = L.obj_from_bm(bm, 'Kap_Ziegel', [L.mat_brick('ZiegelProp', c1=(0.3, 0.1, 0.06), c2=(0.22, 0.08, 0.05), soot=0.9, soot_h=(-1, 3))])
 L._soft(brk, 0.006); brk.location = (-0.36, 0.02, DZ); brk.rotation_euler = (0, 0, 0.25)
-bm = bmesh.new(); L.bm_box(bm, (0, 0, 0.012), (0.15, 0.22, 0.024), 0); bk = L.obj_from_bm(bm, 'Kap_Buch', [leather]); L._soft(bk, 0.004)
+bm = bmesh.new()   # geschlossenes Buch: Deckel, Rücken, Buchblock mit Seitenkanten
+L.bm_box(bm, (0, 0, 0.002), (0.152, 0.222, 0.004), 0); L.bm_box(bm, (0, 0, 0.022), (0.152, 0.222, 0.004), 0)
+L.bm_box(bm, (-0.074, 0, 0.012), (0.008, 0.222, 0.024), 0)
+L.bm_box(bm, (0.002, 0, 0.012), (0.144, 0.212, 0.016), 1)
+bk = L.obj_from_bm(bm, 'Kap_Buch', [leather, L.mat_simple('Buchblock', (0.62, 0.56, 0.44), rough=0.9, noise=0.3, noise_scale=400)]); L._soft(bk, 0.0015)
 bk.location = (0.0, 0.04, DZ); bk.rotation_euler = (0, 0, -0.12)
 bm = bmesh.new(); L.bm_cyl(bm, (0, 0, 0), 0.075, 0.075, 0.025, 40, 0); L.bm_cyl(bm, (0, 0, -0.004), 0.025, 0.025, 0.033, 20, 0)
 for i in range(18):
@@ -324,7 +354,7 @@ for i in range(7):
 for j in range(3):
     L.bm_cyl(bm, (0.36 + 0.03 * j, -0.05 + 0.02 * j, DZ + 0.004), 0.0115, 0.0115, 0.0028, 24, 0)
 coins.append(L.obj_from_bm(bm, 'Muenzen27', [coin_m]))
-f3 = quill((0.3, 0.16, DZ + 0.03), (0.02, 0.0, 2.6))
+f3 = quill((0.3, 0.16, DZ + 0.017), (0.0, 0.0, 2.6))
 vis([kb, coins[0], f3], 1400, 1550)
 c = L.camera(lens=40, name='c27'); cams['c27'] = c
 L.cam_path(c, [

@@ -15,6 +15,12 @@ ST = H + 0.05                                  # Straßenniveau
 plaster = L.mat_plaster('KellerPutz', c=(0.36, 0.33, 0.27), stain=0.85)
 brick = L.mat_brick('KellerZiegel', c1=(0.26, 0.11, 0.07), c2=(0.18, 0.08, 0.05), soot=0.5, soot_h=(0, 3), wet=0.7)
 floor = L.mat_simple('Steinboden', (0.07, 0.065, 0.06), rough=0.25, noise=0.9, noise_scale=3)
+try:   # gescannt: abgeplatzter Putz mit Ziegeln darunter, schlammiger Boden (Poly Haven, CC0)
+    plaster = L.mat_ph('damaged_plaster', 1.85, tint=(0.42, 0.38, 0.32), grime=0.75, name='KellerPutz')
+    brick = L.mat_ph('broken_brick_wall', 1.8, tint=(0.35, 0.28, 0.25), grime=0.6, name='KellerZiegel')
+    floor = L.mat_ph('brown_mud_03', 1.3, tint=(0.4, 0.37, 0.33), rough_mul=0.45, grime=0.3, name='Steinboden')
+except Exception as e:
+    print('PH', e)
 planks = L.mat_planks('Deckendielen', c=(0.08, 0.055, 0.04))
 beam = L.mat_wood('Balken', c=(0.06, 0.04, 0.03), scale=1.2)
 
@@ -109,6 +115,8 @@ L.straw(1.3, 0.3, 1.4, 0.9, name='MeinStroh', seed=40)
 
 # Möbel/Requisiten
 wood = L.mat_wood('Kiste', c=(0.14, 0.09, 0.05), scale=3)
+try: wood = L.mat_ph('brown_planks_03', 1.0, tint=(0.55, 0.42, 0.32), grime=0.5, name='Kiste')
+except Exception as e: print('PH', e)
 bm = bmesh.new()
 for k in range(4):                                             # Bretterkiste mit Kerze
     L.bm_box(bm, (0.2, 1.4, 0.075 + k * 0.15), (0.6, 0.45, 0.14), 0)
@@ -127,6 +135,13 @@ L.obj_from_bm(bm, 'Geschirr', [M['iron']])
 import arch as A
 A.washing_line((X0 + 0.45, -2.2, 2.05), (X0 + 0.45, 1.6, 2.0), n=5, seed=8, colors=[(0.16, 0.12, 0.09), (0.12, 0.1, 0.08), (0.2, 0.17, 0.12)])
 A.clutter(21, [(X1 - 0.5, -2.1, 0.3, 'barrel'), (-2.0, 1.9, 0.0, 'bucket'), (2.9, -0.2, 0.2, 'sack'), (-3.1, -0.2, 1.4, 'litter'), (1.9, 1.9, 0.5, 'washtub')])
+# übervoll: Habseligkeiten von 16 Menschen – Körbe, Schüsseln, Hocker, Eimer, Kisten, Ratten an den Wänden und zwischen den Lagern
+A.clutter(22, [(-3.3, -0.9, 0.4, 'basket'), (-3.25, 0.25, 1.2, 'crate'), (-2.6, 2.15, 0.2, 'stool'), (-1.4, 2.2, 0.9, 'basket'),
+               (-0.55, 2.2, 0.3, 'bucket'), (1.0, 2.2, 0.0, 'broken'), (3.3, 0.3, 2.0, 'basket'), (3.25, -0.5, 0.5, 'bucket'),
+               (-0.2, -0.45, 0.4, 'bowl', 0.745), (-0.55, -0.3, 1.9, 'bowl', 0.745), (0.45, -0.75, 0.3, 'basket'),
+               (-0.9, -0.95, 0.9, 'stool'), (1.2, -0.9, 2.6, 'rat'), (-1.6, 0.15, 0.8, 'rat'), (3.2, -2.25, 1.7, 'rat'),
+               (-2.3, -0.4, 0.2, 'washtub'), (X1 - 0.35, 1.1, 1.57, 'ladder'), (0.75, 1.75, 0.1, 'lantern', 0.0),
+               (-3.3, -2.3, 0.6, 'sack'), (2.0, 0.25, 0.4, 'bowl')])
 # Wasser am Boden (Pfütze mit Spiegelung)
 water = L.mat_simple('Wasser', (0.01, 0.012, 0.012), rough=0.02)
 bpy.ops.mesh.primitive_circle_add(vertices=24, radius=1.0, fill_type='NGON', location=(-0.6, 1.4, 0.006)); pw = bpy.context.object
