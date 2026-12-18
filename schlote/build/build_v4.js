@@ -245,7 +245,7 @@ const Q = [
   'Tristram Hunt: The Frock-Coated Communist. The Revolutionary Life of Friedrich Engels. London 2009.',
   'Deutsches Historisches Museum, LeMO: Sozialgesetzgebung; Sozialistengesetz.',
   'Internationale Arbeitsorganisation (ILO): The Rana Plaza Accident and its aftermath.',
-  'Alle Bilder und Kamerafahrten: eigene 3D-Rekonstruktionen (Blender). Orte, Gebäude und Personen sind nach zeitgenössischen Beschreibungen nachempfunden, nicht maßstabsgetreu.',
+  'Alle Bilder und Kamerafahrten: eigene 3D-Rekonstruktionen (Blender). Orte, Gebäude und Personen sind nach zeitgenössischen Beschreibungen nachempfunden, nicht maßstabsgetreu. Gescannte Texturen und Requisiten: Poly Haven (polyhaven.com, CC0).',
 ];
 T(Q.map((q, k) => ({ text: q, options: { breakLine: k < Q.length - 1, paraSpaceAfter: 9 } })), { name: 'quellen', x: 0.5, y: 2.1, w: 11.8, h: 4.9, fontSize: 13, color: 'DDD5C6' });
 S.addNotes('Quellenfolie – nur bei Nachfragen zeigen.');

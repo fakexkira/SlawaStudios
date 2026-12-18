@@ -44,7 +44,8 @@ L.obj_from_bm(bm_g, 'Goldrahmen', [gold]); L.obj_from_bm(bm_m, 'Spiegel', [mirro
 # Tische mit Schachbrettern, Gäste
 board_m = L.mat_image('Schachbrett', os.path.join(T, 'schach.png'), rough=0.25)
 chairm = L.mat_wood('Stuhlholz', c=(0.08, 0.04, 0.02))
-tables = [(0, 0.0), (-3.2, 0.5), (3.2, -0.4), (-3.5, 4.2), (3.0, 4.0), (0.2, 4.5), (-5.0, -3.5), (5.0, -3.2)]
+tables = [(0, 0.0), (-3.2, 0.5), (3.2, -0.4), (-3.5, 4.2), (3.0, 4.0), (0.2, 4.5), (-5.0, -3.5), (5.0, -3.2),
+          (-2.1, -3.1), (-5.6, 0.9), (5.7, 1.0), (-1.7, 6.7), (2.2, 6.9), (5.4, 6.3), (-5.4, 6.4), (3.7, -2.0)]
 for i, (x, y) in enumerate(tables):
     bm = bmesh.new(); L.bm_cyl(bm, (x, y, 0.74), 0.42, 0.42, 0.04, 28, 0); L.bm_cyl(bm, (x, y, 0), 0.05, 0.04, 0.74, 10, 1); L.bm_cyl(bm, (x, y, 0), 0.25, 0.25, 0.04, 16, 1)
     L.obj_from_bm(bm, f'Tisch{i}', [marble, M['iron']])
@@ -59,6 +60,21 @@ for i, (x, y) in enumerate(tables):
                          coat=rr.choice([(0.03, 0.03, 0.035), (0.05, 0.035, 0.025), (0.02, 0.025, 0.04)]),
                          hair=rr.choice([(0.03, 0.025, 0.02), (0.15, 0.12, 0.08), (0.2, 0.2, 0.2)]), beard=rr.choice([0, 1, 2]), hold=(-1, 1))
             g.rotation_euler.z = 0 if sy < 0 else PI
+# Kiebitze: Stehende Zuschauer um die Partien, Kellner mit Schürze, Tassen und Zeitungen auf allen Tischen
+for j, (x, y, rz) in enumerate(((-3.2, -0.45, 0.2), (-2.6, 1.3, 2.6), (3.95, 0.3, 2.2), (2.5, 4.7, 3.6), (-4.3, 4.9, 2.4), (0.9, 5.3, 3.3),
+                                (-1.4, -2.3, 0.9), (4.5, -2.6, 0.4), (-4.4, 1.4, 3.8), (6.3, 1.6, 3.9))):
+    k = L.walker((x, y, 0), (x + 0.0001, y + 0.0001, 0), 1, 2, hat=rr.choice((None, 'top', None)), name=f'Kiebitz{j}', amp=0.0,
+                 coat=rr.choice([(0.03, 0.03, 0.035), (0.05, 0.035, 0.025), (0.02, 0.025, 0.04), (0.06, 0.05, 0.04)]),
+                 hair=rr.choice([(0.03, 0.025, 0.02), (0.15, 0.12, 0.08), (0.2, 0.2, 0.2)]), beard=rr.choice([0, 1, 2]), hold=rr.choice(((), (-1,), (1,))))
+    k.rotation_euler = (0.1, 0, rz)
+kel = L.walker((-6.0, 2.6, 0), (-1.8, 2.4, 0), 1, 210, hat=None, name='Kellner', apron=(0.7, 0.68, 0.62), coat=(0.02, 0.02, 0.022), hold=(1,))
+bm = bmesh.new(); bmz = bmesh.new()
+for i, (x, y) in enumerate(tables[1:]):
+    for (dx, dy) in ((0.28, -0.22), (-0.26, 0.24)):
+        L.bm_cyl(bm, (x + dx, y + dy, 0.76), 0.06, 0.06, 0.008, 16, 0); L.bm_cyl(bm, (x + dx, y + dy, 0.768), 0.035, 0.03, 0.06, 16, 0)
+    if i % 2 == 0: L.bm_box(bmz, (x - 0.22, y - 0.25, 0.763), (0.3, 0.42, 0.006), 0, rot_z=rr.uniform(-0.6, 0.6))
+L.obj_from_bm(bm, 'Tassen2', [L.mat_simple('Porzellan2', (0.75, 0.73, 0.68), rough=0.15)])
+L.obj_from_bm(bmz, 'Zeitungen', [L.mat_simple('Zeitungspapier', (0.55, 0.52, 0.45), rough=0.9, noise=0.6, noise_scale=80)])
 # Schachfiguren auf dem eigenen Tisch
 piece_w = L.mat_simple('Elfenbein', (0.7, 0.64, 0.52), rough=0.3); piece_b = L.mat_simple('Ebenholz', (0.02, 0.018, 0.016), rough=0.25)
 sq = 0.4 / 8

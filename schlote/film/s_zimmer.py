@@ -89,6 +89,17 @@ bm = bmesh.new(); L.bm_box(bm, (kx - 0.24, -1.1, 0.35), (0.04, 0.7, 0.5), 0); L.
 bm = bmesh.new(); L.bm_box(bm, (kx - 0.2, -1.1, 0.16), (0.12, 0.55, 0.1), 0); L.obj_from_bm(bm, 'Glut', [L.mat_molten('KaminGlut', scale=8, strength=6, speed=0.3)])
 kg = L.point((kx - 0.45, -1.1, 0.35), energy=35, color=(1.0, 0.35, 0.1), size=0.2, shadow=True, name='Kaminlicht'); L.flicker(kg, 35, amp=0.3, speed=0.7, seed=2)
 
+# Möbel an der Fensterwand (Poly Haven, CC0): Standuhr, Schrank mit Leuchtern, Bücher auf dem Sims
+try:
+    tnt = (0.6, 0.5, 0.42)
+    L.ph_obj('vintage_grandfather_clock_01', (-1.55, Y1 - 0.28, 0), (0, 0, PI), 1.0, name='Standuhr', tint=tnt)
+    L.ph_obj('GothicCabinet_01', (1.78, Y1 - 0.42, 0), (0, 0, PI), 0.75, name='Schrank', tint=tnt)
+    L.ph_obj('brass_candleholders', (1.78, Y1 - 0.5, 2.36 * 0.75), (0, 0, PI), 0.55, name='Leuchter', tint=(0.8, 0.7, 0.55))
+    L.ph_obj('book_encyclopedia_set_01', (-0.3, Y1 - 0.12, WZ0), (0, 0, PI), 0.75, name='Simsbuecher', tint=tnt)
+    L.ph_obj('ArmChair_01', (-1.75, 0.45, 0), (0, 0, -2.2), 1.0, name='Sessel', tint=tnt)
+except Exception as e:
+    print('PH Zimmer', e)
+
 # ---------------------------------------------------------------- Schreibtisch
 bm = bmesh.new()
 L.bm_box(bm, (0, 0.05, DZ - 0.025), (1.9, 1.05, 0.05), 0)

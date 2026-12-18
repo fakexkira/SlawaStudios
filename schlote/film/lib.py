@@ -729,13 +729,15 @@ def walker(p0, p1, f0, f1, hat='cap', child=False, coat=(0.03, 0.028, 0.026), na
     return body
 
 
-def rain(center, size, count=3000, speed=9.0, length=0.45, strength=0.6, name='Regen', seed=3):
-    """Regenschnüre: dünne Quads, Objekt fällt periodisch (Treiber mit Modulo)."""
+def rain(center, size, count=3000, speed=9.0, length=0.45, strength=0.6, name='Regen', seed=3, keep_out=None):
+    """Regenschnüre: dünne Quads, Objekt fällt periodisch (Treiber mit Modulo).
+    keep_out: (x0, x1, y0, y1) in Weltkoordinaten ohne Tropfen (Kameraweg: sonst steht ein Strich riesig im Bild)."""
     rr = random.Random(seed)
     bm = bmesh.new()
     H = size[2]
     for i in range(count):
         x = rr.uniform(-size[0] / 2, size[0] / 2); y = rr.uniform(-size[1] / 2, size[1] / 2); z = rr.uniform(0, 2 * H)
+        if keep_out and keep_out[0] <= x + center[0] <= keep_out[1] and keep_out[2] <= y + center[1] <= keep_out[3]: continue
         vs = [bm.verts.new((x - 0.0016, y, z)), bm.verts.new((x + 0.0016, y, z)), bm.verts.new((x + 0.0016, y + 0.03, z + length)), bm.verts.new((x - 0.0016, y + 0.03, z + length))]
         bm.faces.new(vs)
     m = mat_simple(name + '_m', (0.3, 0.32, 0.34), rough=0.35, emit=(0.55, 0.58, 0.62), emit_str=strength * 0.6)
@@ -923,6 +925,19 @@ def straw(x, y, w=2.0, d=1.0, name='Stroh', seed=0):
     bm_box(bm, (0, 0, 0.03), (w, d, 0.06), 0)
     ob = obj_from_bm(bm, name, [m]); ob.location = (x, y, 0)
     return ob
+
+
+def want(clip):
+    """Wird dieser Clip in diesem Aufruf gebraucht? Szenendateien mit mehreren Schauplätzen bauen nur den nötigen
+    (spart Speicher/Zeit; Blender stürzt bei sehr vielen Objekten sonst beim Rendern ab)."""
+    import sys
+    a = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+    if not a or a[0] == 'all': return True
+    if a[0] == 'stills': names = a[1::2]
+    elif a[0] in ('still', 'pick'): names = a[1:2]
+    elif a[0] == 'trans': names = a[1:] or [clip]
+    else: names = a
+    return clip in names
 
 
 def run_clips(CLIPS, cams):
@@ -1224,6 +1239,10 @@ def ph_obj(aid, loc=(0, 0, 0), rot=(0, 0, 0), scale=1.0, name=None, res='1k', ti
         for o in new:
             for c in list(o.users_collection): c.objects.unlink(o)
             coll.objects.link(o)
+            if o.type == 'MESH':           # Alpha-Blending (Gras) ist in EEVEE pro Objekt sortiert und sehr langsam: Dithering reicht
+                for m in o.data.materials:
+                    if m and 'glass' not in m.name.lower() and getattr(m, 'surface_render_method', '') == 'BLENDED':
+                        m.surface_render_method = 'DITHERED'
             if tint and o.type == 'MESH':
                 for i, m in enumerate(o.data.materials):
                     if m is None: continue
@@ -1239,6 +1258,45 @@ def ph_obj(aid, loc=(0, 0, 0), rot=(0, 0, 0), scale=1.0, name=None, res='1k', ti
         _PH_COLL[key] = coll
     e = bpy.data.objects.new(name or ('PH_' + aid), None)
     e.instance_type = 'COLLECTION'; e.instance_collection = _PH_COLL[key]
+    link(e); e.location = loc; e.rotation_euler = rot
+    e.scale = (scale, scale, scale) if isinstance(scale, (int, float)) else scale
+    return e
+
+
+def ph_bbox(aid, res='1k', tint=None):
+    """Achsenbox (min, max) eines bereits importierten Poly-Haven-Modells in Modellkoordinaten (für Auflagen, Füllungen)."""
+    coll = _PH_COLL[(aid, res, tint)]
+    pts = [o.matrix_world @ Vector(c) for o in coll.objects if o.type == 'MESH' for c in o.bound_box]
+    return (Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts))),
+            Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts))))
+
+
+_PH_PARTS = {}
+
+
+def ph_part(aid, idx=None, loc=(0, 0, 0), rot=(0, 0, 0), scale=1.0, name=None, tint=None, rr=None):
+    """Einzelnes Teilobjekt eines Poly-Haven-Sets (viele Pflanzenmodelle enthalten mehrere Varianten nebeneinander).
+    idx=None: zufällige Variante (rr). Jede Variante wird auf ihren Fußpunkt zentriert instanziert."""
+    key = (aid, tint)
+    if key not in _PH_PARTS:
+        ph_obj(aid, tint=tint).hide_render = True
+        coll = _PH_COLL[(aid, '1k', tint)]
+        roots = [o for o in coll.objects if o.parent is None or o.parent.name not in coll.objects]
+        parts = []
+        for r in roots:
+            objs = [r] + list(r.children_recursive)
+            meshes = [o for o in objs if o.type == 'MESH']
+            if not meshes: continue
+            pts = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+            sub = bpy.data.collections.new(f'PHP_{aid}_{len(parts)}')
+            for o in objs: sub.objects.link(o)
+            sub.instance_offset = (sum(p.x for p in pts) / len(pts), sum(p.y for p in pts) / len(pts), min(p.z for p in pts))
+            parts.append(sub)
+        _PH_PARTS[key] = parts
+    parts = _PH_PARTS[key]
+    if idx is None: idx = (rr or random).randrange(len(parts))
+    e = bpy.data.objects.new(name or f'PHP_{aid}', None)
+    e.instance_type = 'COLLECTION'; e.instance_collection = parts[idx % len(parts)]
     link(e); e.location = loc; e.rotation_euler = rot
     e.scale = (scale, scale, scale) if isinstance(scale, (int, float)) else scale
     return e

@@ -20,6 +20,13 @@ soot_floor = L.mat_simple('Hallenboden', (0.035, 0.03, 0.027), rough=0.55, noise
 iron_plate = L.mat_simple('Gussplatte', (0.05, 0.045, 0.04), rough=0.35, metal=0.8, noise=0.8, noise_scale=3)
 brick = L.mat_brick('Hallenziegel', c1=(0.3, 0.12, 0.07), c2=(0.2, 0.08, 0.05), soot=1.0, soot_h=(4, 17))
 girder = L.mat_simple('Traeger', (0.035, 0.033, 0.03), rough=0.5, metal=0.85, noise=0.5)
+try:   # gescannte Oberflächen (Poly Haven, CC0)
+    soot_floor = L.mat_ph('brown_mud_02', 1.6, tint=(0.11, 0.1, 0.09), rough_mul=0.8, grime=0.7, name='Hallenboden_PH')
+    iron_plate = L.mat_ph('metal_plate', 1.0, tint=(0.25, 0.23, 0.21), grime=0.6, name='Gussplatte_PH')
+    brick = L.mat_ph('brick_wall_02', 2.0, tint=(0.5, 0.38, 0.32), grime=0.6, soot=(3.0, 15.0), name='Hallenziegel_PH')
+    girder = L.mat_ph('rusty_metal_04', 2.0, tint=(0.16, 0.14, 0.13), grime=0.5, name='Traeger_PH')
+except Exception as e:
+    print('PH Krupp', e)
 L.plane(1, (0, 0, 0), soot_floor, 'Boden', scale_xy=(2 * HX, 2 * HY))
 bm = bmesh.new()
 for i in range(40):
@@ -66,6 +73,8 @@ CV = Vector((0, 9, 4.0))
 molten = L.mat_molten('Stahlglut', scale=2.5, strength=26, speed=1.2)
 molten2 = L.mat_molten('Stahlglut2', scale=6, strength=12, speed=0.8)
 shell = L.mat_simple('Birnenmantel', (0.04, 0.035, 0.03), rough=0.6, metal=0.7, noise=0.9, noise_scale=4)
+try: shell = L.mat_ph('rusty_metal_02', 1.5, tint=(0.16, 0.14, 0.13), grime=0.5, name='Birnenmantel_PH')
+except Exception as e: print('PH Birne', e)
 pivot = bpy.data.objects.new('Birne_Achse', None); pivot.location = CV; L.link(pivot)
 bm = bmesh.new()
 sp = bmesh.ops.create_uvsphere(bm, u_segments=32, v_segments=20, radius=1.0)
@@ -157,13 +166,55 @@ bm = bmesh.new()
 for k in range(10):
     L.bm_box(bm, (-9 + (k % 5) * 1.4, -3.5 - (k // 5) * 1.6, 0.6), (0.9, 0.9, 1.2), 0)
 L.obj_from_bm(bm, 'Kokillen', [girder])
-L.fog_box((0, 0, HH / 2), (2 * HX, 2 * HY, HH), density=0.013, color=(0.8, 0.68, 0.55), name='Hallenluft')
+L.fog_box((0, 0, HH / 2), (2 * HX, 2 * HY, HH), density=0.009, color=(0.6, 0.48, 0.38), name='Hallenluft')
+# ---------------------------------------------------------------- übertrieben: weitere Birnen, Belegschaft, Ketten, Werkzeug
+for j, (bx, by, ang) in enumerate(((-8.0, 14.5, 25), (11.5, 15.5, -15), (-13.5, 20.0, 0))):
+    b2 = body.copy(); b2.parent = None; L.link(b2); b2.location = (bx, by, CV.z); b2.rotation_euler = (0, math.radians(ang), 0)
+    bm = bmesh.new()
+    for sx in (-1, 1):
+        L.bm_box(bm, (bx + sx * 2.8, by, CV.z / 2), (0.9, 1.6, CV.z), 0); L.bm_box(bm, (bx + sx * 2.8, by, CV.z), (1.1, 1.0, 0.5), 0)
+    L.obj_from_bm(bm, f'Boecke{j}', [brick])
+    r2 = ring.copy(); r2.parent = b2; r2.matrix_parent_inverse.identity(); r2.location = (0, 0, 0); L.link(r2)
+    tip = b2.matrix_world @ Vector((0, 0, 3.2)) if False else Vector((bx + 3.2 * math.sin(math.radians(ang)), by, CV.z + 3.2 * math.cos(math.radians(ang))))
+    L.smoke_plume(tip, length=12, radius=2.6, wind=(0.15, 0.3, 1), density=0.55, color=(0.12, 0.08, 0.06), name=f'Birnenrauch{j}', speed=0.8)
+    L.point(tip + Vector((0, 0, 1.0)), energy=2500, color=(1.0, 0.5, 0.15), size=1.0, shadow=False, name=f'Birnenlicht{j}')
+    L.sparks(tip, rate=300, f0=1, f1=520, life=26, vel=(0, 0, 7), rand=4.0, size=0.04, name=f'Funken{j}', strength=50, gravity=1.0)
+for i, (x, y, rot, hold) in enumerate(((-1.2, 6.2, 0.2, (1,)), (3.0, 6.9, -0.6, (1,)), (6.6, 8.2, -1.6, ()), (-4.2, 6.6, 0.7, (-1, 1)),
+                                       (-6.8, 11.6, 0.4, (1,)), (-9.4, 12.0, -0.2, ()), (9.0, 12.8, -1.0, (1,)), (13.4, 13.4, -2.0, ()),
+                                       (-10.2, 17.5, 0.3, ()), (-15.0, 13.2, 1.4, (1,)), (-14.0, 8.0, 1.0, (-1, 1)), (14.2, 18.0, -2.4, ()))):
+    w = L.walker((x, y, 0), (x + 0.001, y + 0.001, 0), 1, 2, hat=('cap' if i % 3 else None), name=f'Schmelzer{i}', amp=0.0,
+                 coat=(0.02 + 0.01 * (i % 3), 0.018, 0.016), apron=((0.09, 0.07, 0.05) if i % 2 else None), hold=hold)
+    w.rotation_euler.z = rot
+for i, (a_, b_) in enumerate((((-16, -4), (-4, 2)), ((12, -6), (2, 0)), ((-2, -16), (-8, -4)), ((16, 4), (10, 10)))):
+    L.walker((a_[0], a_[1], 0), (b_[0], b_[1], 0), 1, 230, name=f'Geher_x{i}', phase=i * 1.7, coat=(0.025, 0.02, 0.018))
+bm = bmesh.new()                                                     # Ketten vom Kran und von der Decke
+for (x, y, l) in ((2.0, 6.0, 5.0), (-6.0, 3.0, 9.0), (-3.0, -4.0, 8.5), (6.0, -2.0, 10.0), (-10.0, 8.0, 7.0), (10.0, 9.0, 8.0)):
+    for k in range(int(l / 0.09)):
+        e = bmesh.ops.create_circle(bm, cap_ends=False, segments=8, radius=0.04)
+        for v in e['verts']:
+            v.co = Vector((v.co.x, 0, v.co.y * 1.6)) if k % 2 == 0 else Vector((0, v.co.x, v.co.y * 1.6))
+            v.co += Vector((x, y, HH - 1.5 - k * 0.09))
+ch_ = L.obj_from_bm(bm, 'Ketten', [girder])
+sk = ch_.modifiers.new('dick', 'SKIN') if False else ch_.modifiers.new('dick', 'SOLIDIFY'); sk.thickness = 0.015
+bm = bmesh.new()                                                     # mehr Kokillen in Reihen
+for k in range(30):
+    L.bm_box(bm, (-14 + (k % 10) * 1.3, -6.5 - (k // 10) * 1.5, 0.75), (0.85, 0.85, 1.5), 0)
+L.obj_from_bm(bm, 'Kokillen2', [girder])
+try:
+    tnt = (0.35, 0.3, 0.26)
+    for i, (x, y, kind) in enumerate(((-12.5, 4.0, 'wooden_barrels_01'), (-12.0, 5.5, 'wine_barrel_01'), (-11.0, 4.6, 'wooden_crate_01'), (14.5, -2.0, 'wooden_crate_02'),
+                                      (15.2, -0.8, 'wooden_crate_01'), (-3.5, 3.5, 'picke_dirty_01'), (0.8, 4.0, 'rusted_spade_01'), (7.2, 5.0, 'wooden_hammer_01'),
+                                      (-1.8, 5.2, 'wooden_bucket_01'), (12.8, 11.0, 'wooden_barrels_01'), (-17.0, 15.0, 'wine_barrel_01'), (-16.0, 16.2, 'wine_barrel_01'))):
+        rot = (PI / 2, 0, rr.uniform(0, 6)) if kind in ('picke_dirty_01', 'rusted_spade_01', 'wooden_hammer_01') else (0, 0, rr.uniform(0, 6))
+        L.ph_obj(kind, (x, y, 0.03 if rot[0] else 0), rot, 0.8 if 'barrel' in kind else 1.0, name=f'Krupp_{kind}_{i}', tint=tnt)
+except Exception as e:
+    print('PH Krupp Kram', e)
 L.motes((0, 0, 4), (30, 30, 8), count=900, r=0.012, strength=1.2, color=(1.0, 0.7, 0.4), name='Staub', drift=0.3)
 
 # Licht: Tageslicht durch die Oberlichter (Strahlen im Dunst), Fensterlicht seitlich
 s = L.sun((28, -12, 35), energy=4.0, color=(1.0, 0.86, 0.68), angle=1.0, name='Sonne')
 L.area((-HX - 2, 0, 9), (0, 0, 2), energy=6000, size=14, color=(0.7, 0.75, 0.85), shadow=False, name='Fenster_links')
-L.point((0, -12, 6), energy=1500, color=(0.9, 0.7, 0.5), size=4, name='Fuell')
+L.point((0, -12, 6), energy=700, color=(0.9, 0.7, 0.5), size=4, name='Fuell')
 
 # ================================================================ c32: Stahlsäulen
 YR = (1855, 1868, 1873, 1887, 1900, 1914)

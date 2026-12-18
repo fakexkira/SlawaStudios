@@ -21,6 +21,13 @@ floor = L.mat_simple('Kohleboden', (0.03, 0.027, 0.025), rough=0.7, noise=1.0, n
 iron = L.mat_simple('Kesselblech', (0.06, 0.05, 0.045), rough=0.45, metal=0.85, noise=0.9, noise_scale=2.5)
 rust = L.mat_simple('Rost', (0.12, 0.05, 0.025), rough=0.85, metal=0.3, noise=0.8, noise_scale=6)
 brass = L.mat_simple('Messing', (0.55, 0.36, 0.12), rough=0.3, metal=1.0, noise=0.3)
+try:   # gescannte Oberflächen (Poly Haven, CC0): verrußte Ziegel, rostiges Kesselblech, Kohlenstaub-Boden
+    brick = L.mat_ph('brick_wall_04', 1.2, tint=(0.55, 0.42, 0.36), grime=0.7, soot=(0.8, 4.5), name='KesselZiegel_PH')
+    iron = L.mat_ph('rusty_metal_02', 1.2, tint=(0.2, 0.18, 0.165), rough_mul=0.9, grime=0.5, name='Kesselblech_PH')
+    rust = L.mat_ph('rusty_metal_04', 2.0, tint=(0.4, 0.3, 0.24), grime=0.4, name='Rost_PH')
+    floor = L.mat_ph('brown_mud_02', 1.3, tint=(0.12, 0.11, 0.1), rough_mul=0.7, grime=0.6, name='Kohleboden_PH')
+except Exception as e:
+    print('PH Kessel', e)
 L.plane(1, (0, (Y0 + Y1) / 2, 0), floor, 'Boden', scale_xy=(X1 - X0, Y1 - Y0))
 bm = bmesh.new()
 L.bm_box(bm, (0, Y0 - 0.2, H / 2), (X1 - X0 + 0.8, 0.4, H), 0); L.bm_box(bm, (0, Y1 + 0.2, H / 2), (X1 - X0 + 0.8, 0.4, H), 0)
@@ -54,6 +61,11 @@ for k in range(int(KL / 0.09)):
         for v in sp["verts"]: v.co = v.co + Vector((dx, -(KR + 0.005), 0.04 + k * 0.09))   # lokal -y = oben
 body = L.obj_from_bm(bm, 'Kesselmantel', [iron, rust])
 body.rotation_euler = (-PI / 2, 0, 0); body.parent = kessel
+# Innenleben: verrußte Rückwand und Flammrohr (Cornwall-Kessel), damit der offene Mantel nicht durchsichtig wirkt
+bm = bmesh.new(); L.bm_cyl(bm, (0, 0, KL - 0.06), KR - 0.01, KR - 0.01, 0.05, 40, 0)
+L.bm_cyl(bm, (0, 0.35, 0.02), 0.5, 0.5, KL - 0.1, 32, 1, caps=False)
+inn = L.obj_from_bm(bm, 'Kesselinneres', [L.mat_simple('Kesselruss', (0.012, 0.01, 0.009), rough=0.9, noise=0.6, noise_scale=8), rust])
+inn.rotation_euler = (-PI / 2, 0, 0); inn.parent = kessel
 for p in body.data.polygons: p.use_smooth = True
 # Dom + Sicherheitsventil mit festgebundenem Hebel
 bm = bmesh.new(); L.bm_cyl(bm, (0, 2.2, KR - 0.1), 0.45, 0.42, 0.7, 24, 0); L.bm_cyl(bm, (0, 4.5, KR - 0.1), 0.14, 0.14, 0.6, 12, 0)
@@ -65,7 +77,7 @@ bm = bmesh.new()
 L.bm_box(bm, (-1.75, KL / 2, 1.0), (0.6, KL, 2.0), 0); L.bm_box(bm, (1.75, KL / 2, 1.0), (0.6, KL, 2.0), 0)
 L.bm_box(bm, (0, -0.15, 0.45), (2.9, 0.3, 0.9), 0)
 L.obj_from_bm(bm, 'Ummauerung', [brick])
-glut = L.mat_molten('Feuerglut', scale=4, strength=10, speed=0.5)
+glut = L.mat_molten('Feuerglut', scale=4, strength=2.2, speed=0.5)
 bm = bmesh.new(); L.bm_box(bm, (0, -0.31, 0.5), (1.3, 0.02, 0.45), 0); L.obj_from_bm(bm, 'Feuerloch', [glut])
 fire = L.point((0, -0.8, 0.55), energy=700, color=(1.0, 0.4, 0.1), size=0.4, shadow=True, name='Feuer'); L.flicker(fire, 700, amp=0.3, speed=0.8, seed=1)
 # Stirnplatte (fliegt weg), Nieten, Manometer, Wasserstandsglas
@@ -135,7 +147,7 @@ cm = L.mat_smoke('Dampf', density=1.2, color=(0.8, 0.8, 0.82), scale=1.1, speed=
 for f, s, z in ((1, 0.01, KZ), (BOOM - 1, 0.01, KZ), (BOOM, 0.6, KZ), (BOOM + 8, 5.5, KZ + 0.3), (BOOM + 30, 8.5, KZ + 1.2), (260, 10.0, KZ + 1.8)):
     cloud.scale = (s, s * 1.3, s * 0.7); cloud.location.z = z; cloud.keyframe_insert('scale', frame=f); cloud.keyframe_insert('location', frame=f, index=2)
 L.drv(cm.node_tree.nodes['DICHTE'].inputs[1], 'default_value', '7.2*max(0.004, 1-max(0,frame-154)/45)**2')
-L.fog_box((0, 2.5, H / 2), (X1 - X0, Y1 - Y0, H), density=0.012, color=(0.8, 0.75, 0.7), name='Raumluft')
+L.fog_box((0, 2.5, H / 2), (X1 - X0, Y1 - Y0, H), density=0.007, color=(0.7, 0.62, 0.55), name='Raumluft')
 # Stirnplatte fliegt am Kopf vorbei
 for f, loc, rot in ((1, (0, -0.02, KZ), (0, 0, 0)), (BOOM, (0, -0.02, KZ), (0, 0, 0)), (BOOM + 5, (-0.5, -3.4, KZ + 0.6), (0.5, 0.4, 1.2)),
                     (BOOM + 9, (-1.4, -5.7, KZ + 0.4), (1.1, 0.6, 2.4)), (BOOM + 14, (-1.6, -5.6, 0.9), (1.4, 0.9, 2.6)), (BOOM + 24, (-1.7, -5.5, 1.35), (PI / 2, 0.2, 2.7)), (260, (-1.7, -5.5, 1.35), (PI / 2, 0.2, 2.7))):
@@ -146,7 +158,7 @@ for f, loc, rot in ((1, (0, 0, KZ), (0, 0, 0)), (BOOM, (0, 0, KZ), (0, 0, 0)), (
 # Trümmer: ballistische Bahnen, Ziegel, Blech, glühende Kohle
 g = 9.81
 pieces = []
-mats_d = [brick, iron, glut, rust]
+mats_d = [brick, rust, glut, rust]
 for i in range(90):
     kind = rr.choice((0, 0, 1, 2, 2, 3))
     bm = bmesh.new()
@@ -188,9 +200,41 @@ L.drv(fl2.data, 'energy', '(frame>152)*500*(1+0.3*sin(frame*0.9)*sin(frame*2.3))
 # Fensterlicht (kalt, Strahl durch Staub)
 L.spot((X0 - 2.0, 1.8, 5.5), (0, 1.0, 0), energy=9000, angle=22, blend=0.4, color=(0.65, 0.72, 0.9), size=0.3, name='Fensterstrahl')
 L.point((2.5, -4.0, 3.5), energy=220, color=(0.6, 0.6, 0.7), size=2.0, name='Fuell')
+L.point((0.6, -4.6, 0.9), energy=45, color=(1.0, 0.55, 0.3), size=0.8, shadow=False, name='Bodenfuell')   # Trümmer vor der Kamera lesbar
 L.spot((1.5, -1.0, H - 0.2), (0, 5.0, KZ + KR + 0.4), energy=900, angle=25, color=(1.0, 0.65, 0.35), name='Ventilspot')
 L.area((0, -3.0, H - 0.3), (0, 1, KZ), energy=300, size=3, color=(1.0, 0.7, 0.45), shadow=False, name='Kesselfront')
 L.motes((0, -1, 2), (8, 7, 3.5), count=500, r=0.005, strength=1.0, color=(1.0, 0.8, 0.6), name='Staub', drift=0.15)
+# ---------------------------------------------------------------- übertrieben: Kesselbatterie, Schutt, Werkzeug
+# zweiter Kessel daneben (unbeschädigt, Feuer brennt weiter) – Batterie wie in großen Spinnereien
+bm = bmesh.new(); L.bm_cyl(bm, (0, 0, 0), KR, KR, KL, 40, 0)
+for i in range(9): L.bm_cyl(bm, (0, 0, 0.05 + i * 0.98), KR + 0.025, KR + 0.025, 0.07, 40, 1)
+k2 = L.obj_from_bm(bm, 'Kessel2', [iron, rust]); k2.rotation_euler = (-PI / 2, 0, 0); k2.location = (3.9, 0.0, KZ)
+for p_ in k2.data.polygons: p_.use_smooth = True
+bm = bmesh.new()
+L.bm_box(bm, (3.9 - 1.75, KL / 2, 1.0), (0.6, KL, 2.0), 0); L.bm_box(bm, (3.9 + 1.75, KL / 2, 1.0), (0.6, KL, 2.0), 0)
+L.bm_box(bm, (3.9, -0.15, 0.45), (2.9, 0.3, 0.9), 0)
+L.obj_from_bm(bm, 'Ummauerung2', [brick])
+bm = bmesh.new(); L.bm_box(bm, (3.9, -0.31, 0.5), (1.3, 0.02, 0.45), 0); L.obj_from_bm(bm, 'Feuerloch2', [glut])
+f2_ = L.point((3.9, -0.8, 0.55), energy=500, color=(1.0, 0.4, 0.1), size=0.4, shadow=True, name='Feuer2'); L.flicker(f2_, 500, amp=0.3, speed=0.8, seed=4)
+# Schutthaufen aus Ziegeln und Mörtelbrocken vor der zerstörten Ummauerung und an den Wänden
+bm = bmesh.new()
+for (cx, cy, n_, rad) in ((-0.9, -0.9, 120, 0.9), (0.9, -1.1, 90, 0.7), (-2.6, -3.6, 50, 0.6), (1.8, -4.4, 40, 0.5), (-0.2, -2.2, 40, 0.6)):
+    for i in range(n_):
+        a = rr.uniform(0, 2 * PI); d = rad * math.sqrt(rr.random())
+        z = max(0.03, (rad - d) * 0.45 + rr.uniform(-0.03, 0.05))
+        L.bm_box(bm, (cx + d * math.cos(a), cy + d * math.sin(a), z), (0.22 * rr.choice((1, 0.6, 0.5)), 0.105, 0.065), 0, rot_z=rr.uniform(0, 3.2))
+sch = L.obj_from_bm(bm, 'Schutt', [brick]); bv = sch.modifiers.new('bev', 'BEVEL'); bv.width = 0.008; bv.segments = 1
+# heruntergebrochener Deckenbalken, schräg auf dem Schutt
+bm = bmesh.new(); L.bm_box(bm, (0, 0, 0), (0.25, 4.2, 0.35), 0)
+bal = L.obj_from_bm(bm, 'Balken_unten', [L.mat_wood('Balkenholz', c=(0.05, 0.035, 0.025))]); bal.location = (-3.1, -0.6, 0.75); bal.rotation_euler = (0.38, 0.05, -0.25)
+try:
+    L.ph_obj('rusted_spade_01', (-1.9, -2.6, 0.03), (PI / 2, 0, 0.7), 1.0, name='Kohlenschaufel', tint=(0.5, 0.45, 0.4))
+    L.ph_obj('wooden_bucket_01', (-2.9, -1.7, 0), (0.0, 0, 0.4), 0.62, name='Eimer', tint=(0.4, 0.35, 0.3))
+    L.ph_obj('wooden_bucket_01', (1.6, -3.3, 0.15), (1.4, 0.2, 2.0), 0.62, name='Eimer2', tint=(0.4, 0.35, 0.3))
+    L.ph_obj('small_oil_can_01', (2.2, -2.0, 0), (PI / 2, 0, 1.0), 1.0, name='Oelkanne', tint=(0.5, 0.45, 0.4))
+    L.ph_obj('wooden_lantern_01', (5.2, -3.8, 0), (0, 0, 0.3), 1.0, name='Laterne', tint=(0.5, 0.45, 0.4))
+except Exception as e:
+    print('PH Kessel Werkzeug', e)
 
 # ---------------------------------------------------------------- Kamera
 cams = {}

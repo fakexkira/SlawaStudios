@@ -15,6 +15,12 @@ HX0, HX1, HY, HH = -2.0, 42.0, 9.0, 3.8
 floor = L.mat_planks('Hallenboden', c=(0.11, 0.075, 0.05), w=0.2, wet=0.35)
 wall = L.mat_plaster('Hallenwand', c=(0.5, 0.47, 0.4), stain=0.5)
 ceil = L.mat_planks('Hallendecke', c=(0.16, 0.13, 0.1), w=0.3)
+try:   # gescannte Oberflächen (Poly Haven, CC0): ölgetränkte Dielen, gekalkte Ziegel, verrußte Decke
+    floor = L.mat_ph('raw_wooden_floor_01', 2.0, tint=(0.32, 0.24, 0.17), rough_mul=0.55, grime=0.6, name='Hallenboden_PH')
+    wall = L.mat_ph('painted_brick', 2.0, tint=(0.8, 0.76, 0.66), grime=0.55, soot=(1.6, 4.2), name='Hallenwand_PH')
+    ceil = L.mat_ph('brown_planks_03', 1.0, tint=(0.4, 0.32, 0.25), grime=0.4, name='Hallendecke_PH')
+except Exception as e:
+    print('PH Halle', e)
 L.plane(1, ((HX0 + HX1) / 2, 0, 0), floor, 'Boden', scale_xy=(HX1 - HX0, 2 * HY))
 bm = bmesh.new()
 L.bm_box(bm, ((HX0 + HX1) / 2, 0, HH + 0.15), (HX1 - HX0, 2 * HY, 0.3), 0)
@@ -188,6 +194,98 @@ for i, (x, y, rot, hat, ch, fem) in enumerate([(9.0, 0.0, 0.3, 'shawl', False, T
     L.drv(arm, 'rotation_euler', f'0.75+0.3*sin(frame*0.3+{i})', 0)
 # Aufseher mit Zylinder
 L.walker((-0.5, 0.8), (6, 0.8), 1, 400, hat='top', name='Aufseher', coat=(0.05, 0.05, 0.06))
+
+# ---------------------------------------------------------------- Gedränge: mehr Arbeiterinnen, Anstückerkinder, Ballen, Körbe, Spulenkisten
+import arch as A
+for i, (x, y, rot, ch, fem) in enumerate([(11.2, -0.5, 0.2, True, False), (13.8, 0.4, 3.0, True, True), (19.8, -0.4, 0.1, True, False), (23.0, 0.5, 2.9, False, True),
+                                           (28.5, -0.3, 0.3, True, True), (33.5, 0.3, 3.2, False, True), (36.0, -0.2, 0.0, True, False),
+                                           (9.5, 4.9, 3.1, False, True), (26.5, -4.9, 0.1, False, True), (35.0, 4.8, 3.0, True, False), (18.5, -4.8, 0.2, True, True)]):
+    w = L.walker((x, y), (x + 0.01 * math.cos(rot), y + 0.01 * math.sin(rot)), 0, 10, hat=('shawl' if fem else 'cap'), child=ch, female=fem, amp=0.12,
+                 name=f'Anstuecker{i}', phase=i * 1.7, coat=(0.045 + 0.02 * (i % 4), 0.038, 0.032))
+    arm = bpy.data.objects[f'Anstuecker{i}_arm1']; arm.driver_remove('rotation_euler', 0)
+    L.drv(arm, 'rotation_euler', f'0.9+0.35*sin(frame*0.37+{i * 0.8})', 0)
+for i, (a_, b_) in enumerate((((38, 4.85), (22, 4.85)), ((30, -4.85), (40, -4.85)), ((15, 0.1), (31, 0.1)))):   # Laufende mit Körben/Spulen
+    L.walker(a_, b_, 1, 400, hat='shawl', female=True, name=f'Traegerin{i}', phase=i * 2.3, coat=(0.06, 0.045, 0.035))
+# Rohbaumwolle: Ballen in Sackleinen mit Eisenbändern, Körbe mit Baumwollbausch, Spulenkisten
+try:
+    sack = L.mat_ph('hessian_230', 0.3, tint=(0.62, 0.5, 0.34), grime=0.5, bump=0.9, name='Ballenleinen')
+except Exception as e:
+    print('PH Leinen', e); sack = L.mat_simple('Ballenleinen', (0.3, 0.24, 0.16), rough=0.95, noise=0.6, noise_scale=40)
+bm = bmesh.new(); bands = bmesh.new()
+BAL = [(0.4, -2.9, 0.1), (0.5, -2.9, 0.1), (1.6, -3.0, -0.15), (0.45, 2.9, 0.05), (1.5, 3.0, 0.2), (0.4, 6.0, 0.0), (1.5, 6.1, 0.1), (0.6, -6.0, -0.1),
+       (39.5, 2.8, 0.1), (39.5, -2.9, 0.0), (40.6, 2.8, 0.2), (39.8, 6.1, 0.0)]
+for k, (x, y, r) in enumerate(BAL):
+    lv = 2 if k in (0, 3, 5, 8) else 1
+    for h in range(lv):
+        z = 0.32 + h * 0.62 + (0.0 if h == 0 else 0.0)
+        if (x, y) == (0.5, -2.9) and h == 0: continue
+        L.bm_box(bm, (x, y, z), (1.0, 0.62, 0.6), 0, rot_z=r + rr.uniform(-0.06, 0.06))
+        for t in (-0.3, 0.0, 0.3):
+            L.bm_box(bands, (x + t * math.cos(r), y + t * math.sin(r), z), (0.035, 0.66, 0.64), 0, rot_z=r)
+ob = L.obj_from_bm(bm, 'Baumwollballen', [sack])
+bv = ob.modifiers.new('rund', 'BEVEL'); bv.width = 0.09; bv.segments = 3
+ss = ob.modifiers.new('sub', 'SUBSURF'); ss.levels = 1; ss.render_levels = 1
+for p_ in ob.data.polygons: p_.use_smooth = True
+L.obj_from_bm(bands, 'Ballenbaender', [M['iron']])
+# Körbe voller Rohbaumwolle in den Gängen
+BASK = [(2.4, -0.9), (2.9, 1.0), (5.2, 4.3), (8.0, -4.3), (12.6, 4.25), (16.4, -0.95), (20.2, 4.3), (24.4, -4.3), (27.2, 0.95), (31.0, 4.3),
+        (34.6, -0.95), (37.8, -4.3), (3.4, 4.2), (1.9, -5.4)]
+fill = []
+for k, (x, y) in enumerate(BASK):
+    aid = ('wicker_basket_01', 'wicker_basket_02')[k % 2]
+    try:
+        L.ph_obj(aid, (x, y, 0), (0, 0, rr.uniform(0, 6.28)), 1.0, name=f'Korb{k}', tint=(0.55, 0.47, 0.38))
+        lo, hi = L.ph_bbox(aid, tint=(0.55, 0.47, 0.38))
+        fill.append((x, y, hi.z, min(hi.x - lo.x, hi.y - lo.y) * 0.42))
+    except Exception as e:
+        print('PH Korb', e)
+bm = bmesh.new()
+for x, y, top, rad in fill:
+    for j in range(5):
+        a = j * 1.3 + rr.uniform(0, 1)
+        e = bmesh.ops.create_icosphere(bm, subdivisions=2, radius=rad * rr.uniform(0.45, 0.7))
+        c_ = Vector((x + 0.35 * rad * math.cos(a), y + 0.35 * rad * math.sin(a), top - 0.02 + rr.uniform(0, 0.06)))
+        for vv in e['verts']:
+            n_ = vv.co.normalized()
+            vv.co = Vector((vv.co.x, vv.co.y, vv.co.z * 0.55)) * (1 + 0.18 * math.sin(7 * n_.x + 5 * n_.y + j)) + c_
+cb = L.obj_from_bm(bm, 'Korbbaumwolle', [cotton])
+for p_ in cb.data.polygons: p_.use_smooth = True
+# offene Spulenkisten (Holzkästen voller Garnspulen) und Kisten
+bm = bmesh.new(); bob = bmesh.new()
+for k, (x, y, r) in enumerate(((4.4, -0.9, 0.1), (7.4, 0.95, -0.1), (15.2, 4.25, 0.0), (22.6, -4.25, 0.2), (29.6, 4.3, 0.0), (33.0, 0.9, 0.1), (1.2, 1.0, 0.0))):
+    L.bm_box(bm, (x, y, 0.06), (0.7, 0.45, 0.04), 0, rot_z=r)
+    for sx, sy, w_, d_ in ((0, 0.205, 0.7, 0.04), (0, -0.205, 0.7, 0.04), (0.33, 0, 0.04, 0.45), (-0.33, 0, 0.04, 0.45)):
+        L.bm_box(bm, (x + sx * math.cos(r) - sy * math.sin(r), y + sx * math.sin(r) + sy * math.cos(r), 0.2), (w_, d_, 0.32), 0, rot_z=r)
+    for i_ in range(5):
+        for j_ in range(3):
+            px, py = -0.24 + i_ * 0.12, -0.12 + j_ * 0.12
+            L.bm_cyl(bob, (x + px * math.cos(r) - py * math.sin(r), y + px * math.sin(r) + py * math.cos(r), 0.08 + rr.uniform(0, 0.04)), 0.045, 0.03, 0.26, 10, 0)
+L.obj_from_bm(bm, 'Spulenkisten', [wood])
+L.obj_from_bm(bob, 'Spulen', [yarn])
+A.clutter(31, [(0.2, -1.2, 0.3, 'crate'), (1.0, 4.4, 1.2, 'crate'), (38.6, -4.4, 0.4, 'crate'), (3.8, 1.2, 0.0, 'stool'), (16.8, 4.4, 2.0, 'stool'),
+               (25.8, 0.9, 1.0, 'stool'), (10.4, -4.4, 0.0, 'bucket'), (32.2, -4.35, 0.0, 'bucket'), (2.0, 5.3, 0.0, 'broom' if False else 'ladder'),
+               (6.8, -4.45, 0.8, 'lantern'), (12.0, 0.95, 0.0, 'rat'), (35.2, 4.4, 2.0, 'rat')])
+
+# Blick unter der Mule hervor (Ende c03): Gang dahinter voll Leben, Abfallhaufen und Ölkanne direkt vor dem Kind
+for i, (x, y, rot, ch, fem, hat) in enumerate([(4.3, -5.3, 1.4, False, True, 'shawl'), (8.9, -5.7, 2.0, True, False, 'cap'), (2.6, -4.7, 0.6, False, True, 'shawl'),
+                                                (10.2, -4.5, 1.9, True, True, 'shawl')]):
+    w = L.walker((x, y), (x + 0.01 * math.cos(rot), y + 0.01 * math.sin(rot)), 0, 10, hat=hat, child=ch, female=fem, amp=0.1,
+                 name=f'Gang{i}', phase=i * 2.1, coat=(0.06, 0.045 + 0.01 * i, 0.035))
+    arm = bpy.data.objects[f'Gang{i}_arm1']; arm.driver_remove('rotation_euler', 0)
+    L.drv(arm, 'rotation_euler', f'0.8+0.3*sin(frame*0.33+{i})', 0)
+bm = bmesh.new()
+for cx, cy, n_ in ((5.3, -2.7, 9), (7.7, -2.5, 7), (6.2, -3.4, 5), (4.4, -3.9, 6)):
+    for j in range(n_):
+        e = bmesh.ops.create_icosphere(bm, subdivisions=2, radius=rr.uniform(0.04, 0.11))
+        c_ = Vector((cx + rr.uniform(-0.25, 0.25), cy + rr.uniform(-0.2, 0.2), 0.02))
+        for vv in e['verts']: vv.co = Vector((vv.co.x * rr.uniform(0.9, 1.6), vv.co.y, max(vv.co.z, -0.01) * 0.45)) + c_
+ab = L.obj_from_bm(bm, 'Abfallbaumwolle', [cotton])
+for p_ in ab.data.polygons: p_.use_smooth = True
+try:
+    L.ph_obj('small_oil_can_01', (6.75, -2.25, 0), (0, 0, 2.2), 1.0, name='Oelkanne_Mule', tint=(0.5, 0.45, 0.4))
+    L.ph_obj('wicker_basket_02', (7.9, -4.0, 0), (0, 0, 0.7), 1.0, name='Korb_Gang', tint=(0.55, 0.47, 0.38))
+except Exception as e:
+    print('PH Mule', e)
 
 # ---------------------------------------------------------------- Licht: Fensterbahnen, Staub, Flusen
 for i, (x, s) in enumerate(WIN):
