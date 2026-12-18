@@ -58,7 +58,7 @@ def trans(clip, scene):
     t = time.time()
     for attempt in range(40):
         if os.path.exists(info):
-            n = json.load(open(info))['N']
+            inf = json.load(open(info)); n = len(inf.get('frames', range(inf['N'])))
             have = len([f for f in os.listdir(d) if f.endswith('.png') and os.path.getsize(os.path.join(d, f)) > 0])
             if have >= n:
                 print(f'{clip} Fahrt {n} Frames {time.time() - t:.0f}s', flush=True); return True

@@ -761,11 +761,11 @@ def motes(center, size, count=1200, r=0.006, strength=2.5, color=(1.0, 0.85, 0.6
     return ob
 
 
-def sparks(loc, rate=400, f0=1, f1=200, life=28, vel=(0, 0, 4), rand=3.0, size=0.02, name='Funken', strength=40, gravity=1.0, normal_dir=None):
+def sparks(loc, rate=400, f0=1, f1=200, life=28, vel=(0, 0, 4), rand=3.0, size=0.02, name='Funken', strength=40, gravity=1.0, normal_dir=None, color=(1.0, 0.55, 0.15), thick=1.0):
     """Funkenflug als Partikelsystem (Instanz: kleiner leuchtender Strich)."""
     bm = bmesh.new()
-    bm_cyl(bm, (0, 0, -0.06), 0.008, 0.004, 0.12, 6, 0)
-    spark = obj_from_bm(bm, name + '_inst', [mat_emit(name + '_e', (1.0, 0.55, 0.15), strength)])
+    bm_cyl(bm, (0, 0, -0.06), 0.008 * thick, 0.004 * thick, 0.12, 6, 0)
+    spark = obj_from_bm(bm, name + '_inst', [mat_emit(name + '_e', color, strength)])
     spark.location = (0, 0, -500)
     bpy.ops.mesh.primitive_ico_sphere_add(radius=0.15, location=loc, subdivisions=1)
     em = bpy.context.object; em.name = name
@@ -1092,8 +1092,10 @@ def render_transition(name, a, b, cam, outdir=None):
         print('mblur', ex)
     d = _os.path.join(outdir, name); _os.makedirs(d, exist_ok=True)
     import json
-    json.dump({'N': N, 'f0': f0, 'a': a, 'b': b}, open(_os.path.join(d, 'info.json'), 'w'))
-    for i in range(N):
+    step = max(1, int(_os.environ.get('TR_STEP', '1')))     # >1: nur jedes n-te Bild rendern, trans4 blendet dazwischen
+    todo = sorted(set(range(0, N, step)) | {N - 1})
+    json.dump({'N': N, 'f0': f0, 'a': a, 'b': b, 'frames': todo}, open(_os.path.join(d, 'info.json'), 'w'))
+    for i in todo:
         fp = _os.path.join(d, f'{i:04d}.png')
         if _os.path.exists(fp) and _os.path.getsize(fp) > 0: continue
         sc.frame_set(f0 + i); sc.render.filepath = fp

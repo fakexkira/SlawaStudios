@@ -84,11 +84,17 @@ def smoothstep(e0, e1, x):
 def move_frames(clip):
     d = os.path.join(MOVES, clip)
     info = json.load(open(os.path.join(d, 'info.json')))
-    fr = []
-    for i in range(info['N']):
+    have = sorted(info.get('frames', range(info['N'])))
+    got = {}
+    for i in have:
         im = Image.open(os.path.join(d, f'{i:04d}.png')).convert('RGB')
         if im.size != (W, H): im = im.resize((W, H), Image.LANCZOS)
-        fr.append(arr(grade(im, clip)))
+        got[i] = arr(grade(im, clip))
+    fr = []
+    for i in range(info['N']):                 # fehlende Zwischenbilder (TR_STEP > 1): weich zwischen den Nachbarn blenden
+        if i in got: fr.append(got[i]); continue
+        a = max(k for k in have if k < i); b = min(k for k in have if k > i); t = (i - a) / (b - a)
+        fr.append(got[a] * (1 - t) + got[b] * t)
     return fr
 
 
@@ -144,9 +150,9 @@ def build(nn, clip, prev):
 def ready(e, prev):
     need = [e['clip']] + ([prev] if prev else [])
     ok = all(os.path.exists(os.path.join(HQ, c + '.png')) for c in need)
-    return ok and os.path.exists(os.path.join(MOVES, e['clip'], 'info.json')) and \
-        len([f for f in os.listdir(os.path.join(MOVES, e['clip'])) if f.endswith('.png')]) >= \
-        json.load(open(os.path.join(MOVES, e['clip'], 'info.json')))['N']
+    if not (ok and os.path.exists(os.path.join(MOVES, e['clip'], 'info.json'))): return False
+    inf = json.load(open(os.path.join(MOVES, e['clip'], 'info.json')))
+    return len([f for f in os.listdir(os.path.join(MOVES, e['clip'])) if f.endswith('.png')]) >= len(inf.get('frames', range(inf['N'])))
 
 
 if __name__ == '__main__':

@@ -77,7 +77,24 @@ bm = bmesh.new()
 L.bm_box(bm, (-1.75, KL / 2, 1.0), (0.6, KL, 2.0), 0); L.bm_box(bm, (1.75, KL / 2, 1.0), (0.6, KL, 2.0), 0)
 L.bm_box(bm, (0, -0.15, 0.45), (2.9, 0.3, 0.9), 0)
 L.obj_from_bm(bm, 'Ummauerung', [brick])
-glut = L.mat_simple('Feuerglut', (0.05, 0.018, 0.008), rough=0.9, emit=(1.0, 0.3, 0.06), emit_str=2.6, noise=0.8, noise_scale=6)
+def glut_mat():
+    # Reine Emission (keine BSDF): die nahe Feuerlampe kann die Glut nicht aufhellen.
+    # Rauschen -> Farbrampe: schwarze Schlacke, dunkelrote Glut, wenige orange Kerne.
+    m = bpy.data.materials.new('Feuerglut'); nt = L.nodes_of(m)
+    for n in list(nt.nodes): nt.nodes.remove(n)
+    N, LK = nt.nodes, nt.links
+    out = N.new('ShaderNodeOutputMaterial'); g = N.new('ShaderNodeNewGeometry')
+    nz = N.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 9; nz.inputs['Detail'].default_value = 8; nz.inputs['Roughness'].default_value = 0.65
+    LK.new(g.outputs['Position'], nz.inputs['Vector'])
+    cr = N.new('ShaderNodeValToRGB'); e = cr.color_ramp.elements
+    e[0].position = 0.38; e[0].color = (0.0, 0.0, 0.0, 1)
+    e.new(0.5).color = (0.35, 0.04, 0.005, 1)
+    e[-1].position = 0.68; e[-1].color = (1.0, 0.32, 0.04, 1)
+    LK.new(nz.outputs['Fac'], cr.inputs[0])
+    em = N.new('ShaderNodeEmission'); em.inputs['Strength'].default_value = 2.6
+    LK.new(cr.outputs['Color'], em.inputs['Color']); LK.new(em.outputs[0], out.inputs['Surface'])
+    return m
+glut = glut_mat()
 bm = bmesh.new(); L.bm_box(bm, (0, -0.31, 0.5), (1.3, 0.02, 0.45), 0); L.obj_from_bm(bm, 'Feuerloch', [glut])
 fire = L.point((0, -0.8, 0.55), energy=700, color=(1.0, 0.4, 0.1), size=0.4, shadow=True, name='Feuer'); L.flicker(fire, 700, amp=0.3, speed=0.8, seed=1)
 # Stirnplatte (fliegt weg), Nieten, Manometer, Wasserstandsglas
@@ -89,7 +106,7 @@ for i in range(36):
 L.bm_cyl(bm, (0, 0.55, -0.2), 0.32, 0.32, 0.18, 24, 0)
 plate = L.obj_from_bm(bm, 'Stirnplatte', [iron]); plate.rotation_euler = (PI / 2, 0, 0); plate.parent = front
 GX, GZ = 0.72, 2.55
-bm = bmesh.new(); L.bm_cyl(bm, (GX, -0.12, GZ - 0.5), 0.025, 0.025, 0.5, 8, 0); L.obj_from_bm(bm, 'Manorohr', [brass])
+bm = bmesh.new(); L.bm_cyl(bm, (GX, -0.12, GZ - 0.5), 0.025, 0.025, 0.5, 8, 0); L.obj_from_bm(bm, 'Manorohr', [iron])
 bm = bmesh.new(); L.bm_cyl(bm, (0, 0, -0.05), 0.2, 0.2, 0.06, 32, 0); gb = L.obj_from_bm(bm, 'Manogehaeuse', [brass]); gb.rotation_euler = (PI / 2, 0, 0); gb.location = (GX, -0.1, GZ)
 dial = L.text_plane(os.path.join(T, 'manometer.png'), 0.36, (GX, -0.152, GZ), rot=(PI / 2, 0, 0), name='Zifferblatt', rough=0.5)
 bm = bmesh.new(); L.bm_box(bm, (0.08, 0, 0), (0.17, 0.008, 0.012), 0); sp = bmesh.ops.create_uvsphere(bm, u_segments=8, v_segments=6, radius=0.015)
@@ -97,7 +114,7 @@ needle = L.obj_from_bm(bm, 'Zeiger', [L.mat_simple('Zeigerlack', (0.02, 0.02, 0.
 def atm(v): return math.radians(225 - 270 * v / 16)
 L.drv(needle, 'rotation_euler', f'-((225-270*(8.6+(min(frame,150)-1)*0.052)/16)*0.017453)+0.025*sin(frame*2.3)*(frame/150)', 1)
 for p_ in (dial, gb, needle): p_.parent = front; p_.matrix_parent_inverse = front.matrix_world.inverted()
-bm = bmesh.new(); L.bm_cyl(bm, (-0.75, -0.1, 1.7), 0.03, 0.03, 0.7, 10, 0); L.obj_from_bm(bm, 'Wasserglas', [L.mat_simple('Glasrohr', (0.3, 0.32, 0.3), rough=0.05)])
+bm = bmesh.new(); L.bm_cyl(bm, (-0.75, -0.1, 1.7), 0.03, 0.03, 0.7, 10, 0); L.obj_from_bm(bm, 'Wasserglas', [L.mat_simple('Glasrohr', (0.06, 0.075, 0.065), rough=0.12)])
 # Rohre an der Decke
 bm = bmesh.new()
 for x in (-2.8, 2.6):
@@ -192,8 +209,8 @@ for i in range(90):
             for ax, lo, hi in ((0, X0 + 0.1, X1 - 0.1), (1, Y0 + 0.1, Y1 - 0.1)):
                 if pos[ax] < lo or pos[ax] > hi: pos[ax] = min(max(pos[ax], lo), hi); vel[ax] = -vel[ax] * 0.3
             if pos.z > H - 0.1: pos.z = H - 0.1; vel.z = -abs(vel.z) * 0.3
-L.sparks((0, -0.8, 0.9), rate=2500, f0=BOOM, f1=BOOM + 30, life=40, vel=(0, -10, 4), rand=9.0, size=0.04, name='FunkenBoom', strength=9)
-L.sparks((0, -1.5, 0.3), rate=35, f0=BOOM + 20, f1=262, life=30, vel=(0, 0, 1.2), rand=1.5, size=0.02, name='Glimmen', strength=6, gravity=-0.05)
+L.sparks((0, -0.8, 0.9), rate=2500, f0=BOOM, f1=BOOM + 30, life=40, vel=(0, -10, 4), rand=9.0, size=0.04, name='FunkenBoom', strength=2.2, color=(1.0, 0.3, 0.05), thick=0.45)
+L.sparks((0, -1.5, 0.3), rate=35, f0=BOOM + 20, f1=262, life=30, vel=(0, 0, 1.2), rand=1.5, size=0.02, name='Glimmen', strength=2.0, color=(1.0, 0.28, 0.04), thick=0.5, gravity=-0.05)
 # Feuer am Boden nach der Explosion
 fl2 = L.point((-0.4, -2.5, 0.4), energy=0, color=(1.0, 0.4, 0.1), size=0.6, shadow=True, name='Bodenfeuer')
 L.drv(fl2.data, 'energy', '(frame>152)*500*(1+0.3*sin(frame*0.9)*sin(frame*2.3))')

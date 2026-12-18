@@ -143,7 +143,7 @@ def notebook():
         im.paste(pg, (10 + side * (w // 2 + 10), 20))
     d = ImageDraw.Draw(im)
     fi = F(FELLI, 64); fr = F(FELL, 58); fb = F(FELL, 92)
-    d.text((110, 90), 'Manchester, im März 1845.', font=fi, fill=INK)
+    d.text((110, 90), 'Manchester, 1844.', font=fi, fill=INK)
     y = 230
     for num, txt in (('I.', ['Die Gesellschaft spaltet sich', 'in zwei feindliche Lager.']), ('II.', ['Die Arbeiter werden', 'immer ärmer.']), ('III.', ['Die Revolution kommt –', 'zuerst in England.'])):
         d.text((110, y), num, font=fb, fill=(120, 30, 22)); y2 = write_lines(d, 260, y + 8, txt, fi, 72, seed=len(txt)); y = y2 + 60
@@ -180,10 +180,10 @@ def title_page():
     d = ImageDraw.Draw(im)
     y = 140
     for txt, f, gap in (('Die Lage', F(FELL, 110), 10), ('der', F(FELLI, 70), 10), ('arbeitenden Klasse', F(FELL, 96), 10), ('in England.', F(FELL, 96), 70),
-                        ('Nach eigner Anschauung', F(FELLI, 58), 6), ('und authentischen Quellen', F(FELLI, 58), 90), ('von', F(FELLI, 52), 6),
+                        ('Nach eigner Anschauung', F(FELLI, 58), 6), ('und authentischen Quellen', F(FELLI, 58), 90), ('von', F(FELLI, 52), 34),
                         ('Friedrich Engels.', F(FELL, 80), 220), ('Leipzig,', F(FELL, 60), 6), ('Druck und Verlag von Otto Wigand.', F(FELL, 50), 20), ('1845.', F(FELL, 70), 0)):
         y = center(d, y, txt, f, w, fill=(30, 24, 18)) + gap
-    d.line((380, 700, 720, 700), fill=(30, 24, 18), width=3)
+        if txt == 'in England.': d.line((420, y - 38, 680, y - 38), fill=(30, 24, 18), width=3)   # Zierlinie unter dem Titel
     im.save(os.path.join(OUT, 'titelblatt.png'))
     c = Image.new('RGB', (1100, 1600), (58, 38, 28)); d = ImageDraw.Draw(c)
     n = Image.effect_noise((1100, 1600), 30).convert('RGB'); c = ImageChops.multiply(c, n.point(lambda v: 200 + v // 5)); d = ImageDraw.Draw(c)
@@ -215,8 +215,9 @@ def ledger():
     for k in range(22): d.line((40, 160 + k * 56, w - 40, 160 + k * 56), fill=(150, 170, 190), width=2)
     for x in (230, 1450, 1650): d.line((x, 120, x, h - 40), fill=(190, 80, 70), width=3)
     d.text((260, 60), 'Ermen & Engels · Victoria Mills · Weaste', font=F(FELLI, 60), fill=INK)
-    rows = [('1869', 'Jan.', 'Cotton twist, 400 bales', '1.240', '–'), ('', 'Feb.', 'Wages, Mill No. 2', '612', '8'), ('', 'Mar.', 'Coal & Oil', '87', '4'),
-            ('', 'Jul.', 'Partnership dissolved – F. E.', '12.500', '–'), ('', '', 'Annuity: Dr. K. Marx, London', '350', '–'),
+    # nur belegte Beträge (1869 Anteil verkauft, Marx erhält 350 £ im Jahr = 87 £ 10 s pro Quartal); übrige Zeilen ohne Zahlen
+    rows = [('1869', '', 'Cotton twist', '', ''), ('', '', 'Wages, Mill No. 2', '', ''), ('', '', 'Coal & Oil', '', ''),
+            ('', '', 'Partnership dissolved – F. E.', '', ''), ('', '', 'Annuity: Dr. K. Marx, London', '350', '–'),
             ('', '', '  (paid quarterly)', '', ''), ('1870', 'Jan.', 'Mr. Marx, 1st quarter', '87', '10'), ('', 'Apr.', 'Mr. Marx, 2nd quarter', '87', '10')]
     y = 170
     for a, b, c_, e, f_ in rows:
@@ -272,7 +273,7 @@ for i, (wd, red) in enumerate((('KONKURRENZ', False), ('NIEDRIGE LÖHNE', False)
     domino(f'domino{i + 1}.png', f'{i + 1:02d}', wd, red)
 ledger()
 newspaper('zeitung_ny.png', 'The New-York Herald', 'PANIC!', 'Failure of the Ohio Life Insurance and Trust Company', 'NEW YORK, AUGUST 25, 1857', 61)
-newspaper('zeitung_hh.png', 'Hamburger Nachrichten', 'HANDELSKRISIS', 'Zahlungseinstellungen an der Börse – der Senat greift ein', 'HAMBURG, 23. NOVEMBER 1857', 62)
+newspaper('zeitung_hh.png', 'Hamburger Nachrichten', 'HANDELSKRISIS', 'Gestern 12.30 Uhr: der Silberzug aus Wien ist eingetroffen', 'HAMBURG, 16. DECEMBER 1857', 62)
 newspaper('zeitung_ldn.png', 'The Times', 'COMMERCIAL DISTRESS', 'Suspension of the Bank Charter Act', 'LONDON, NOVEMBER 13, 1857', 63)
 gesetz('gesetz_1878.png', ['Gesetz', 'gegen die gemeingefährlichen', 'Bestrebungen der Sozialdemokratie.'], 'Vom 21. Oktober 1878.', 71)
 gesetz('gesetz_1883.png', ['Gesetz,', 'betreffend die Krankenversicherung', 'der Arbeiter.'], 'Vom 15. Juni 1883.', 72)

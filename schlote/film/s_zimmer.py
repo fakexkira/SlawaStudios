@@ -264,12 +264,13 @@ L.bm_box(bm, (-0.074, 0, 0.012), (0.008, 0.222, 0.024), 0)
 L.bm_box(bm, (0.002, 0, 0.012), (0.144, 0.212, 0.016), 1)
 bk = L.obj_from_bm(bm, 'Kap_Buch', [leather, L.mat_simple('Buchblock', (0.62, 0.56, 0.44), rough=0.9, noise=0.3, noise_scale=400)]); L._soft(bk, 0.0015)
 bk.location = (0.0, 0.04, DZ); bk.rotation_euler = (0, 0, -0.12)
+bkt = L.text_plane(os.path.join(T, 'buchdeckel.png'), 0.142, (0.003, 0, 0.0245), name='Kap_Buchtitel', rough=0.6); bkt.parent = bk   # Titel auf dem Deckel
 bm = bmesh.new(); L.bm_cyl(bm, (0, 0, 0), 0.075, 0.075, 0.025, 40, 0); L.bm_cyl(bm, (0, 0, -0.004), 0.025, 0.025, 0.033, 20, 0)
 for i in range(18):
     a = 2 * PI * i / 18; L.bm_box(bm, (0.085 * math.cos(a), 0.085 * math.sin(a), 0.0125), (0.024, 0.014, 0.025), 0, rot_z=a)
 cog = L.obj_from_bm(bm, 'Kap_Zahnrad', [steel]); L._soft(cog, 0.002)
 cog.location = (0.36, 0.04, DZ + 0.004); L.drv(cog, 'rotation_euler', 'frame*0.012', 2)
-vis([brk, bk, cog], 200, 360)
+vis([brk, bk, bkt, cog], 200, 360)
 c = L.camera(lens=32, name='c09'); cams['c09'] = c
 L.cam_path(c, [
     (200, (-0.52, -0.32, 0.98), (-0.36, 0.02, DZ + 0.02)),

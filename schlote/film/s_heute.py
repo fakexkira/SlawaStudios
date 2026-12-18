@@ -30,7 +30,7 @@ if L.want('c40'):
     tiles = L.mat_simple('Fliesen', (0.42, 0.4, 0.37), rough=0.35, noise=0.4, noise_scale=6)
     wallp = L.mat_plaster('Wand', c=(0.5, 0.52, 0.45), stain=0.5, scale=1.5)
     try:   # gescannte Oberflächen (Poly Haven, CC0)
-        concrete = L.mat_ph('cracked_concrete', 2.0, tint=(0.62, 0.6, 0.57), grime=0.4, name='Beton_PH')
+        concrete = L.mat_ph('concrete_wall_008', 2.4, tint=(0.6, 0.59, 0.56), grime=0.5, name='Beton_PH')
         tiles = L.mat_ph('concrete_floor_worn_001', 3.0, tint=(0.7, 0.68, 0.64), rough_mul=0.7, grime=0.3, name='Boden_PH')
         wallp = L.mat_ph('worn_cracked_plaster', 1.8, tint=(0.72, 0.78, 0.68), grime=0.5, name='Wand_PH')
     except Exception as e:
@@ -174,7 +174,9 @@ if L.want('c40'):
     key(dc, 1, scale=(0.01, 0.01, 0.01)); key(dc, CRASH + 2, scale=(0.01, 0.01, 0.01)); key(dc, CRASH + 14, scale=(8, 7, 2.2)); key(dc, 230, scale=(11, 9, 2.6))
     L.drv(dust.node_tree.nodes['DICHTE'].inputs[1], 'default_value', '5.4*max(0.16, 1-max(0,frame-128)/46)')
     L.sparks((2.0, 2.6, RH - 0.1), rate=60, f0=60, f1=112, life=24, vel=(0, 0, -0.5), rand=0.3, size=0.02, name='Rieseln', strength=0.6, gravity=1.0)
-    L.fog_box((0, 0, RH / 2), (RX1 - RX0, RY1 - RY0, RH), density=0.01, color=(0.9, 0.9, 0.88), name='Saalluft')
+    sl = L.fog_box((0, 0, RH / 2), (RX1 - RX0, RY1 - RY0, RH), density=0.01, color=(0.9, 0.9, 0.88), name='Saalluft')
+    # nach dem Einsturz hängt feiner Betonstaub im ganzen Saal (macht den Lichtstrahl durchs Deckenloch sichtbar)
+    L.drv(sl.data.materials[0].node_tree.nodes['Principled Volume'].inputs['Density'], 'default_value', f'0.01+0.07*min(1,max(0,frame-{CRASH + 4})/20)')
     beam = L.spot((1.5, 0.5, RH + 3), (0.2, -1.3, 0), energy=0, angle=14, blend=0.3, color=(1.0, 0.92, 0.8), size=0.1, name='Lichtloch')
     for f, e in ((1, 0), (CRASH + 14, 0), (CRASH + 30, 9000), (230, 9000)): beam.data.energy = e; beam.data.keyframe_insert('energy', frame=f)
 
@@ -309,7 +311,7 @@ if L.want('c42'):
         L.bm_box(bm, ((x0 + x1) / 2, 2.2, (z0 + z1) / 2), (x1 - x0, 0.2, z1 - z0), 0)
     L.bm_box(bm, (BX, 0, 2.7), (6.2, 4.6, 0.2), 0)
     L.obj_from_bm(bm, 'Zimmer', [L.mat_simple('Weisswand', (0.45, 0.45, 0.47), rough=0.9)])
-    L.plane(1, (BX, 0, 0.001), L.mat_planks('Parkett', c=(0.25, 0.17, 0.1), w=0.14), 'Parkett', scale_xy=(6, 4.4))
+    L.plane(1, (BX, 0, 0.001), L.mat_ph('wood_floor_deck', 1.6, tint=(0.62, 0.48, 0.36), bump=0.4, name='Parkett_PH'), 'Parkett', scale_xy=(6, 4.4))
     bm = bmesh.new(); L.bm_box(bm, (BX - 1.0, -0.4, 0.25), (1.6, 2.1, 0.5), 0); L.bm_box(bm, (BX - 1.0, -1.45, 0.6), (1.6, 0.08, 1.2), 0)
     L.obj_from_bm(bm, 'Bett', [L.mat_simple('Bettholz', (0.2, 0.2, 0.22), rough=0.6)])
     sh = L.sleeper(BX - 1.0, -0.2, rot=PI / 2, length=1.8, name='Decke', seed=3, blanket=(0.55, 0.55, 0.58), z=0.48)
