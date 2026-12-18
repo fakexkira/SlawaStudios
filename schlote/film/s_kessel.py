@@ -77,7 +77,7 @@ bm = bmesh.new()
 L.bm_box(bm, (-1.75, KL / 2, 1.0), (0.6, KL, 2.0), 0); L.bm_box(bm, (1.75, KL / 2, 1.0), (0.6, KL, 2.0), 0)
 L.bm_box(bm, (0, -0.15, 0.45), (2.9, 0.3, 0.9), 0)
 L.obj_from_bm(bm, 'Ummauerung', [brick])
-glut = L.mat_molten('Feuerglut', scale=4, strength=0.9, speed=0.5)
+glut = L.mat_simple('Feuerglut', (0.05, 0.018, 0.008), rough=0.9, emit=(1.0, 0.3, 0.06), emit_str=2.6, noise=0.8, noise_scale=6)
 bm = bmesh.new(); L.bm_box(bm, (0, -0.31, 0.5), (1.3, 0.02, 0.45), 0); L.obj_from_bm(bm, 'Feuerloch', [glut])
 fire = L.point((0, -0.8, 0.55), energy=700, color=(1.0, 0.4, 0.1), size=0.4, shadow=True, name='Feuer'); L.flicker(fire, 700, amp=0.3, speed=0.8, seed=1)
 # Stirnplatte (fliegt weg), Nieten, Manometer, Wasserstandsglas
@@ -192,8 +192,8 @@ for i in range(90):
             for ax, lo, hi in ((0, X0 + 0.1, X1 - 0.1), (1, Y0 + 0.1, Y1 - 0.1)):
                 if pos[ax] < lo or pos[ax] > hi: pos[ax] = min(max(pos[ax], lo), hi); vel[ax] = -vel[ax] * 0.3
             if pos.z > H - 0.1: pos.z = H - 0.1; vel.z = -abs(vel.z) * 0.3
-L.sparks((0, -0.8, 0.9), rate=2500, f0=BOOM, f1=BOOM + 30, life=40, vel=(0, -10, 4), rand=9.0, size=0.04, name='FunkenBoom', strength=70)
-L.sparks((0, -1.5, 0.3), rate=35, f0=BOOM + 20, f1=262, life=30, vel=(0, 0, 1.2), rand=1.5, size=0.02, name='Glimmen', strength=25, gravity=-0.05)
+L.sparks((0, -0.8, 0.9), rate=2500, f0=BOOM, f1=BOOM + 30, life=40, vel=(0, -10, 4), rand=9.0, size=0.04, name='FunkenBoom', strength=9)
+L.sparks((0, -1.5, 0.3), rate=35, f0=BOOM + 20, f1=262, life=30, vel=(0, 0, 1.2), rand=1.5, size=0.02, name='Glimmen', strength=6, gravity=-0.05)
 # Feuer am Boden nach der Explosion
 fl2 = L.point((-0.4, -2.5, 0.4), energy=0, color=(1.0, 0.4, 0.1), size=0.6, shadow=True, name='Bodenfeuer')
 L.drv(fl2.data, 'energy', '(frame>152)*500*(1+0.3*sin(frame*0.9)*sin(frame*2.3))')

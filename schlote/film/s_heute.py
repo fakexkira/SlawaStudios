@@ -128,13 +128,13 @@ if L.want('c40'):
     L.drv(tube_m.node_tree.nodes['Emission'].inputs['Strength'], 'default_value', '6*(1-0.85*(frame>34)*(frame<37)-0.9*(frame>70)*(frame<72)-0.6*(frame>90)*(frame<94))*(frame<112)')
     L.sun((62, 0, 165), energy=5.0, color=(1.0, 0.88, 0.7), angle=1.5, name='Morgensonne')
     # Einsturz: Deckenplatten über/vor der Kamera fallen – mit gebrochenen, unregelmäßigen Kanten
-    brk = bpy.data.textures.new('Bruchkante', 'CLOUDS'); brk.noise_scale = 0.32; brk.noise_depth = 2
+    brk = bpy.data.textures.new('Bruchkante', 'CLOUDS'); brk.noise_scale = 0.7; brk.noise_depth = 1
     for s in slabs:
         x, y = s.location.x, s.location.y
         d = math.hypot(x - 0.5, y + 0.8)
         if d < 6.5:
             sm = s.modifiers.new('Bruch_sub', 'SUBSURF'); sm.subdivision_type = 'SIMPLE'; sm.levels = sm.render_levels = 4
-            dm = s.modifiers.new('Bruch', 'DISPLACE'); dm.texture = brk; dm.strength = 0.26; dm.mid_level = 0.5
+            dm = s.modifiers.new('Bruch', 'DISPLACE'); dm.texture = brk; dm.strength = 0.11; dm.mid_level = 0.5
             s.scale = (rr.uniform(0.75, 1.0), rr.uniform(0.75, 1.0), 1.0)
             f0 = CRASH + int(d * 2.2) + rr.randint(0, 3)
             z1 = 0.9 + rr.uniform(0, 0.4) if abs(x) < 8 else 0.15
@@ -172,7 +172,7 @@ if L.want('c40'):
     dust = L.mat_smoke('Betonstaub', density=0.9, color=(0.55, 0.53, 0.5), scale=1.5, speed=1.5)
     bpy.ops.mesh.primitive_uv_sphere_add(segments=20, ring_count=10, radius=1.0, location=(0.5, -0.8, 1.5)); dc = bpy.context.object; dc.name = 'Staubwolke'; dc.data.materials.append(dust)
     key(dc, 1, scale=(0.01, 0.01, 0.01)); key(dc, CRASH + 2, scale=(0.01, 0.01, 0.01)); key(dc, CRASH + 14, scale=(8, 7, 2.2)); key(dc, 230, scale=(11, 9, 2.6))
-    L.drv(dust.node_tree.nodes['DICHTE'].inputs[1], 'default_value', '5.4*max(0.085, 1-max(0,frame-128)/46)')
+    L.drv(dust.node_tree.nodes['DICHTE'].inputs[1], 'default_value', '5.4*max(0.16, 1-max(0,frame-128)/46)')
     L.sparks((2.0, 2.6, RH - 0.1), rate=60, f0=60, f1=112, life=24, vel=(0, 0, -0.5), rand=0.3, size=0.02, name='Rieseln', strength=0.6, gravity=1.0)
     L.fog_box((0, 0, RH / 2), (RX1 - RX0, RY1 - RY0, RH), density=0.01, color=(0.9, 0.9, 0.88), name='Saalluft')
     beam = L.spot((1.5, 0.5, RH + 3), (0.2, -1.3, 0), energy=0, angle=14, blend=0.3, color=(1.0, 0.92, 0.8), size=0.1, name='Lichtloch')

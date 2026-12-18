@@ -271,9 +271,9 @@ if L.want('c33'):
     for k, (x, y, h) in enumerate(chs):
         ob, top = A.chimney_stack(x, y, h=h, r0=2.2, r1=1.3, mat=facb)
         dark = k % 3 != 2
-        L.smoke_plume(top, length=rr.uniform(75, 120), radius=rr.uniform(6, 9.5), wind=(1, 0.25, 0.3), density=rr.uniform(0.7, 1.0),
+        L.smoke_plume(top, length=rr.uniform(75, 120), radius=rr.uniform(6, 9.5), wind=(1, 0.25, rr.uniform(0.45, 0.8)), density=rr.uniform(0.7, 1.0),
                       color=(0.05, 0.047, 0.044) if dark else (0.3, 0.29, 0.28), name=f'Fabrikrauch{k}', speed=0.3)
-        L.smoke_plume(top, length=22, radius=3.4, wind=(0.35, 0.1, 1.0), density=2.6, color=(0.04, 0.038, 0.036) if dark else (0.35, 0.34, 0.33),
+        L.smoke_plume((top[0], top[1], top[2] - 4.0), length=30, radius=3.2, wind=(0.3, 0.1, 1.0), density=2.6, color=(0.04, 0.038, 0.036) if dark else (0.35, 0.34, 0.33),
                       name=f'Schlotkopf{k}', speed=0.5)                      # dichte Säule direkt über dem Schlotkopf
     for k in range(5):                                                   # niedrige Dampffahnen aus den Hallen
         L.smoke_plume((-70 + k * 32, 190, 27), length=30, radius=5, wind=(1, 0.3, 0.6), density=0.35, color=(0.55, 0.54, 0.52), name=f'Hallendampf{k}', speed=0.4)
