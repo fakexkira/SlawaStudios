@@ -12,6 +12,7 @@ Aufruf: python3 trans4.py [NN ...] | ready
 """
 import os, sys, json, math, subprocess, shutil
 import numpy as np
+import cv2
 from PIL import Image, ImageFilter
 from trans import grade, sharpen
 
@@ -57,7 +58,7 @@ def smoke_field(seed, n):
     r = np.random.default_rng(seed)
     octs = []
     for k, (cells, amp) in enumerate(((4, 0.50), (8, 0.28), (16, 0.15), (32, 0.07))):
-        base = r.random((cells * 9 // 16 + 3, cells + 3)).astype(np.float32)
+        base = r.random((cells * 9 // 16 + 5, cells + 5)).astype(np.float32)   # Rand für die Drift
         octs.append((base, cells, amp, r.uniform(-1, 1, 2) * (0.05 + 0.03 * k)))
     out = []
     for i in range(n):
@@ -66,7 +67,7 @@ def smoke_field(seed, n):
         for base, cells, amp, vel in octs:
             im = Image.fromarray((base * 255).astype(np.uint8), 'L')
             bw, bh = base.shape[1], base.shape[0]
-            ox, oy = 1 + vel[0] * t * cells * 0.35, 1 + vel[1] * t * cells * 0.35
+            ox = 2 + float(np.clip(vel[0] * t * cells * 0.35, -1.8, 1.8)); oy = 2 + float(np.clip(vel[1] * t * cells * 0.35, -1.8, 1.8))
             box = (ox, oy, ox + cells, oy + cells * 9 / 16)
             f = np.asarray(im.resize((W, H), Image.BICUBIC, box=box), dtype=np.float32) / 255
             acc += f * amp
@@ -90,12 +91,34 @@ def move_frames(clip):
         im = Image.open(os.path.join(d, f'{i:04d}.png')).convert('RGB')
         if im.size != (W, H): im = im.resize((W, H), Image.LANCZOS)
         got[i] = arr(grade(im, clip))
-    fr = []
-    for i in range(info['N']):                 # fehlende Zwischenbilder (TR_STEP > 1): weich zwischen den Nachbarn blenden
+    fr, flows = [], {}
+    for i in range(info['N']):                 # fehlende Zwischenbilder (TR_STEP > 1): per optischem Fluss interpolieren
         if i in got: fr.append(got[i]); continue
         a = max(k for k in have if k < i); b = min(k for k in have if k > i); t = (i - a) / (b - a)
-        fr.append(got[a] * (1 - t) + got[b] * t)
+        if (a, b) not in flows: flows[(a, b)] = _flows(got[a], got[b])
+        fr.append(_interp(got[a], got[b], *flows[(a, b)], t))
     return fr
+
+
+def _gray(x):
+    return cv2.cvtColor((x * 255).astype(np.uint8), cv2.COLOR_RGB2GRAY)
+
+
+def _flows(A, B):
+    """Dichter Fluss A->B und B->A (Farnebäck; bei Fahrten mit Bewegungsunschärfe robuster als DIS)."""
+    ga, gb = _gray(A), _gray(B)
+    prm = dict(pyr_scale=0.5, levels=6, winsize=25, iterations=6, poly_n=7, poly_sigma=1.5, flags=0)
+    return (cv2.calcOpticalFlowFarneback(ga, gb, None, **prm), cv2.calcOpticalFlowFarneback(gb, ga, None, **prm))
+
+
+def _interp(A, B, fab, fba, t):
+    """Zwischenbild bei t: A um t entlang des Flusses, B um (1-t) zurück verschoben, gewichtet gemischt
+    (statt einfacher Überblendung, die bei schnellen Fahrten Doppelkonturen erzeugt)."""
+    h, w = A.shape[:2]
+    gx, gy = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32))
+    wa = cv2.remap(A, gx - t * fab[..., 0], gy - t * fab[..., 1], cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    wb = cv2.remap(B, gx - (1 - t) * fba[..., 0], gy - (1 - t) * fba[..., 1], cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    return wa * (1 - t) + wb * t
 
 
 def grain(x, amt, seed):

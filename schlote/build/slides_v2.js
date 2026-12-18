@@ -290,7 +290,7 @@ module.exports = [
 „Und noch ein letzter Blick nach Manchester. 2017 hat der Künstler Phil Collins eine alte Engels-Statue aus der Sowjetzeit, die in einem ukrainischen Dorf abgebaut worden war, nach Manchester bringen lassen. Seitdem steht sie vor dem Kulturzentrum HOME – ganz in der Nähe der Viertel, die Engels einst beschrieben hat.“
 „Natürlich ist das umstritten: Kann man einen Mann ehren, auf dessen Ideen sich später Diktaturen berufen haben? Andere sagen: Er hat als einer der Ersten genau hingeschaut, wo andere weggesehen haben – und genau dafür steht er hier.“` },
   { clip: 'c42', sp: 'A', chap: 'HEUTE', place: 'IRGENDWO', time: 'HEUTE · 05:30', sub: 'Irgendwo auf der Welt läutet jetzt eine Fabrikglocke.', quest: Q4,
-    big: { t: '05:30', s: 'Hatte Engels recht? Eure Abstimmung. – Vielen Dank.' }, end: true,
+    big: { t: '05:30', s: 'Hatte Engels recht? Eure Abstimmung. – Vielen Dank.', max: 115 }, end: true,
     notes: `[SPRECHER A]
 „Wir haben mit einer Uhrzeit angefangen. Halb sechs, Manchester, 1842.“
 „Auch jetzt, in diesem Moment, läutet irgendwo auf der Welt eine Fabrikglocke. Vielleicht in Bangladesch, vielleicht in Vietnam. Für die Kleidung, die wir tragen – das T-Shirt für 4,99 Euro, dessen Bestellung gerade versandt wurde.“

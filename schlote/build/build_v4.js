@@ -136,7 +136,7 @@ function quote(d) {
 function hero(d) {   // riesiges Wort unten links (05:30, FRIEDRICH ENGELS, SOZIALER MORD)
   P(HUD('grad_L.png'), { name: 'seite_verlauf', x: 0, y: 0, w: 7.6, h: H }, 'fade', 0, { dur: 300 });
   P(HUD('grad_B.png'), { name: 'fuss_verlauf', x: 0, y: H - 3.4, w: W, h: 3.4 }, 'fade', 0, { dur: 300 });
-  const t = d.big.t, size = fitBS(t, 170, 11.9), h = size / 72 * 1.0;
+  const t = d.big.t, size = fitBS(t, d.big.max || 170, 11.9), h = size / 72 * 1.0;
   if (d.sub) T(d.sub, { name: 'kicker', x: 0.55, y: 5.35 - h - 0.7, w: 9, h: 0.45, fontFace: F.S, italic: true, fontSize: 22, color: 'DDD5C6', valign: 'bottom' }, 'fade', 150, { dur: 400 });
   T(t, { name: 'riesenwort', x: 0.45, y: 5.35 - h, w: 12.4, h, fontFace: F.D, fontSize: size, valign: 'bottom', lineSpacingMultiple: 0.85 }, 'stamp', 350, { dur: 380 });
   R({ name: 'riesen_block', x: 0.5, y: 5.55, w: 0.42, h: 0.42, fill: { color: COL.red } }, 'slam', 700, { dur: 200 });

@@ -1094,7 +1094,12 @@ def render_transition(name, a, b, cam, outdir=None):
     import json
     step = max(1, int(_os.environ.get('TR_STEP', '1')))     # >1: nur jedes n-te Bild rendern, trans4 blendet dazwischen
     todo = sorted(set(range(0, N, step)) | {N - 1})
+    xf = _os.path.join(d, 'extra.json')                  # zusätzliche Zwischenbilder dort, wo die Fahrt große Sprünge macht
+    if _os.path.exists(xf): todo = sorted(set(todo) | {i for i in json.load(open(xf)) if 0 <= i < N})
     json.dump({'N': N, 'f0': f0, 'a': a, 'b': b, 'frames': todo}, open(_os.path.join(d, 'info.json'), 'w'))
+    tb = _os.environ.get('TR_BLEND')                       # fertig aufgebaute Fahrt-Szene sichern (Neustarts laden nur noch)
+    if tb and not _os.path.exists(tb):
+        bpy.ops.wm.save_as_mainfile(filepath=tb, copy=True, relative_remap=False, compress=False)
     for i in todo:
         fp = _os.path.join(d, f'{i:04d}.png')
         if _os.path.exists(fp) and _os.path.getsize(fp) > 0: continue

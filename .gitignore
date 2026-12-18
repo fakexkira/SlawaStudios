@@ -1,3 +1,7 @@
 __pycache__/
 *.pyc
 schlote/film/ph_cache/
+schlote/build/v4/*.mp4
+schlote/build/v4/*.jpg
+schlote/build/v4/*.json
+schlote/build/deck_v4_raw.*
