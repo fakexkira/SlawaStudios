@@ -4,6 +4,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy, bmesh
 from mathutils import Vector
 import lib as L
+import people as P
 L.NOISE_MONO = True
 
 T = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tex')
@@ -318,6 +319,7 @@ if L.want('c26'):
         x, y = KX + r * math.cos(a), 6 + r * math.sin(a) * 1.4
         if abs(x - KX - 0.0) < 1.4 and -14 < y < 3.5: continue          # Gasse für die Kamera
         hat = rr.choice(('cap', 'cap', 'top', None, 'shawl'))
+        P.STRINGS = math.hypot(x - KX, y - max(-16, min(2, y))) < 9     # Fäden nur nahe der Kamerafahrt (Speicher)
         w = L.walker((x, y, 0), (x + 0.0002, y + 0.0002, 0), 1, 2, hat=hat, female=hat == 'shawl', name=f'M{i}', amp=0.0, coat=coats[rr.randrange(6)], phase=rr.uniform(0, 6))
         w.rotation_euler.z = math.atan2(18 - y, KX - x) - PI / 2 + rr.uniform(-0.4, 0.4)
         L.drv(w, 'rotation_euler', f'{w.rotation_euler.z:.3f}+0.05*sin(frame*0.05+{i})', 2)
@@ -357,6 +359,7 @@ if L.want('c26'):
     L.rain((KX, 4, 0), (30, 30, 7), count=6000, speed=10, length=0.4, strength=0.1, name='K_Regen', keep_out=(KX - 1.2, KX + 1.5, -18, 3.2))
     L.fog_box((KX, 20, 10), (200, 200, 20), density=0.018, color=(0.7, 0.72, 0.75), name='K_Dunst')
     L.sun((40, 0, 30), energy=1.8, color=(0.82, 0.86, 0.95), angle=12, name='K_Sonne')
+    P.STRINGS = True
     for (x, y, h) in ((KX - 40, 80, 40), (KX + 30, 95, 48)):
         L.chimney_stack(x, y, h)
     c = L.camera(lens=22, name='c26'); cams['c26'] = c
