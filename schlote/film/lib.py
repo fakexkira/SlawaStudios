@@ -10,6 +10,12 @@ import os as _os
 RW = int(_os.environ.get('W', 960)); RS = int(_os.environ.get('S', 5))
 
 
+
+def _h(s):
+    """Prozessunabhängiger Hash (Python würfelt hash() pro Prozess neu -> Standbild und Übergang würden abweichen)."""
+    import zlib
+    return zlib.crc32(s.encode('utf-8'))
+
 def reset(fps=24, w=None, h=None, engine='EEVEE', samples=None):
     w = w or RW; h = h or (w * 9 // 16); samples = samples or RS
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -419,7 +425,17 @@ def chimney_stack(x, y, h=38, r0=1.6, r1=0.95, mat=None):
 
 
 def smoke_plume(top, length=40, radius=4, wind=(1, 0.3, 0.25), density=0.5, color=(0.07, 0.065, 0.06), name='Fahne', speed=0.35):
-    """Gestreckter Volumenkörper, Rauch zieht in Windrichtung (animiert über 4D-Rauschen + Objektbewegung)."""
+    """Rauch aus einer Öffnung. Große Fahnen (Schlote) -> gekrümmte, aufsteigende Rauchsäule (chimney_plume);
+    kleine Dampf-/Leckstrahlen bleiben gestreckte Volumenkörper."""
+    if length >= 20:
+        w = Vector(wind); hor = Vector((w.x, w.y, 0))
+        v = w.z / max(hor.length, 1e-3)
+        if v > 2.0:     # fast senkrechte Säule (windstill / Kopf einer Esse)
+            rise, reach = length * 0.95, length * 0.3
+        else:
+            rise, reach = length * (0.22 + 0.25 * min(v, 1.2)), length
+        return chimney_plume(top, mouth=max(radius * 0.45, 0.5), rise=rise, reach=reach, spread=radius * 1.6,
+                             heading=(hor.x, hor.y) if hor.length > 1e-3 else (1, 0), density=density, color=color, name=name, speed=speed)
     bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=8, radius=1)
     ob = bpy.context.object; ob.name = name
     d = Vector(wind).normalized()
@@ -427,6 +443,109 @@ def smoke_plume(top, length=40, radius=4, wind=(1, 0.3, 0.25), density=0.5, colo
     ob.rotation_euler = d.to_track_quat('X', 'Z').to_euler()
     ob.location = Vector(top) + d * (length / 2 - radius * 0.3)
     ob.data.materials.append(mat_smoke(name + '_m', density=density, color=color, scale=1.6, speed=speed))
+    return ob
+
+
+def _nm(nt, op, a, b=None, c=None):
+    """Mathe-Knoten: Eingänge dürfen Sockets oder Zahlen sein; gibt den Ausgang zurück."""
+    n = nt.nodes.new('ShaderNodeMath'); n.operation = op
+    for i, x in enumerate((a, b, c)):
+        if x is None: continue
+        if isinstance(x, (int, float)): n.inputs[i].default_value = x
+        else: nt.links.new(x, n.inputs[i])
+    return n.outputs[0]
+
+
+def chimney_plume(top, mouth=1.0, rise=30.0, reach=150.0, spread=20.0, heading=(1, 0), density=0.6,
+                  color=(0.07, 0.065, 0.06), name='Rauchsaeule', speed=0.35, slope=7.0):
+    """Physikalisch plausible Schlotfahne als analytisches Volumen:
+    Mittellinie z = rise*(1-exp(-x/B)) (steiler Auftrieb an der Mündung, dann vom Wind umgelegt),
+    Radius wächst mit der Bogenlänge, Dichte verdünnt sich, Ballen (verwirbeltes 4D-Rauschen) treiben windabwärts.
+    Lokales System: Ursprung = Mündung, +X = Windrichtung (waagrecht), +Z = oben."""
+    hv = (_h(name) % 1009) / 1009.0                      # jede Fahne etwas anders: Auftrieb und Steilheit
+    rise *= 0.6 + 0.9 * hv; slope *= 0.75 + 0.5 * ((hv * 7.31) % 1.0); density *= 0.6 + 0.8 * ((hv * 3.71) % 1.0)
+    B = rise / slope
+    Rend = mouth + spread
+    # Hüllkörper: eng anliegende Röhre entlang der Mittellinie (statt Quader). EEVEE verrechnet überlappende
+    # Volumenhüllen gegenseitig -> je enger die Hülle, desto weniger Fahnen löschen einander aus.
+    bm = bmesh.new()
+    nseg, nsid = 28, 12
+    xs_ = [-mouth * 1.6 + (reach + Rend + mouth * 1.6) * (i / nseg) ** 1.4 for i in range(nseg + 1)]
+    rings = []
+    for x in xs_:
+        xp = max(x, 0.0)
+        ex_ = math.exp(-xp / B); zc_ = rise * (1 - ex_)
+        tl_ = (xp + zc_) / (reach + rise)
+        rr_ = (mouth + spread * tl_ ** 0.65) * 1.75 + 0.5
+        ring = []
+        for j in range(nsid):
+            a = 2 * math.pi * j / nsid
+            ring.append(bm.verts.new((x, rr_ * math.cos(a), zc_ + rr_ * math.sin(a))))
+        rings.append(ring)
+    for i in range(nseg):
+        for j in range(nsid):
+            bm.faces.new((rings[i][j], rings[i][(j + 1) % nsid], rings[i + 1][(j + 1) % nsid], rings[i + 1][j]))
+    bm.faces.new(list(reversed(rings[0]))); bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+    ob = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(ob)
+    ob.location = top
+    ob.rotation_euler = (0, 0, math.atan2(heading[1], heading[0]) + (((hv * 13.7) % 1.0) - 0.5) * 0.35)   # Wind böig: ±10°
+    m, nt, out = _mat(name + '_m'); N = nt.nodes; K = nt.links
+    tc = N.new('ShaderNodeTexCoord'); sp = N.new('ShaderNodeSeparateXYZ'); K.new(tc.outputs['Object'], sp.inputs[0])
+    X, Y, Z = sp.outputs[0], sp.outputs[1], sp.outputs[2]
+    xs = _nm(nt, 'MAXIMUM', X, 0.0)
+    ex = _nm(nt, 'EXPONENT', _nm(nt, 'DIVIDE', xs, -B))                          # exp(-x/B)
+    zc = _nm(nt, 'MULTIPLY', _nm(nt, 'SUBTRACT', 1.0, ex), rise)                  # Mittellinie
+    dz = _nm(nt, 'MULTIPLY', ex, slope)                                            # Steigung zc'
+    nrm = _nm(nt, 'SQRT', _nm(nt, 'MULTIPLY_ADD', dz, dz, 1.0))
+    arc = _nm(nt, 'ADD', xs, zc)                                                   # ~ Bogenlänge
+    # Radius: r = mouth + spread * (arc/(reach+rise))^0.65
+    tl = _nm(nt, 'DIVIDE', arc, reach + rise)
+    r = _nm(nt, 'MULTIPLY_ADD', _nm(nt, 'POWER', tl, 0.65), spread, mouth)
+    # senkrechter Abstand zur Mittellinie (normiert)
+    dzp = _nm(nt, 'DIVIDE', _nm(nt, 'SUBTRACT', Z, zc), nrm)
+    back = _nm(nt, 'MINIMUM', X, 0.0)
+    d2 = _nm(nt, 'ADD', _nm(nt, 'ADD', _nm(nt, 'MULTIPLY', dzp, dzp), _nm(nt, 'MULTIPLY', Y, Y)), _nm(nt, 'MULTIPLY', back, back))
+    d = _nm(nt, 'DIVIDE', _nm(nt, 'SQRT', d2), r)
+    # Ballen: Rauschen in Koordinaten relativ zur Fahnenbreite, windabwärts verschoben
+    adv = N.new('ShaderNodeVectorMath'); adv.operation = 'SUBTRACT'; K.new(tc.outputs['Object'], adv.inputs[0])
+    fc = adv.inputs[1].driver_add('default_value', 0); fc.driver.expression = f'frame*{speed * 0.9:.4f}'
+    fc = adv.inputs[1].driver_add('default_value', 2); fc.driver.expression = f'-frame*{speed * 0.25:.4f}'
+    sc_ = N.new('ShaderNodeVectorMath'); sc_.operation = 'SCALE'; K.new(adv.outputs[0], sc_.inputs[0])
+    K.new(_nm(nt, 'DIVIDE', 1.0, _nm(nt, 'MULTIPLY_ADD', r, 0.5, 1.0)), sc_.inputs['Scale'])
+    nz = N.new('ShaderNodeTexNoise'); nz.noise_dimensions = '4D'; nz.inputs['Scale'].default_value = 1.5
+    nz.inputs['Detail'].default_value = 7; nz.inputs['Roughness'].default_value = 0.58; nz.inputs['Distortion'].default_value = 0.6
+    K.new(sc_.outputs[0], nz.inputs['Vector'])
+    fw = nz.inputs['W'].driver_add('default_value'); fw.driver.expression = f'frame*{speed / 30.0:.5f}+{(_h(name) % 997) / 97.0:.3f}'
+    n_ = nz.outputs['Fac']
+    # Rand: 1 - d, durch das Rauschen ausgefranst -> weich ansteigende Dichte
+    edge = _nm(nt, 'ADD', _nm(nt, 'SUBTRACT', 1.0, d), _nm(nt, 'MULTIPLY', _nm(nt, 'SUBTRACT', n_, 0.5), 1.7))
+    core = _nm(nt, 'MINIMUM', _nm(nt, 'MAXIMUM', _nm(nt, 'MULTIPLY', edge, 2.6), 0.0), 1.0)
+    core = _nm(nt, 'MULTIPLY', core, core)
+    inner = _nm(nt, 'MAXIMUM', _nm(nt, 'MULTIPLY_ADD', n_, 2.2, -0.45), 0.08)      # Binnenstruktur: Ballen und Lücken
+    es = _nm(nt, 'EXPONENT', _nm(nt, 'DIVIDE', arc, -max(rise * 0.3, mouth * 6)))      # Quellnähe: 1 an der Mündung
+    inner = _nm(nt, 'MULTIPLY_ADD', _nm(nt, 'SUBTRACT', 1.0, inner), es, inner)        # frischer Rauch geschlossen, ...
+    inner = _nm(nt, 'MULTIPLY', inner, _nm(nt, 'MULTIPLY_ADD', es, 1.6, 1.0))          # ... dicht und dunkel
+    dil = _nm(nt, 'MULTIPLY_ADD', _nm(nt, 'DIVIDE', mouth, r), 0.75, 0.25)          # Verdünnung mit wachsender Breite
+    fade = _nm(nt, 'SUBTRACT', 1.0, _nm(nt, 'SMOOTH_MIN', _nm(nt, 'DIVIDE', _nm(nt, 'MAXIMUM', _nm(nt, 'SUBTRACT', arc, (reach + rise) * 0.5), 0.0), (reach + rise) * 0.5), 1.0, 0.1))
+    fade = _nm(nt, 'MAXIMUM', fade, 0.0)
+    dens = _nm(nt, 'MULTIPLY', _nm(nt, 'MULTIPLY', core, inner), _nm(nt, 'MULTIPLY', dil, fade))
+    mul2 = N.new('ShaderNodeMath'); mul2.name = 'DICHTE'; mul2.operation = 'MULTIPLY'
+    mul2.inputs[1].default_value = density * 0.55
+    K.new(dens, mul2.inputs[0])
+    pv = N.new('ShaderNodeVolumePrincipled')
+    # Ruß: dunkel an der Mündung, heller und grauer, wo er sich verdünnt (Licht streut im verdünnten Rauch)
+    lift = _nm(nt, 'MINIMUM', _nm(nt, 'DIVIDE', arc, (reach + rise) * 0.6), 1.0)
+    cm = N.new('ShaderNodeMix'); cm.data_type = 'RGBA'; K.new(lift, cm.inputs['Factor'])
+    cm.inputs['A'].default_value = (*color, 1)
+    cm.inputs['B'].default_value = (min(1, color[0] * 1.6 + 0.05), min(1, color[1] * 1.6 + 0.05), min(1, color[2] * 1.6 + 0.052), 1)
+    K.new(cm.outputs['Result'], pv.inputs['Color'])
+    pv.inputs['Anisotropy'].default_value = 0.3
+    K.new(mul2.outputs[0], pv.inputs['Density'])
+    K.new(pv.outputs[0], out.inputs['Volume'])
+    ob.data.materials.append(m)
+    ob.visible_shadow = True
     return ob
 
 
@@ -938,6 +1057,36 @@ def want(clip):
     elif a[0] == 'trans': names = a[1:] or [clip]
     else: names = a
     return clip in names
+
+
+def drop_volumes_at_cameras(CLIPS, cams, keep=(), step=2, margin=3.0):
+    """EEVEE (FAST-Schnitt) rechnet Volumenkörper über Ein-/Austrittsflächen: steht die Kamera in einem Hüllkörper,
+    verschwinden dahinter liegende Volumen. -> Volumenkörper, in denen eine Kamera irgendwann steht, ausblenden."""
+    sc = bpy.context.scene
+    vols = []
+    for o in bpy.data.objects:
+        if o.type != 'MESH' or o.hide_render or any(k in o.name for k in keep): continue
+        m = o.data.materials[0] if o.data.materials else None
+        if m and m.node_tree and any(n.bl_idname == 'ShaderNodeOutputMaterial' and n.inputs['Volume'].is_linked for n in m.node_tree.nodes):
+            bb = [o.matrix_world @ Vector(v) for v in o.bound_box]
+            vols.append((o, o.matrix_world.inverted(), [Vector(v) for v in o.bound_box], o.matrix_world.to_scale()))
+    pts = []
+    f0 = sc.frame_current
+    for cn, (a, b, c) in CLIPS.items():
+        if cn not in cams: continue
+        for f in range(a, c + 1, step):
+            sc.frame_set(f); pts.append(cams[cn].matrix_world.translation.copy())
+    sc.frame_set(f0)
+    dropped = []
+    for o, inv, bb, scl in vols:
+        lo = [min(v[i] for v in bb) - margin / max(abs(scl[i]), 1e-6) for i in range(3)]
+        hi = [max(v[i] for v in bb) + margin / max(abs(scl[i]), 1e-6) for i in range(3)]
+        for p in pts:
+            q = inv @ p
+            if all(lo[i] <= q[i] <= hi[i] for i in range(3)):
+                o.hide_render = True; o.hide_viewport = True; dropped.append(o.name); break
+    print('drop_volumes_at_cameras:', len(dropped), dropped[:12])
+    return dropped
 
 
 def run_clips(CLIPS, cams):

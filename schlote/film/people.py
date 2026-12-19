@@ -6,6 +6,15 @@ from mathutils import Vector
 _CACHE = {}
 
 
+def _h(s):
+    """Prozessunabhängiger Hash (Python würfelt hash() pro Prozess neu -> Standbild und Übergang würden abweichen)."""
+    import zlib
+    return zlib.crc32(s.encode('utf-8'))
+FACELESS = True      # Menschen als gesichtslose Marionetten (glatter, lackierter Holzkopf ohne Augen/Mund)
+STRINGS = True       # Führungsfäden von Kopf, Händen und Knien zu einem Spielkreuz hoch über der Figur
+STRING_H = 12.0      # Höhe des (unsichtbaren) Spielkreuzes über der Hüfte
+
+
 def _lib():
     import lib
     return lib
@@ -80,6 +89,118 @@ def mat_hair(name, color):
     K.new(wv.outputs['Fac'], b.inputs['Height']); K.new(b.outputs['Normal'], bs.inputs['Normal'])
     K.new(bs.outputs[0], out.inputs['Surface'])
     return m
+
+
+def mat_puppet(name='Puppenholz'):
+    """Lackiertes, abgegriffenes Lindenholz einer Marionette: blass, leicht glänzend, feine Maserung, dunkle Kanten."""
+    if name in _CACHE: return _CACHE[name]
+    L = _lib()
+    m, nt, out = L._mat(name); N, K = nt.nodes, nt.links
+    tc = N.new('ShaderNodeTexCoord')
+    wv = N.new('ShaderNodeTexWave'); wv.wave_type = 'BANDS'; wv.bands_direction = 'Z'
+    wv.inputs['Scale'].default_value = 55; wv.inputs['Distortion'].default_value = 14; wv.inputs['Detail'].default_value = 4
+    K.new(tc.outputs['Object'], wv.inputs['Vector'])
+    nz = N.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 30; nz.inputs['Detail'].default_value = 6
+    K.new(tc.outputs['Object'], nz.inputs['Vector'])
+    mx = N.new('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.inputs['Factor'].default_value = 0.25
+    K.new(wv.outputs['Fac'], mx.inputs['Factor'])
+    mx.inputs['A'].default_value = (0.4, 0.34, 0.27, 1); mx.inputs['B'].default_value = (0.36, 0.3, 0.235, 1)
+    mx2 = N.new('ShaderNodeMix'); mx2.data_type = 'RGBA'; mx2.blend_type = 'MULTIPLY'; mx2.inputs['Factor'].default_value = 0.35
+    K.new(mx.outputs['Result'], mx2.inputs['A']); K.new(nz.outputs['Color'], mx2.inputs['B'])
+    bs = N.new('ShaderNodeBsdfPrincipled'); K.new(mx2.outputs['Result'], bs.inputs['Base Color'])
+    bs.inputs['Roughness'].default_value = 0.38
+    try: bs.inputs['Coat Weight'].default_value = 0.35; bs.inputs['Coat Roughness'].default_value = 0.25
+    except Exception: pass
+    b = N.new('ShaderNodeBump'); b.inputs['Strength'].default_value = 0.08; b.inputs['Distance'].default_value = 0.001
+    K.new(wv.outputs['Fac'], b.inputs['Height']); K.new(b.outputs['Normal'], bs.inputs['Normal'])
+    K.new(bs.outputs[0], out.inputs['Surface'])
+    _CACHE[name] = m
+    return m
+
+
+def mat_carved(name, color):
+    """Geschnitztes, dunkel gebeiztes Holzhaar (Marionettenperücke aus Holz)."""
+    L = _lib()
+    m, nt, out = L._mat(name); N, K = nt.nodes, nt.links
+    tc = N.new('ShaderNodeTexCoord')
+    wv = N.new('ShaderNodeTexWave'); wv.wave_type = 'BANDS'; wv.bands_direction = 'Z'
+    wv.inputs['Scale'].default_value = 140; wv.inputs['Distortion'].default_value = 12; wv.inputs['Detail'].default_value = 3
+    K.new(tc.outputs['Object'], wv.inputs['Vector'])
+    c = (color[0] * 1.3 + 0.012, color[1] * 1.25 + 0.009, color[2] * 1.2 + 0.006)
+    mx = N.new('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.inputs['A'].default_value = (*c, 1)
+    mx.inputs['B'].default_value = (c[0] * 0.8, c[1] * 0.8, c[2] * 0.8, 1); K.new(wv.outputs['Fac'], mx.inputs['Factor'])
+    bs = N.new('ShaderNodeBsdfPrincipled'); K.new(mx.outputs['Result'], bs.inputs['Base Color'])
+    bs.inputs['Roughness'].default_value = 0.42
+    b = N.new('ShaderNodeBump'); b.inputs['Strength'].default_value = 0.3; b.inputs['Distance'].default_value = 0.0015
+    K.new(wv.outputs['Fac'], b.inputs['Height']); K.new(b.outputs['Normal'], bs.inputs['Normal'])
+    K.new(bs.outputs[0], out.inputs['Surface'])
+    return m
+
+
+def mat_thread():
+    """Führungsfaden: matter Zwirn, an der Figur deutlich, nach oben ausblendend (verliert sich im Dunst,
+    statt als leuchtender Strich bis in den Himmel zu stehen)."""
+    if 'Faden' in _CACHE: return _CACHE['Faden']
+    m, nt, out = _lib()._mat('Faden'); N, K = nt.nodes, nt.links
+    tc = N.new('ShaderNodeTexCoord'); sp = N.new('ShaderNodeSeparateXYZ'); K.new(tc.outputs['Generated'], sp.inputs[0])
+    fade = N.new('ShaderNodeMapRange'); fade.interpolation_type = 'SMOOTHSTEP'
+    fade.inputs['From Min'].default_value = 0.04; fade.inputs['From Max'].default_value = 0.5
+    fade.inputs['To Min'].default_value = 0.85; fade.inputs['To Max'].default_value = 0.0
+    K.new(sp.outputs[1], fade.inputs[0])
+    bs = N.new('ShaderNodeBsdfPrincipled'); bs.inputs['Base Color'].default_value = (0.5, 0.46, 0.39, 1)
+    bs.inputs['Roughness'].default_value = 0.75
+    bs.inputs['Emission Color'].default_value = (0.7, 0.65, 0.55, 1); bs.inputs['Emission Strength'].default_value = 0.12
+    tr = N.new('ShaderNodeBsdfTransparent')
+    mx = N.new('ShaderNodeMixShader'); K.new(fade.outputs[0], mx.inputs[0]); K.new(tr.outputs[0], mx.inputs[1]); K.new(bs.outputs[0], mx.inputs[2])
+    K.new(mx.outputs[0], out.inputs['Surface'])
+    try: m.surface_render_method = 'DITHERED'
+    except Exception: pass
+    _CACHE['Faden'] = m
+    return m
+
+
+def _thread_mesh(r=0.0018):
+    """Faden-Grundkörper: Zylinder entlang +Y von 0 bis 1 (wird per Stretch-To auf die volle Länge gezogen)."""
+    key = ('faden_mesh', r)
+    if key in _CACHE: return _CACHE[key]
+    L = _lib()
+    bm = bmesh.new(); seg = 6
+    r0 = [bm.verts.new((r * math.cos(2 * math.pi * k / seg), 0, r * math.sin(2 * math.pi * k / seg))) for k in range(seg)]
+    r1 = [bm.verts.new((r * math.cos(2 * math.pi * k / seg), 1, r * math.sin(2 * math.pi * k / seg))) for k in range(seg)]
+    for k in range(seg):
+        bm.faces.new([r0[k], r0[(k + 1) % seg], r1[(k + 1) % seg], r1[k]])
+    me = bpy.data.meshes.new('Faden'); bm.to_mesh(me); bm.free()
+    me.materials.append(mat_thread())
+    _CACHE[key] = me
+    return me
+
+
+def _empty(name, parent, loc):
+    L = _lib()
+    e = bpy.data.objects.new(name, None); e.empty_display_size = 0.02; L.link(e)
+    e.parent = parent; e.location = loc
+    return e
+
+
+def puppet_strings(name, body, attach, s=1.0, H=None, r=0.0018):
+    """Fäden von den Anknüpfpunkten (Objekt, lokale Position, Versatz am Spielkreuz) hinauf zum Spielkreuz.
+    Das Kreuz folgt der Figur (Ort + Drehung um z), aber nicht ihrem Wanken -> Fäden bleiben straff und fast senkrecht."""
+    L = _lib()
+    H = STRING_H if H is None else H
+    cross = bpy.data.objects.new(name + '_kreuz', None); L.link(cross)
+    co = cross.constraints.new('CHILD_OF'); co.target = body
+    co.use_rotation_x = False; co.use_rotation_y = False; co.use_scale_x = co.use_scale_y = co.use_scale_z = False
+    co.set_inverse_pending = False
+    try: co.inverse_matrix.identity()
+    except Exception: pass
+    me = _thread_mesh(r)
+    for i, (ob, loc, off) in enumerate(attach):
+        a = _empty(f'{name}_knoten{i}', ob, loc)
+        t = _empty(f'{name}_kreuzpunkt{i}', cross, (off[0] * s, off[1] * s, H))
+        th = bpy.data.objects.new(f'{name}_faden{i}', me); L.link(th)
+        c1 = th.constraints.new('COPY_LOCATION'); c1.target = a
+        c2 = th.constraints.new('STRETCH_TO'); c2.target = t; c2.rest_length = 1.0; c2.volume = 'NO_VOLUME'; c2.keep_axis = 'SWING_Y'
+    return cross
 
 
 def mat_leather(name='Leder2'):
@@ -173,6 +294,8 @@ def head_bm(rr, female=False, child=False, beard=0, old=False):
     if child: ax, ay, az = ax * 0.95, ay * 0.92, az * 0.9
     g = lambda x, z, cx, cz, sx, sz: math.exp(-((x - cx) ** 2 / (sx * sx) + (z - cz) ** 2 / (sz * sz)))
     nose = 1.15 if old else (0.8 if female or child else 1.0)
+    if FACELESS:
+        nose *= 0.55
     for v in sp['verts']:
         x, y, z = v.co
         if z < 0:                                                   # Kiefer/Kinn schmaler
@@ -183,17 +306,24 @@ def head_bm(rr, female=False, child=False, beard=0, old=False):
         if y > 0: y *= 1 - 0.1 * x * x                              # Gesicht flacher als Schädel
         d = 0.0
         d += 0.1 * g(x, z, -0.3, 0.28, 0.24, 0.07) + 0.1 * g(x, z, 0.3, 0.28, 0.24, 0.07)     # Brauenbogen
-        d -= 0.17 * g(x, z, -0.3, 0.13, 0.15, 0.1) + 0.17 * g(x, z, 0.3, 0.13, 0.15, 0.1)    # Augenhöhlen
-        d += nose * (0.2 * g(x, z, 0, 0.04, 0.075, 0.2) + 0.36 * g(x, z, 0, -0.16, 0.095, 0.08))  # Nasenrücken + Spitze
-        d += nose * (0.07 * g(x, z, -0.12, -0.23, 0.07, 0.05) + 0.07 * g(x, z, 0.12, -0.23, 0.07, 0.05))  # Nasenflügel
-        d += 0.04 * g(x, z, -0.5, -0.05, 0.16, 0.14) + 0.04 * g(x, z, 0.5, -0.05, 0.16, 0.14)  # Wangenknochen
-        d += 0.09 * g(x, z, 0, -0.4, 0.21, 0.045) + 0.08 * g(x, z, 0, -0.52, 0.18, 0.05)       # Ober-/Unterlippe
-        d -= 0.05 * g(x, z, 0, -0.462, 0.25, 0.02)                                            # Mundspalt
-        d -= 0.03 * g(x, z, 0, -0.62, 0.15, 0.04)                                            # Kinnfurche
+        if FACELESS:   # Puppengesicht: nur weiche Mulden statt Augen, glatter Nasengrat, kein Mund
+            d -= 0.07 * g(x, z, -0.3, 0.13, 0.18, 0.12) + 0.07 * g(x, z, 0.3, 0.13, 0.18, 0.12)
+            d += nose * 0.22 * g(x, z, 0, -0.02, 0.09, 0.24)
+            d += 0.05 * g(x, z, -0.5, -0.05, 0.16, 0.14) + 0.05 * g(x, z, 0.5, -0.05, 0.16, 0.14)
+        else:
+            d -= 0.17 * g(x, z, -0.3, 0.13, 0.15, 0.1) + 0.17 * g(x, z, 0.3, 0.13, 0.15, 0.1)    # Augenhöhlen
+            d += nose * (0.2 * g(x, z, 0, 0.04, 0.075, 0.2) + 0.36 * g(x, z, 0, -0.16, 0.095, 0.08))  # Nasenrücken + Spitze
+            d += nose * (0.07 * g(x, z, -0.12, -0.23, 0.07, 0.05) + 0.07 * g(x, z, 0.12, -0.23, 0.07, 0.05))  # Nasenflügel
+            d += 0.04 * g(x, z, -0.5, -0.05, 0.16, 0.14) + 0.04 * g(x, z, 0.5, -0.05, 0.16, 0.14)  # Wangenknochen
+            d += 0.09 * g(x, z, 0, -0.4, 0.21, 0.045) + 0.08 * g(x, z, 0, -0.52, 0.18, 0.05)       # Ober-/Unterlippe
+            d -= 0.05 * g(x, z, 0, -0.462, 0.25, 0.02)                                            # Mundspalt
+            d -= 0.03 * g(x, z, 0, -0.62, 0.15, 0.04)                                            # Kinnfurche
         d += 0.1 * g(x, z, 0, -0.78, 0.22, 0.1)                                              # Kinn
         y += d * f * 1.0
         v.co = Vector((x * ax, y * ay, z * az))
     for f_ in bm.faces: f_.material_index = 0
+    if FACELESS:
+        return bm
     for sx in (-1, 1):
         e = bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=10, radius=1.0)        # Ohr: flach, leicht abstehend
         for v in e['verts']:
@@ -291,7 +421,7 @@ def human(name, s=1.0, hat='cap', female=False, child=False, coat=(0.03, 0.028, 
           beard=None, pose='stand', hair=None, apron=None, scarf=None, hold=(), bald=None, bushy=1.0, hair_strands=False):
     """Baut einen Menschen; Ursprung des Körpers = Hüfte. Gibt (body, legs[(-1,leg),(1,leg)], arms[...]) zurück."""
     L = _lib()
-    rr = random.Random(hash(name) & 0xffff ^ seed)
+    rr = random.Random(_h(name) & 0xffff ^ seed)
     if child: s *= 0.68
     hs = s * (1.22 if child else 1.07)                      # Kopf relativ größer bei Kindern
     hip = 0.92 * s
@@ -302,9 +432,10 @@ def human(name, s=1.0, hat='cap', female=False, child=False, coat=(0.03, 0.028, 
                                 (0.12, 0.11, 0.1) if old else (0.04, 0.025, 0.014)])
     mc = mat_cloth(name + '_rock', coat, seed=rr.random() * 9)
     mt = mat_cloth(name + '_hose', trousers, seed=rr.random() * 9)
-    msk = mat_skin()
+    msk = mat_puppet() if FACELESS else mat_skin()
     mle = mat_leather()
-    mh = mat_hair(name + '_haar', hair_c)
+    mh = mat_carved(name + '_haar', hair_c) if FACELESS else mat_hair(name + '_haar', hair_c)
+    if FACELESS: hair_strands = False
     sitting = pose in ('sit', 'floor')
     floor = pose == 'floor'
 
@@ -369,7 +500,7 @@ def human(name, s=1.0, hat='cap', female=False, child=False, coat=(0.03, 0.028, 
     hz = 0.775 * s
     bm = head_bm(rr, female, child, old=old)
     for v in bm.verts: v.co *= hs / s if s else 1
-    head = mesh_ob(name + '_kopf', bm, [msk, mat_eye(), mat_iris()], sub=1)
+    head = mesh_ob(name + '_kopf', bm, [msk, mat_eye(), mat_iris()], sub=(2 if FACELESS else 1))
     head.scale = (s, s, s); head.parent = body; head.location = (0, 0.012 * s, hz)
     head.rotation_euler = (rr.uniform(-0.08, 0.12), 0, rr.uniform(-0.15, 0.15))
     if hat != 'shawl':
@@ -468,6 +599,7 @@ def human(name, s=1.0, hat='cap', female=False, child=False, coat=(0.03, 0.028, 
         arm.parent = body; arm.location = (side * 0.185 * s * W, -0.005 * s, 0.47 * s)
         arm.rotation_euler = (0.05, side * 0.06, 0)
         arms.append((side, arm))
+    body['_hs'] = hs; body['_s'] = s; body['_pose'] = pose
     return body, legs, arms
 
 
@@ -513,6 +645,19 @@ def walker(p0, p1, f0, f1, hat='cap', child=False, coat=(0.03, 0.028, 0.026), na
             L.drv(arm, 'rotation_euler', f'-sin(frame*{cyc:.4f}+{phase + ph:.2f})*{0.32 * amp:.3f}+0.05', 0)
         else:
             arm.rotation_euler = (0.08, side * 0.07, side * -0.05)
+    if STRINGS:
+        head = bpy.data.objects.get(name + '_kopf')
+        att = []
+        if head:
+            for sx in (-1, 1): att.append((head, (sx * 0.05, 0.0, 0.1), (sx * 0.09, 0.0)))
+        for side, arm in arms:
+            hand = bpy.data.objects.get(f'{name}_hand{side}')
+            if hand: att.append((hand, (0, 0, 0.0), (side * 0.32, 0.06)))
+        if pose == 'stand':
+            for side, leg in legs: att.append((leg, (0, 0.06 * s, -0.42 * s), (side * 0.16, 0.22)))
+        elif pose == 'sit':
+            for side, leg in legs: att.append((leg, (0, 0.42 * s, 0.04 * s), (side * 0.16, 0.3)))
+        puppet_strings(name, body, att, s)
     return body
 
 
@@ -561,6 +706,12 @@ def sleeper(x, y, rot=0.0, length=1.7, name='Schlaefer', seed=0, blanket=(0.12, 
         body, legs, arms = human(name + '_k', 0.72 if child else 1.0, hat='shawl', female=rr.random() < 0.6, child=False,
                                  coat=blanket, pose='floor', hold=(-1, 1), seed=seed)
         body.parent = root; body.location = (0, 0, 0.13 if not child else 0.1); body.rotation_euler = (0.25, 0, math.pi / 2)
+        if STRINGS:
+            nm = name + '_k'
+            att = [(o, l, f) for o, l, f in ((bpy.data.objects.get(nm + '_kopf'), (0, 0, 0.1), (0.0, 0.0)),
+                                             (bpy.data.objects.get(nm + '_hand-1'), (0, 0, 0), (-0.25, 0.1)),
+                                             (bpy.data.objects.get(nm + '_hand1'), (0, 0, 0), (0.25, 0.1))) if o]
+            puppet_strings(nm, root, att, 1.0, H=14.0)
         return root
     s = length / 1.7
     side = rr.random() < 0.5
@@ -609,7 +760,8 @@ def sleeper(x, y, rot=0.0, length=1.7, name='Schlaefer', seed=0, blanket=(0.12, 
     hp = prof[-1]
     hx = (hp[0] + 0.2) * s
     bm = head_bm(rr, rr.random() < 0.45, child)
-    head = mesh_ob(name + '_kopf', bm, [mat_skin(), mat_skin(), mat_skin()], sub=1)   # Schlafende: Lider geschlossen
+    hm = mat_puppet() if FACELESS else mat_skin()
+    head = mesh_ob(name + '_kopf', bm, [hm, hm, hm], sub=(2 if FACELESS else 1))   # Schlafende: Lider geschlossen
     k = 0.9 if child else 1.0
     head.scale = (k, k, k)
     head.parent = root
@@ -618,7 +770,8 @@ def sleeper(x, y, rot=0.0, length=1.7, name='Schlaefer', seed=0, blanket=(0.12, 
     else:
         head.location = (hx, 0.0, 0.13); head.rotation_euler = (math.pi / 2 - 0.15, 0, math.pi / 2)
     hb = hair_bm(rr, False, child)
-    ho = mesh_ob(name + '_haar', hb, [mat_hair(name + '_haarm', rr.choice([(0.03, 0.02, 0.012), (0.06, 0.035, 0.018), (0.015, 0.012, 0.01)]))], sub=1)
+    hcol = rr.choice([(0.03, 0.02, 0.012), (0.06, 0.035, 0.018), (0.015, 0.012, 0.01)])
+    ho = mesh_ob(name + '_haar', hb, [mat_carved(name + '_haarm', hcol) if FACELESS else mat_hair(name + '_haarm', hcol)], sub=1)
     ho.parent = head
     bm = bmesh.new(); e = bmesh.ops.create_uvsphere(bm, u_segments=14, v_segments=8, radius=1)
     for v in e['verts']:   # Strohsack: prall, unregelmäßig, mit Knautschfalten statt glatter Scheibe
@@ -628,8 +781,13 @@ def sleeper(x, y, rot=0.0, length=1.7, name='Schlaefer', seed=0, blanket=(0.12, 
     pil.parent = root; pil.location = (hx + 0.02, 0, 0)
     if rr.random() < 0.6:    # Hand auf der Decke
         bm = hand_bm(0.9 if child else 1.0, 1, flat=True)
-        hd = mesh_ob(name + '_hand', bm, [mat_skin()], sub=1); hd.parent = root
+        hd = mesh_ob(name + '_hand', bm, [mat_puppet() if FACELESS else mat_skin()], sub=1); hd.parent = root
         hx2 = 0.2 * s; hit = bvh.ray_cast(Vector((hx2, 0.1, 2)), Vector((0, 0, -1)))
         hd.location = (hx2, 0.1, (hit[0].z if hit[0] else 0.15) + 0.05); hd.rotation_euler = (0, 0, rr.uniform(-0.6, 0.6))
     pb.free()
+    if STRINGS:   # auch die Schlafenden hängen an Fäden: Kopf und Hand, das Kreuz hoch oben im Dunkel
+        att = [(head, (0.0, 0.0, 0.06), (0.0, 0.0))]
+        hd_ = bpy.data.objects.get(name + '_hand')
+        if hd_: att.append((hd_, (0, 0, 0), (0.25, 0.1)))
+        puppet_strings(name, root, att, 1.0, H=14.0)
     return root

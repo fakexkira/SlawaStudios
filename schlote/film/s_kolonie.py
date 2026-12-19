@@ -273,8 +273,6 @@ if L.want('c33'):
         dark = k % 3 != 2
         L.smoke_plume(top, length=rr.uniform(75, 120), radius=rr.uniform(6, 9.5), wind=(1, 0.25, rr.uniform(0.45, 0.8)), density=rr.uniform(0.7, 1.0),
                       color=(0.05, 0.047, 0.044) if dark else (0.3, 0.29, 0.28), name=f'Fabrikrauch{k}', speed=0.3)
-        L.smoke_plume((top[0], top[1], top[2] - 4.0), length=30, radius=3.2, wind=(0.3, 0.1, 1.0), density=2.6, color=(0.04, 0.038, 0.036) if dark else (0.35, 0.34, 0.33),
-                      name=f'Schlotkopf{k}', speed=0.5)                      # dichte Säule direkt über dem Schlotkopf
     for k in range(5):                                                   # niedrige Dampffahnen aus den Hallen
         L.smoke_plume((-70 + k * 32, 190, 27), length=30, radius=5, wind=(1, 0.3, 0.6), density=0.35, color=(0.55, 0.54, 0.52), name=f'Hallendampf{k}', speed=0.4)
     L.fog_box((0, 130, 20), (300, 200, 60), density=0.0026, color=(0.8, 0.7, 0.58), name='Ruhrdunst')
@@ -345,44 +343,86 @@ if L.want('c44'):
     for k in range(4):                                                           # Kübel mit Buchs
         bm = bmesh.new(); L.bm_cyl(bm, (VX - 15 + k * 10, 10.5, 0), 0.5, 0.4, 0.7, 16, 0); L.obj_from_bm(bm, f'Kuebel{k}', [stone])
         bpy.ops.mesh.primitive_ico_sphere_add(radius=0.65, subdivisions=3, location=(VX - 15 + k * 10, 10.5, 1.3)); bpy.context.object.data.materials.append(fol_mats[0])
-    # Tal unterhalb: Hang, Ruhr, Wälder, ferne Schlote von Essen
-    def th(x, y): return -110 + 100 * math.exp(-max(0, y - 5) / 120) + 15 * math.sin(x / 160) * math.cos(y / 200) * (1 if y < 400 else 0.25)
-    bm = bmesh.new(); bmesh.ops.create_grid(bm, x_segments=80, y_segments=80, size=1)
+    # Tal unterhalb: Hang mit Buchenwald, Ruhrschleife mit Auen und Feldern, Gegenhang, dahinter Essen unter der Rauchglocke
+    import land as LD
+    def ruhr_x(y):   # Flusslauf (Schleife im Talgrund)
+        return 160 * math.sin((y - 300) / 330.0) + 60 * math.sin(y / 140.0 + 0.7)
+    def th(x, y):
+        base = -110 + 100 * math.exp(-max(0, y - 5) / 120) + 15 * math.sin(x / 160) * math.cos(y / 200) * (1 if y < 400 else 0.25)
+        base += 55 * max(0.0, min(1.0, (abs(x) - 700) / 900.0)) * (0.6 + LD.fbm(x / 500.0, y / 500.0, 4))      # seitliche Hügel
+        base += 90 * max(0.0, min(1.0, (y - 1900) / 900.0)) * (0.7 + 0.6 * LD.fbm(x / 700.0, y / 700.0, 5, 2.0))  # ferne Höhenzüge
+        if 300 < y < 900:                                                                     # Aue: flach, zum Fluss hin abgesenkt
+            dx = abs(x - ruhr_x(y))
+            base -= 6 * max(0.0, 1 - dx / 160.0)
+        return base
+    def tw(x, y, z):          # Baumdichte: Hangwald unter der Terrasse, Ufergehölz, Waldstücke auf den Gegenhängen
+        d = 0.0
+        if 230 < y < 340 and abs(x) < 900: d = 0.9 + 0.3 * LD.fbm(x / 200.0, y / 200.0, 3)   # nah: Einzelbäume (unten)
+        if 45 < y <= 230 and abs(x) > 90 + 0.9 * y: d = 0.9                              # außerhalb des Bildes
+        if 300 < y < 900 and abs(x - ruhr_x(y)) < 45: d = max(d, 0.8)
+        if y > 340: d = max(d, (LD.fbm(x / 380.0, y / 380.0, 4, 5.0) + 0.02) * 2.4 * (1 if y < 1500 or abs(x) > 400 else 0.0))
+        if abs(x) < 850 and 560 < y < 1750: d = 0.0                                  # in der Stadt keine Wälder
+        return d
+    land_m = LD.mat_land('Talboden', r_city=-1e6, r_green=-1e6, moor_h=1e5, field=90, seed=8)
+    bm = bmesh.new(); bmesh.ops.create_grid(bm, x_segments=150, y_segments=150, size=1)
     for v in bm.verts:
-        x, y = v.co.x * 900, v.co.y * 900 + 905
+        x, y = v.co.x * 1500, v.co.y * 1500 + 1400
         v.co = Vector((VX + x, y, th(x, y)))
-    tal = L.obj_from_bm(bm, 'Ruhrtal', [L.mat_foliage('Wald', c=(0.07, 0.1, 0.045), scale=0.04)])
-    L.plane(1, (VX, 430, -114), L.mat_simple('Ruhr', (0.3, 0.33, 0.36), rough=0.06, metal=0.3), 'Fluss', scale_xy=(1800, 70))
+    tal = L.obj_from_bm(bm, 'Ruhrtal', [land_m])
+    for p in tal.data.polygons: p.use_smooth = True
+    at = tal.data.attributes.new('wald', 'FLOAT', 'POINT'); ac = tal.data.attributes.new('waldfarbe', 'FLOAT', 'POINT')
+    for i, v in enumerate(tal.data.vertices):
+        w_ = max(0.0, min(1.0, tw(v.co.x - VX, v.co.y, v.co.z))); at.data[i].value = w_; ac.data[i].value = w_
+    tk = LD.tree_kinds('TBaum', seed=23)
+    LD.forest(tal, tk, density=0.0035, scale=(0.8, 1.45), seed=31, name='Hangwald')
+    rpath = [(VX + ruhr_x(y), y) for y in range(150, 1100, 15)]
+    LD.river(rpath, 62, lambda x, y: th(x - VX, y), L.mat_simple('Ruhr', (0.22, 0.25, 0.28), rough=0.05, metal=0.3), name='Fluss', lift=0.4)
     cityb = bmesh.new()
     for k in range(1600):                                                   # dichte Stadt: Häuserblöcke mit Satteldächern
         x = rr.uniform(-850, 850); y = rr.uniform(560, 1750); z0 = th(x, y)
+        if abs(x - ruhr_x(y)) < 70 and y < 900: continue
         w_, d_, h_ = rr.uniform(8, 26), rr.uniform(8, 22), rr.uniform(6, 16)
         L.bm_box(cityb, (VX + x, y, z0 + h_ / 2 - 1), (w_, d_, h_), 0)
         roof(cityb, (VX + x, y, z0 + h_ - 1), w_, d_, rr.uniform(3, 6), over=0.3, mi=1, mg=0, axis=rr.choice(('x', 'y')))
     L.obj_from_bm(cityb, 'Essen_Stadt', [L.mat_simple('Stadtwaende', (0.16, 0.12, 0.1), rough=0.9, noise=0.5, noise_scale=0.05),
                                          L.mat_simple('Stadtdaecher', (0.08, 0.075, 0.075), rough=0.8, noise=0.5, noise_scale=0.08)])
-    for p in tal.data.polygons: p.use_smooth = True
     fac2 = L.mat_simple('Essenhallen', (0.16, 0.13, 0.11), rough=0.9)
     for k in range(46):
         x = -660 + k * 29 + rr.uniform(-12, 12); y = rr.uniform(780, 1450); z0 = th(x, y) - 2
         ob, top = L.chimney_stack(VX + x, y, h=rr.uniform(70, 100), r0=3.6, r1=2.1)
         ob.location.z = z0
-        L.smoke_plume((top[0], top[1], top[2] + z0), length=rr.uniform(150, 260), radius=rr.uniform(14, 22), wind=(1, 0.1, 0.45), density=rr.uniform(0.4, 0.6),
-                      color=(0.08, 0.075, 0.07) if k % 3 else (0.26, 0.25, 0.24), name=f'Essen{k}', speed=0.2)
-        L.smoke_plume((top[0], top[1], top[2] + z0), length=40, radius=6, wind=(0.3, 0.1, 1.0), density=0.9, color=(0.06, 0.055, 0.05), name=f'EssenKopf{k}', speed=0.4)
+        L.smoke_plume((top[0], top[1], top[2] + z0 - 8.0), length=rr.uniform(150, 260), radius=rr.uniform(12, 17), wind=(1, 0.1, 0.45), density=rr.uniform(1.1, 1.6),
+                      color=(0.075, 0.068, 0.06) if k % 4 else (0.2, 0.19, 0.18), name=f'Essen{k}', speed=0.2)
         bm = bmesh.new(); L.bm_box(bm, (VX + x + 25, y - 10, z0 + 8), (40, 30, 16), 0); L.obj_from_bm(bm, f'Halle{k}', [fac2])
     for k in range(16):
         x = VX + rr.choice((-1, 1)) * rr.uniform(60, 95); y = rr.uniform(-55, 8)
         tree(x, y, h=rr.uniform(10, 15), r=rr.uniform(3, 5), seed=500 + k)
-    for k in range(200):                                                        # Wald am Hang
-        x = rr.uniform(-260, 260); y = rr.uniform(45, 330)
+    for k in range(170):                                                        # Wald direkt unter der Balustrade (nah, detailliert)
+        y = rr.uniform(45, 235); x = rr.uniform(-1, 1) * (90 + 0.9 * y)
         tree(VX + x, y, h=rr.uniform(15, 22), r=rr.uniform(7, 10), seed=700 + k, z=th(x, y) - 1, fm=fol_wald)
-    L.fog_box((VX, 700, -40), (1800, 1000, 260), density=0.0007, color=(0.9, 0.8, 0.66), name='Talschleier')
-    L.fog_box((VX, 1250, 150), (2400, 1300, 180), density=0.0011, color=(0.42, 0.36, 0.3), name='Dunstglocke')   # Rauchglocke über der Stadt
+    # Abendlicht schräg von links vorn: Gegenlicht auf Rauch, lange Schatten im Tal; Himmel mit Wolkenbänken
+    sdir = Vector((-0.62, 0.72, 0.2)).normalized()
+    sun = L.sun((0, 0, 0), energy=4.0, color=(1.0, 0.6, 0.32), angle=1.5, name='Abendsonne')
+    sun.rotation_euler = sdir.to_track_quat('Z', 'Y').to_euler()
+    LD.sky(sdir, zenith=(0.05, 0.07, 0.12), horizon=(0.85, 0.5, 0.26), sun_col=(1.0, 0.55, 0.25), cloud_dark=(0.07, 0.07, 0.085),
+           cloud_lit=(1.0, 0.55, 0.25), cover=0.5, strength=1.1, cloud_scale=1.1, seed=5.0)
+    # Dunst: EEVEE verrechnet sich überlappende Volumenkörper gegenseitig -> Talschleier nur UNTER den Rauchfahnen,
+    # ferner Dunst nur HINTER dem Fahnenfeld (die Rauchglocke über der Stadt bilden die Fahnen selbst).
+    pl_bot = min((o.matrix_world @ Vector(v)).z for o in bpy.data.objects if o.name.startswith('Essen') and o.name[5:].isdigit() for v in o.bound_box)
+    tz1 = min(90.0, pl_bot - 2.0)
+    L.fog_box((VX, 700, (tz1 - 170) / 2), (1800, 1000, tz1 + 170), density=0.0007, color=(0.9, 0.8, 0.66), name='Talschleier')
+    L.fog_box((VX, 2850, 150), (3600, 1900, 500), density=0.00045, color=(0.75, 0.62, 0.5), name='Ferndunst')
+    print('Talschleier bis z', round(tz1, 1))
+    def _vol_c44(scene, *_):    # Tal-Totale: feine Volumenschichten bis in die Ferne (sonst verschwinden schmale Rauchsäulen)
+        e_ = scene.eevee; far = scene.frame_current >= 300
+        e_.use_volume_custom_range = far
+        if far: e_.volumetric_start, e_.volumetric_end, e_.volumetric_samples, e_.volumetric_tile_size, e_.volumetric_sample_distribution = 3.0, 3900.0, 192, '4', 0.9
+    bpy.app.handlers.frame_change_pre.append(_vol_c44)
     c = L.camera(lens=24, name='c44', clip=(0.05, 4000)); cams['c44'] = c
     L.cam_path(c, [(300, (VX - 3, 9.0, 1.66), (VX, -15, 12)), (360, (VX - 2, 4.0, 1.68), (VX, -16, 9)),
                    (410, (VX + 1.0, 7.5, 1.7), (VX + 20, 400, -40)), (450, (VX + 1.5, 10.4, 1.72), (VX + 40, 900, -36)), (510, (VX + 1.52, 10.5, 1.73), (VX + 45, 900, -33))],
                bob=0.012, sway=0.01)
 
 CLIPS = {'c33': (1, 205, 265), 'c44': (300, 450, 510)}
+L.drop_volumes_at_cameras(CLIPS, cams)
 L.run_clips(CLIPS, cams)

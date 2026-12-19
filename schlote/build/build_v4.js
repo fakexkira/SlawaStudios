@@ -74,16 +74,13 @@ function header(d, i) {
   const tag = (d.chap || 'PROLOG').toUpperCase(), tw = wMono(tag, 9, 2) + 0.3;
   R({ name: 'marke', x: 0.5, y: 0.42, w: tw, h: 0.3, fill: { color: COL.red } }, 'wipe', 0, { dur: 250 });
   T(tag, { name: 'marke_text', x: 0.5, y: 0.42, w: tw, h: 0.3, fontFace: F.MB, fontSize: 9, color: COL.blk, align: 'center', valign: 'middle', charSpacing: 2 }, 'wipe', 0, { dur: 250 });
-  const ox = 0.5 + tw + 0.18, ow = (d.quest && !d.cards ? 9.0 : 11.4) - ox;
+  const ox = 0.5 + tw + 0.18, ow = (d.quest && !d.cards ? 10.25 : 12.83) - ox;
   let ot = `${d.place}  ·  ${d.time}`, os_ = 9;
   while (wMono(ot, os_, 2) > ow && os_ > 7) os_ -= 0.5;
   if (wMono(ot, os_, 2) > ow) ot = d.place;
   T(ot, { name: 'ort_zeit', x: ox, y: 0.42, w: ow, h: 0.3, fontSize: os_, color: 'CFC7B8', valign: 'middle', charSpacing: 2 }, 'fade', 150, { dur: 300 });
-  T(String(i + 1).padStart(2, '0'), { name: 'zaehler', x: 11.75, y: 0.3, w: 0.62, h: 0.5, fontFace: F.D, fontSize: 30, align: 'right', valign: 'middle' });
-  T('/' + N, { name: 'zaehler_gesamt', x: 12.4, y: 0.42, w: 0.5, h: 0.3, fontSize: 9, color: COL.ash, valign: 'middle' });
-  T('SPRECHER ' + d.sp, { name: 'sprecher', x: 10.4, y: 0.82, w: 2.43, h: 0.2, fontSize: 7.5, color: COL.ash, align: 'right', charSpacing: 2 });
   if (d.quest && !d.cards) d.quest.forEach((v, k) => {
-    const x = 9.2 + k * 0.82, c = VERD[v] || COL.ash, on = v !== '?';
+    const x = 10.43 + k * 0.82, c = VERD[v] || COL.ash, on = v !== '?';
     R({ name: `urteil_box${k + 1}`, x, y: 0.42, w: 0.74, h: 0.3, fill: on ? { color: c } : { color: COL.blk, transparency: 30 }, line: { color: on ? c : COL.ashD, width: 0.75 } });
     T(['I', 'II', 'III'][k] + (on ? ' ✓' : ' ?'), { name: `urteil_text${k + 1}`, x, y: 0.42, w: 0.74, h: 0.3, fontFace: F.MB, fontSize: 8, color: on ? COL.blk : COL.ash, align: 'center', valign: 'middle', charSpacing: 1 });
   });

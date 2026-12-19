@@ -4,34 +4,78 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy, bmesh
 from mathutils import Vector
 import lib as L
+import land as LD
+from mathutils import Euler, noise
 
 sc = L.reset()
 e = sc.eevee
-for k, v in dict(volumetric_end=2600, volumetric_start=1.0, volumetric_samples=64, volumetric_tile_size='8').items():
+for k, v in dict(volumetric_end=9000, volumetric_start=1.0, volumetric_sample_distribution=0.9, volumetric_samples=int(os.environ.get('VS', '192')), volumetric_tile_size=os.environ.get('VT', '4')).items():
     try: setattr(e, k, v)
     except Exception as ex: print(k, ex)
-L.world(sky=((0.9, 0.45, 0.2), (0.05, 0.07, 0.13)), strength=1.2, zr=(-0.02, 0.32))
+SUN_ROT = (82, 0, 90)
+SUN_DIR = Euler(tuple(math.radians(a) for a in SUN_ROT)).to_matrix() @ Vector((0, 0, 1))
+LD.sky(SUN_DIR, zenith=(0.018, 0.022, 0.045), horizon=(0.85, 0.38, 0.14), sun_col=(1.0, 0.5, 0.2), cloud_dark=(0.03, 0.029, 0.038),
+       cloud_lit=(1.0, 0.42, 0.15), cover=0.4, strength=1.2, cloud_scale=0.85)
 M = L.mats()
 rr = random.Random(1842)
 R0, R1, R2 = 170, 480, 950         # City | Arbeiterviertel | Villen
 GROW = (800, 990)                  # Zeitfenster Wachstums-Clip
+SMOKE = (0.075, 0.068, 0.06)        # Kohlenrauch: braungrau, damit die Sonnenseite gegen den dunklen Boden lesbar wird
 
-# ---------------------------------------------------------------- Boden
-m, nt, out = L._mat('Gelaende'); N, Lk = nt.nodes, nt.links
-g = N.new('ShaderNodeNewGeometry'); vl = N.new('ShaderNodeVectorMath'); vl.operation = 'LENGTH'; Lk.new(g.outputs['Position'], vl.inputs[0])
-mr = N.new('ShaderNodeMapRange'); mr.inputs['From Min'].default_value = R1 + 20; mr.inputs['From Max'].default_value = R1 + 160; Lk.new(vl.outputs['Value'], mr.inputs[0])
-nz = N.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 0.01; nz.inputs['Detail'].default_value = 8; Lk.new(g.outputs['Position'], nz.inputs['Vector'])
-mx = N.new('ShaderNodeMix'); mx.data_type = 'RGBA'; Lk.new(mr.outputs[0], mx.inputs['Factor'])
-mx.inputs['A'].default_value = (0.035, 0.03, 0.028, 1); mx.inputs['B'].default_value = (0.05, 0.08, 0.03, 1)
-mx2 = N.new('ShaderNodeMix'); mx2.data_type = 'RGBA'; mx2.blend_type = 'MULTIPLY'; mx2.inputs['Factor'].default_value = 0.6
-Lk.new(mx.outputs['Result'], mx2.inputs['A']); Lk.new(nz.outputs['Color'], mx2.inputs['B'])
-bs = N.new('ShaderNodeBsdfPrincipled'); Lk.new(mx2.outputs['Result'], bs.inputs['Base Color']); bs.inputs['Roughness'].default_value = 0.9
-Lk.new(bs.outputs[0], out.inputs['Surface'])
-L.plane(1, (0, 0, 0), m, 'Gelaende', scale_xy=(5000, 5000))
-water = L.mat_simple('Kanal', (0.01, 0.012, 0.012), rough=0.05)
+# ---------------------------------------------------------------- Boden: flache Stadt, ringsum Hügelland mit Feldern, Wäldern, Fluss, Mooren
 CAN_Y = 60
-L.plane(1, (0, CAN_Y, 0.05), water, 'Kanal', scale_xy=(2400, 14))
-L.plane(1, (-140, -200, 0.05), water, 'Irwell', scale_xy=(18, 900)).rotation_euler = (0, 0, 0.5)
+RP0 = Vector((-140, -200, 0)); RD = Vector((-math.sin(0.5), math.cos(0.5), 0)); RN = Vector((RD.y, -RD.x, 0))
+
+def river_v(u):          # Mäander: in der Stadt eingefasst, draußen weit schwingend
+    a = 25 + 115 * min(1.0, max(0.0, (abs(u) - 500) / 900))
+    return a * math.sin(u / 260.0) + 0.4 * a * math.sin(u / 97.0 + 1.3)
+
+def river_dist(x, y):
+    d = Vector((x, y, 0)) - RP0
+    u, v = d.dot(RD), d.dot(RN)
+    return abs(v - river_v(u)), u
+
+def hfun(x, y):
+    r = math.hypot(x, y)
+    if r < 1080: return 0.0
+    t = min(1.0, (r - 1080) / 1700.0); t = t * t * (3 - 2 * t)
+    h = t * (28 + 60 * (LD.fbm(x / 900.0, y / 900.0, 5) + 0.5))
+    ang = math.atan2(y, x)                                      # Pennines im Osten und Norden: hohe Moorrücken
+    t2 = min(1.0, max(0.0, (r - 2400) / 2600.0)); t2 = t2 * t2 * (3 - 2 * t2)
+    h += t2 * (0.55 + 0.45 * math.cos(ang - 0.6)) * (230 + 160 * LD.fbm(x / 1600.0, y / 1600.0, 6, 7.0))
+    dr, _ = river_dist(x, y)                                     # Flusstal ausschneiden
+    h -= min(h * 0.85, 24 * max(0.0, 1 - dr / 260.0) ** 1.5)
+    return max(h, 0.0)
+
+def wfun(x, y, z):       # Baumdichte für die gestreuten Einzelbäume (nur im näheren Umland)
+    r = math.hypot(x, y)
+    if r < 1000: return 0.0
+    near = 1.0 - min(1.0, max(0.0, (r - 2300) / 700.0))
+    return near * cfun(x, y, z) + near * 0.05
+
+def cfun(x, y, z):       # Waldflächen (Farbe überall, auch in der Ferne)
+    r = math.hypot(x, y)
+    if r < 1000: return 0.0
+    p = (LD.fbm(x / 650.0, y / 650.0, 4, 3.0) + 0.06) * 2.6
+    p *= min(1.0, (r - 1000) / 300.0)
+    if z > 190: p *= 0.25                                         # Höhen: Heide statt Wald
+    dr, _ = river_dist(x, y)
+    if dr < 90: p += 0.6 * (1 - dr / 90.0)                        # Ufergehölz
+    return p
+
+land_m = LD.mat_land('Gelaende', r_city=R1, r_green=R1 + 120, moor_h=170, field=140)
+gel = LD.terrain(9000, 300, hfun, wfun, land_m, cfun=cfun)
+trees_c = LD.tree_kinds('LBaum')
+LD.forest(gel, trees_c, density=0.0042, scale=(0.75, 1.4), seed=7)
+water = L.mat_simple('Kanal', (0.01, 0.012, 0.012), rough=0.05)
+L.plane(1, (0, CAN_Y, 0.05), water, 'Kanal', scale_xy=(2160, 14))
+rpath = []
+for k in range(-160, 161):
+    u = k * 25.0
+    p_ = RP0 + RD * u + RN * river_v(u)
+    rpath.append((p_.x, p_.y))
+river_m = L.mat_simple('Irwell', (0.03, 0.035, 0.04), rough=0.04, metal=0.2)
+LD.river(rpath, 34, hfun, river_m, name='Irwell', lift=0.7)
 
 # ---------------------------------------------------------------- Bausteine
 fac_house = L.mat_facade('FassadeHaus', wall=(0.26, 0.1, 0.06), win_w=2.3, floor_h=3.1, lit_str=2.0, soot=0.8, bias=-0.7)
@@ -124,15 +168,15 @@ for i in range(170):
     T = GROW[0] + 14 + max(0, (r - R0)) / (R1 - R0) * 80
     grow_driver(ob, T + 4, sc_)
     extra.append((ob, T, (x, y, 50 * sc_)))
-for i, (ob, T, top) in enumerate(extra):   # übertrieben: jeder zweite Schornstein raucht
-    if i % 2: continue
-    pl = L.smoke_plume(top, length=top[2] * 3.5, radius=top[2] / 5, wind=(-1, 0.35, 0.05), density=0.6, name=f'FahneX{i}', speed=0.3)
+for i, (ob, T, top) in enumerate(extra):   # übertrieben: fast jeder Schornstein raucht
+    if i % 4 == 3: continue
+    pl = L.smoke_plume(top, length=top[2] * 3.5, radius=top[2] / 4, wind=(-1, 0.35, 0.75), density=0.9, color=SMOKE, name=f'FahneX{i}', speed=0.3)
     nd = pl.data.materials[0].node_tree.nodes['DICHTE']; base = nd.inputs[1].default_value
     L.drv(nd.inputs[1], 'default_value',
           f'{base:.3f}*(1 if frame<1400 else max(0,1-(frame-1400)/90.0))*(1 if (frame<{GROW[0]} or frame>{GROW[1]}) else (1 if frame>{T + 22:.0f} else 0))')
 # Rauchfahnen (Auswahl)
 for i, (ob, ch, T, top) in enumerate(mills):  # jede Fabrik raucht
-    pl = L.smoke_plume(top, length=top[2] * 3.2, radius=top[2] / 5, wind=(-1, 0.35, 0.05), density=0.65, name=f'Fahne{i}', speed=0.3)
+    pl = L.smoke_plume(top, length=top[2] * 3.4, radius=top[2] / 4, wind=(-1, 0.35, 0.75), density=1.0, color=SMOKE, name=f'Fahne{i}', speed=0.3)
     nd = pl.data.materials[0].node_tree.nodes['DICHTE']
     base = nd.inputs[1].default_value
     L.drv(nd.inputs[1], 'default_value',
@@ -147,38 +191,49 @@ for i in range(170):
     L.instance(VILLA, (x, y, 0), rot_z=rr.uniform(0, math.pi), scale=rr.uniform(0.9, 1.3))
     for k in range(rr.randint(3, 7)):
         L.instance(TREE, (x + rr.uniform(-26, 26), y + rr.uniform(-26, 26), 0), rot_z=rr.uniform(0, 6), scale=rr.uniform(0.7, 1.4))
-for i in range(500):
-    a = rr.uniform(0, 2 * math.pi); r = rr.uniform(R1 + 60, R2 + 300)
-    L.instance(TREE, (r * math.cos(a), r * math.sin(a), 0), rot_z=rr.uniform(0, 6), scale=rr.uniform(0.6, 1.5))
+for i in range(350):
+    a = rr.uniform(0, 2 * math.pi); r = rr.uniform(R1 + 60, R2 + 120)
+    x, y = r * math.cos(a), r * math.sin(a)
+    L.instance(TREE, (x, y, hfun(x, y) - 0.5), rot_z=rr.uniform(0, 6), scale=rr.uniform(0.6, 1.5))
 
 # ---------------------------------------------------------------- Licht, Smog, Sonne
-L.sun((82, 0, 90), energy=3.5, color=(1.0, 0.55, 0.28), angle=3)
+L.sun(SUN_ROT, energy=4.2, color=(1.0, 0.52, 0.24), angle=2)
 L.sun((35, 0, -120), energy=0.8, color=(0.5, 0.62, 0.95), angle=30, name='Himmel')
-bpy.ops.mesh.primitive_uv_sphere_add(radius=120, location=(3200, -200, 400)); sd = bpy.context.object; sd.name = 'Sonnenscheibe'
-sd.data.materials.append(L.mat_emit('SonneM', (1.0, 0.5, 0.22), 9))
-smog = L.fog_box((0, 0, 45), (9000, 9000, 90), density=0.0017, color=(0.55, 0.5, 0.47), name='Smog')
-haze = L.fog_box((0, 0, 200), (9000, 9000, 220), density=0.00012, color=(0.62, 0.6, 0.6), name='Dunst')
-for ob_ in (smog, haze):
-    nd = [n for n in ob_.data.materials[0].node_tree.nodes if n.type == 'PRINCIPLED_VOLUME'][0]
-    base = nd.inputs['Density'].default_value
-    L.drv(nd.inputs['Density'], 'default_value', f'{base}*(1 if frame<1400 else max(0.25,1-(frame-1400)/110.0))')
+bpy.ops.mesh.primitive_uv_sphere_add(radius=55, location=tuple(SUN_DIR * 7000)); sd = bpy.context.object; sd.name = 'Sonnenscheibe'
+sd.data.materials.append(L.mat_emit('SonneM', (1.0, 0.62, 0.3), 7))
+sd.visible_shadow = False
+# Luft: EEVEE löscht überlappende Volumenkörper gegenseitig aus (FAST-Schnitt) -> Dunst als lückenlose,
+# NICHT überlappende Kacheln: bodennaher Stadtsmog unter den Fahnen (z<20) und ein Dunstring um das Fahnenfeld.
+HOLE = 1400
+haze_m = LD.mat_air('LuftM', city_r=(0, 1), city_dens=0.0, city_z=(8, 76), haze_dens=0.00007, haze_z=(100, 700))
+smog_m = LD.mat_air('SmogM', city_r=(R1 - 100, 900), city_dens=0.004, city_z=(2, 20), haze_dens=0.0, haze_z=(100, 700))
+airs = []
+OUT = 6000   # Kacheln enden diesseits volumetric_end/clip_end: offene Hüllen zerstören sonst alle Volumen dahinter
+for cx, cy, sx, sy in ((0, (HOLE + OUT) / 2, 2 * OUT, OUT - HOLE), (0, -(HOLE + OUT) / 2, 2 * OUT, OUT - HOLE),
+                       ((HOLE + OUT) / 2, 0, OUT - HOLE, 2 * HOLE), (-(HOLE + OUT) / 2, 0, OUT - HOLE, 2 * HOLE)):
+    a_ = L.fog_box((cx, cy, 400), (sx, sy, 800), density=0.0, name='Luft'); a_.data.materials[0] = haze_m; airs.append(a_)
+a_ = L.fog_box((0, 0, 10), (2 * HOLE, 2 * HOLE, 20), density=0.0, name='Smog'); a_.data.materials[0] = smog_m; airs.append(a_)
+for m_ in (haze_m, smog_m):
+    nd = m_.node_tree.nodes['NEBELDICHTE']
+    L.drv(nd.inputs[1], 'default_value', f'(1 if frame<1400 else max(0.25,1-(frame-1400)/110.0))')
 
 # ---------------------------------------------------------------- Kameras
 cams = {}
-c = L.camera(lens=22, name='c06', clip=(0.5, 8000)); cams['c06'] = c
+c = L.camera(lens=22, name='c06', clip=(0.5, 14000)); cams['c06'] = c
 L.cam_path(c, [(1, (-300, -22, 24), (-150, -22, 6)), (60, (-292, -26, 60), (-120, -24, 12)),
                (150, (-270, -34, 150), (400, -20, 70)), (210, (-262, -34, 152), (400, -18, 72))], sway=0.006)
-c = L.camera(lens=24, name='c07', clip=(0.5, 8000)); cams['c07'] = c
+c = L.camera(lens=24, name='c07', clip=(0.5, 14000)); cams['c07'] = c
 L.cam_path(c, [(300, (-262, -34, 152), (400, -18, 72)), (380, (-200, -30, 160), (450, -10, 80)), (440, (-190, -30, 161), (450, -8, 81))], sway=0.006)
-c = L.camera(lens=20, name='c10', clip=(0.5, 8000)); cams['c10'] = c
+c = L.camera(lens=20, name='c10', clip=(0.5, 14000)); cams['c10'] = c
 L.cam_path(c, [(500, (-420, CAN_Y + 2, 26), (-200, CAN_Y + 6, 30)), (620, (-300, CAN_Y - 2, 34), (-80, CAN_Y + 8, 32)),
                (680, (-296, CAN_Y - 2, 34.5), (-80, CAN_Y + 9, 33))], sway=0.01)
-c = L.camera(lens=26, name='c11', clip=(0.5, 8000)); cams['c11'] = c
+c = L.camera(lens=26, name='c11', clip=(0.5, 14000)); cams['c11'] = c
 L.cam_path(c, [(800, (-560, -620, 420), (0, 0, 0)), (930, (-470, -680, 430), (0, 0, 0)), (990, (-466, -682, 430), (0, 0, 0))], sway=0.004)
-c = L.camera(lens=28, name='c13', clip=(0.5, 8000)); cams['c13'] = c
+c = L.camera(lens=28, name='c13', clip=(0.5, 14000)); cams['c13'] = c
 L.cam_path(c, [(1100, (-80, -1180, 230), (0, -80, 20)), (1180, (-40, -1080, 290), (0, -60, 10)), (1240, (-39, -1078, 291), (0, -60, 10))], sway=0.003)
-c = L.camera(lens=24, name='c39', clip=(0.5, 8000)); cams['c39'] = c
+c = L.camera(lens=24, name='c39', clip=(0.5, 14000)); cams['c39'] = c
 L.cam_path(c, [(1400, (-262, -34, 152), (400, -18, 72)), (1500, (-200, -30, 165), (450, -10, 82)), (1560, (-196, -30, 166), (450, -9, 83))], sway=0.006)
 
 CLIPS = {'c06': (1, 150, 210), 'c07': (300, 380, 440), 'c10': (500, 620, 680), 'c11': (800, 930, 990), 'c13': (1100, 1180, 1240), 'c39': (1400, 1500, 1560)}
+L.drop_volumes_at_cameras(CLIPS, cams, margin=35)
 L.run_clips(CLIPS, cams)
