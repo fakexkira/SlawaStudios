@@ -168,7 +168,7 @@ function title(d) {   // Titel, Kernfrage, Kapitelauftakte
   }
   T(lines.join('\n'), { name: 'titel', x, y: top, w: W - x - 0.4, h: lines.length * lh + 0.1, fontFace: F.D, fontSize: size, valign: 'bottom', lineSpacingMultiple: 0.85 }, 'stamp', num ? 550 : 350, { dur: 380 });
   if (s) T(s, { name: 'titel_unter', x, y: 5.2, w: Math.min(10.5, W - x - 0.5), h: 1.0, fontFace: F.S, italic: true, fontSize: s.length > 70 ? 22 : 26, color: 'E3DBCC' }, 'fade', 900, { dur: 500 });
-  if (d.sub && !kicker && d.sub !== s) T(d.sub.toUpperCase(), { name: 'titel_meta', x, y: 6.35, w: W - x - 0.5, h: 0.3, fontFace: F.MB, fontSize: 9.5, color: COL.ash, charSpacing: 2 }, 'fade', 1200);
+  if (d.sub && !kicker && !num && d.sub !== s) T(d.sub, { name: 'titel_meta', x, y: 6.2, w: W - x - 0.5, h: 0.5, fontFace: F.MB, fontSize: 16, color: 'F2EADB' }, 'fade', 1200);
 }
 
 function cards(d) {
