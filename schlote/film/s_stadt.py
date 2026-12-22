@@ -159,6 +159,15 @@ for (x, y) in spots:
     grow_driver(ch, T + 4)
     mills.append((ob, ch, T, top))
 ch_src, _ = L.chimney_stack(0, 0, 50, r0=1.9, r1=1.1); ch_src.location = (0, 0, -900)
+def kohle(pl):
+    """Kohlenrauch gegen die tieforange Sonne: kühles Dunkelgrau (sonst wirkt er wie Sand) und große, weiche Ballen statt Fasern."""
+    for n in pl.data.materials[0].node_tree.nodes:
+        if n.bl_idname == 'ShaderNodeMix':
+            n.inputs['A'].default_value = SOOT_A; n.inputs['B'].default_value = SOOT_B
+        elif n.bl_idname == 'ShaderNodeTexNoise':
+            n.inputs['Detail'].default_value = 3.0; n.inputs['Roughness'].default_value = 0.5; n.inputs['Scale'].default_value = 1.15
+            n.inputs['Distortion'].default_value = 0.25
+SOOT_A = (0.018, 0.024, 0.034, 1); SOOT_B = (0.05, 0.068, 0.095, 1)
 extra = []
 for i in range(170):
     a = rr.uniform(0, 2 * math.pi); r = rr.uniform(R0 - 40, R1 + 30)
@@ -170,17 +179,17 @@ for i in range(170):
     extra.append((ob, T, (x, y, 50 * sc_)))
 for i, (ob, T, top) in enumerate(extra):   # übertrieben: fast jeder Schornstein raucht
     if i % 4 == 3: continue
-    pl = L.smoke_plume(top, length=top[2] * 3.5, radius=top[2] / 4, wind=(-1, 0.35, 0.75), density=0.9, color=SMOKE, name=f'FahneX{i}', speed=0.3)
+    pl = L.smoke_plume(top, length=top[2] * 3.5, radius=top[2] / 4, wind=(-1, 0.35, 0.75), density=0.9, color=SMOKE, name=f'FahneX{i}', speed=0.3); kohle(pl)
     nd = pl.data.materials[0].node_tree.nodes['DICHTE']; base = nd.inputs[1].default_value
     L.drv(nd.inputs[1], 'default_value',
-          f'{base:.3f}*(1 if frame<1400 else max(0,1-(frame-1400)/90.0))*(1 if (frame<{GROW[0]} or frame>{GROW[1]}) else (1 if frame>{T + 22:.0f} else 0))')
+          f'{base:.3f}*(1 if frame<1400 else max(0.05,1-(frame-1400)/90.0))*(1 if (frame<{GROW[0]} or frame>{GROW[1]}) else (1 if frame>{T + 22:.0f} else 0))')
 # Rauchfahnen (Auswahl)
 for i, (ob, ch, T, top) in enumerate(mills):  # jede Fabrik raucht
-    pl = L.smoke_plume(top, length=top[2] * 3.4, radius=top[2] / 4, wind=(-1, 0.35, 0.75), density=1.0, color=SMOKE, name=f'Fahne{i}', speed=0.3)
+    pl = L.smoke_plume(top, length=top[2] * 3.4, radius=top[2] / 4, wind=(-1, 0.35, 0.75), density=1.0, color=SMOKE, name=f'Fahne{i}', speed=0.3); kohle(pl)
     nd = pl.data.materials[0].node_tree.nodes['DICHTE']
     base = nd.inputs[1].default_value
     L.drv(nd.inputs[1], 'default_value',
-          f'{base:.3f}*(1 if frame<1400 else max(0,1-(frame-1400)/90.0))*(1 if (frame<{GROW[0]} or frame>{GROW[1]}) else (1 if frame>{T + 22:.0f} else 0))')
+          f'{base:.3f}*(1 if frame<1400 else max(0.05,1-(frame-1400)/90.0))*(1 if (frame<{GROW[0]} or frame>{GROW[1]}) else (1 if frame>{T + 22:.0f} else 0))')
     plumes.append(pl)
 
 # ---------------------------------------------------------------- Villen im Grünen
@@ -198,7 +207,9 @@ for i in range(350):
 
 # ---------------------------------------------------------------- Licht, Smog, Sonne
 L.sun(SUN_ROT, energy=4.2, color=(1.0, 0.52, 0.24), angle=2)
-L.sun((35, 0, -120), energy=0.8, color=(0.5, 0.62, 0.95), angle=30, name='Himmel')
+HIM = L.sun((35, 0, -120), energy=0.8, color=(0.5, 0.62, 0.95), angle=30, name='Himmel')
+HIM = HIM or bpy.data.objects['Himmel']
+L.drv(HIM.data, 'energy', '3.4 if 800<=frame<=1240 else 0.8')   # Blick von oben: kühles Himmelslicht modelliert den Rauch
 bpy.ops.mesh.primitive_uv_sphere_add(radius=55, location=tuple(SUN_DIR * 7000)); sd = bpy.context.object; sd.name = 'Sonnenscheibe'
 sd.data.materials.append(L.mat_emit('SonneM', (1.0, 0.62, 0.3), 7))
 sd.visible_shadow = False
