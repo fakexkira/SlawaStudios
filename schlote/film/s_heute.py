@@ -2,7 +2,7 @@
 import sys, os, math, random
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy, bmesh
-from mathutils import Vector
+from mathutils import Vector, Euler
 import lib as L
 L.NOISE_MONO = True
 
@@ -105,7 +105,9 @@ if L.want('c40'):
     for i in range(30):
         x = rr.uniform(-9.5, 9.5); y = rr.choice((-6.6, 6.5)) if i < 20 else rr.uniform(-6, 6)
         h = rr.uniform(0.3, 1.3)
-        L.bm_box(bm_c, (x, y, h / 2), (rr.uniform(0.6, 1.4), rr.uniform(0.5, 0.9), h), rr.randrange(8))
+        bx_ = (rr.uniform(0.6, 1.4), rr.uniform(0.5, 0.9), h); mi_ = rr.randrange(8)
+        if -2.2 < x < 3.2 and -3 < y < 4.5: continue                     # Blickfeld der liegenden Kamera frei halten
+        L.bm_box(bm_c, (x, y, h / 2), bx_, mi_)
     L.obj_from_bm(bm_t, 'Naehtische', [table_m]); nm = L.obj_from_bm(bm_m, 'Naehmaschinen', [mach_m]); L.obj_from_bm(bm_c, 'Stoffe', cloth_m)
     bv = nm.modifiers.new('bev', 'BEVEL'); bv.width = 0.008; bv.segments = 2; bv.limit_method = 'ANGLE'
     # eigener Platz: Maschine mit laufender Nadel, Stoff, Etikett
@@ -143,16 +145,50 @@ if L.want('c40'):
             key(s, f0 + 9, loc=(x + rr.uniform(-0.3, 0.3), y + rr.uniform(-0.3, 0.3), z1 + 0.05))
             key(s, f0 + 11, loc=(x + rr.uniform(-0.3, 0.3), y + rr.uniform(-0.3, 0.3), z1))
     # Schutt nach dem Einsturz: Betonbrocken, verbogene Bewehrung, umgestürzte Hocker, herabhängende Röhren
-    try: debris_m = L.mat_ph('concrete_debris', 2.0, tint=(0.6, 0.58, 0.55), grime=0.5, name='Schutt_PH')
+    try: debris_m = L.mat_ph('concrete_debris', 2.0, tint=(0.95, 0.92, 0.88), grime=0.35, name='Schutt_PH')
     except Exception: debris_m = concrete
     bm = bmesh.new(); bmr = bmesh.new()
-    for i in range(260):
-        a = rr.uniform(0, 2 * PI); d = rr.uniform(0.4, 6.0)
-        x, y = 0.5 + d * math.cos(a), -0.4 + d * math.sin(a) * 0.9
-        if abs(x - 0.0) < 0.55 and -2.9 < y < -1.9: continue            # Platz der liegenden Kamera
-        e = bmesh.ops.create_icosphere(bm, subdivisions=1, radius=rr.uniform(0.06, 0.28))
-        sx_, sy_, sz_ = rr.uniform(0.7, 1.5), rr.uniform(0.7, 1.5), rr.uniform(0.35, 0.8)
-        for v in e['verts']: v.co = Vector((v.co.x * sx_, v.co.y * sy_, v.co.z * sz_)) * rr.uniform(0.85, 1.15) + Vector((x, y, 0.05 + rr.uniform(0, 0.25)))
+    # Betonbruch: Würfel, von zufälligen Ebenen gekappt (flache Bruchflächen, scharfe Kanten), darüber feine Rauheit; viele kleine, wenige große
+    from mathutils import noise as MN
+    import numpy as np
+    def variante(lev):
+        b_ = bmesh.new(); bmesh.ops.create_icosphere(b_, subdivisions=lev, radius=1.0)
+        cuts = [(Vector((rr.gauss(0, 1), rr.gauss(0, 1), rr.gauss(0, 1))).normalized(), rr.uniform(0.35, 0.8)) for _ in range(9)]
+        sc3 = (rr.uniform(0.8, 1.5), rr.uniform(0.8, 1.4), rr.uniform(0.45, 0.85)); off = Vector((rr.uniform(0, 99), rr.uniform(0, 99), 0))
+        vs = []
+        for v in b_.verts:
+            c = v.co.copy()
+            for n, h in cuts:
+                dd = c.dot(n) - h
+                if dd > 0: c -= n * dd
+            c *= 1 + 0.07 * MN.fractal(c * 3 + off, 1.0, 2.0, 4)
+            vs.append((c.x * sc3[0], c.y * sc3[1], c.z * sc3[2]))
+        b_.verts.index_update(); fs = [[v.index for v in f.verts] for f in b_.faces]; b_.free()
+        return np.array(vs), np.array(fs)
+    VAR = {4: [variante(5) for _ in range(14)], 3: [variante(3) for _ in range(20)], 2: [variante(2) for _ in range(20)]}
+    teile_v, teile_f, nv_ = [], [], [0]
+    def brocken(pos, r, lev):
+        vs, fs = rr.choice(VAR[lev])
+        R = np.array(Euler((rr.uniform(-0.5, 0.5), rr.uniform(-0.5, 0.5), rr.uniform(0, 6.28))).to_matrix())
+        teile_v.append(vs @ R.T * r + np.array(pos)); teile_f.append(fs + nv_[0]); nv_[0] += len(vs)
+    heaps = [(-1.7, -0.6, 0.9, 0.55), (0.2, 0.9, 1.1, 0.5), (2.1, -0.5, 1.0, 0.75), (3.6, 1.8, 1.3, 0.9), (-3.4, 1.6, 1.4, 0.9), (1.2, 2.9, 1.2, 0.6)]
+    def pile(x, y):                                                       # Schutthaufen: Höhe über dem Boden
+        h = sum(H * math.exp(-((x - hx) ** 2 + (y - hy) ** 2) / (2 * (w * 0.62) ** 2)) for hx, hy, w, H in heaps)
+        return h * min(1.0, max(0.0, (math.hypot(x, y + 2.3) - 0.7) / 0.8))
+    n0 = 110                                                              # Grundkörper der Haufen: zerklüftete Fläche aus feinem Grus
+    gv = [[bm.verts.new((-5.5 + 12 * i / n0, -2.8 + 8.6 * j / n0, 0)) for j in range(n0 + 1)] for i in range(n0 + 1)]
+    for row_ in gv:
+        for v in row_:
+            h = pile(v.co.x, v.co.y)
+            v.co.z = h * 0.85 - 0.03 + min(1, h * 5) * 0.07 * MN.fractal(Vector((v.co.x, v.co.y, 0)) * 4.0, 0.8, 2.0, 4)
+    for i in range(n0):
+        for j in range(n0): bm.faces.new((gv[i][j], gv[i + 1][j], gv[i + 1][j + 1], gv[i][j + 1]))
+    for i in range(3200):
+        if rr.random() < 0.75: hx, hy, w, H = rr.choice(heaps); x, y = rr.gauss(hx, w * 0.7), rr.gauss(hy, w * 0.7)
+        else: x, y = rr.uniform(-5, 6), rr.uniform(-2.9, 5.5)
+        r = min(0.3, 0.018 * rr.random() ** -0.7); dc_ = math.hypot(x, y + 2.3)
+        if dc_ < 0.45 + r * 2.5: continue                                 # Platz der liegenden Kamera
+        brocken(Vector((x, y, pile(x, y) * 0.85 + r * 0.04)), r, 4 if r > 0.12 else (3 if r > 0.05 and dc_ < 3.5 else 2))
     for i in range(40):
         x, y = rr.uniform(-5, 6), rr.uniform(-1.5, 5)
         if abs(x) < 0.8 and y < -1.5: continue
@@ -160,8 +196,10 @@ if L.want('c40'):
         v_ = L.bm_cyl(bmr, (0, 0, 0), 0.008, 0.008, rr.uniform(0.6, 1.6), 6, 0)
         q = d.to_track_quat('Z', 'Y')
         for vv in v_: vv.co = q @ vv.co + p0
-    rub = L.obj_from_bm(bm, 'Schutt', [debris_m]); reb = L.obj_from_bm(bmr, 'Bewehrung', [L.mat_simple('Bewehrungsstahl', (0.12, 0.06, 0.035), rough=0.7, metal=0.6, noise=0.6, noise_scale=30)])
-    for ob in (rub, reb):
+    grus = L.obj_from_bm(bm, 'Grus', [debris_m])
+    me_ = bpy.data.meshes.new('Schutt'); me_.from_pydata(np.concatenate(teile_v).tolist(), [], np.concatenate(teile_f).tolist()); me_.materials.append(debris_m)
+    rub = bpy.data.objects.new('Schutt', me_); sc.collection.objects.link(rub); reb = L.obj_from_bm(bmr, 'Bewehrung', [L.mat_simple('Bewehrungsstahl', (0.12, 0.06, 0.035), rough=0.7, metal=0.6, noise=0.6, noise_scale=30)])
+    for ob in (rub, grus, reb):
         ob.hide_render = True; ob.keyframe_insert('hide_render', frame=1); ob.keyframe_insert('hide_render', frame=CRASH + 6)
         ob.hide_render = False; ob.keyframe_insert('hide_render', frame=CRASH + 7)
     for t in tubes:                                                      # Röhren reißen ab und baumeln schräg
@@ -176,7 +214,9 @@ if L.want('c40'):
     L.sparks((2.0, 2.6, RH - 0.1), rate=60, f0=60, f1=112, life=24, vel=(0, 0, -0.5), rand=0.3, size=0.02, name='Rieseln', strength=0.6, gravity=1.0)
     sl = L.fog_box((0, 0, RH / 2), (RX1 - RX0, RY1 - RY0, RH), density=0.01, color=(0.9, 0.9, 0.88), name='Saalluft')
     # nach dem Einsturz hängt feiner Betonstaub im ganzen Saal (macht den Lichtstrahl durchs Deckenloch sichtbar)
-    L.drv(sl.data.materials[0].node_tree.nodes['Principled Volume'].inputs['Density'], 'default_value', f'0.01+0.07*min(1,max(0,frame-{CRASH + 4})/20)')
+    L.drv(sl.data.materials[0].node_tree.nodes['Principled Volume'].inputs['Density'], 'default_value', f'0.01+0.018*min(1,max(0,frame-{CRASH + 4})/20)')
+    # nach dem Einsturz bricht das Umgebungslicht weg: nur noch Lichtloch und Morgensonne
+    L.drv(sc.world.node_tree.nodes['Background'].inputs['Strength'], 'default_value', f'0.9-0.42*min(1,max(0,frame-{CRASH})/12)*(frame<260)')
     beam = L.spot((1.5, 0.5, RH + 3), (0.2, -1.3, 0), energy=0, angle=14, blend=0.3, color=(1.0, 0.92, 0.8), size=0.1, name='Lichtloch')
     for f, e in ((1, 0), (CRASH + 14, 0), (CRASH + 30, 9000), (230, 9000)): beam.data.energy = e; beam.data.keyframe_insert('energy', frame=f)
 
