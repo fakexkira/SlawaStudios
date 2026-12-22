@@ -102,6 +102,9 @@ if L.want('c40'):
                              name=f'Naeherin{row}_{i}', coat=cloth_cols[rr.randrange(8)], hold=(-1, 1),
                              hair=rr.choice([(0.012, 0.01, 0.008), (0.02, 0.014, 0.01)]))
                 w.rotation_euler.z = 0.0
+                for ob_ in [w, *w.children_recursive]:                   # nach dem Einsturz bleiben nur leere Plätze (im dichten Staub ausgeblendet)
+                    ob_.hide_render = False; ob_.keyframe_insert('hide_render', frame=1)
+                    ob_.hide_render = True; ob_.keyframe_insert('hide_render', frame=CRASH + 6)
     for i in range(30):
         x = rr.uniform(-9.5, 9.5); y = rr.choice((-6.6, 6.5)) if i < 20 else rr.uniform(-6, 6)
         h = rr.uniform(0.3, 1.3)
