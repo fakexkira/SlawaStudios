@@ -35,16 +35,17 @@ def vignette(w, h):
         _vig[(w, h)] = (1 - 0.62 * np.clip(r, 0, 1) ** 2.4)[..., None]
     return _vig[(w, h)]
 
+GAMMA = {'c06': 0.84, 'c07': 0.84, 'c10': 0.86, 'c11': 0.72, 'c13': 0.76, 'c39': 0.8, 'c01': 0.76, 'c14': 0.76, 'c21': 0.68, 'c40': 0.75, 'c04': 1.0, 'c29': 1.08, 'c33': 1.12, 'c44': 1.1}
 def grade(im, clip):
-    """PIL RGB -> PIL RGB, harter Look: Kontrast, zerdrückte Schwärzen, Bloom, Vignette."""
+    """PIL RGB -> PIL RGB, Filmlook: Kontrast, offene Schatten, Bloom, Vignette."""
     k, s, ch, bl = LOOK[post.MOOD.get(clip, 'cold')]
     x = np.asarray(im, dtype=np.float32) / 255
-    x = x ** 1.08
-    x = x * np.array(ch, np.float32)
+    x = x ** GAMMA.get(clip, 0.88)                            # Schatten öffnen: Landschaft, Rauch und Mauern bleiben lesbar
+    x = x * (1 + (np.array(ch, np.float32) - 1) * 0.6)
     lum = (x @ np.array([0.299, 0.587, 0.114], np.float32))[..., None]
     x = lum + (x - lum) * s
-    x = np.clip((x - 0.42) * k + 0.42, 0, 1)
-    x = np.clip((x - 0.09) / 0.93, 0, 1)                     # Schwarz zerdrücken
+    x = np.clip((x - 0.36) * (1 + (k - 1) * 0.4) + 0.36, 0, 1)
+    x = np.clip((x - 0.015) / 0.975, 0, 1)
     w, h = im.size
     hi = np.clip((x - 0.55) / 0.45, 0, 1)
     glow = np.asarray(Image.fromarray((hi * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(w / 55)), dtype=np.float32) / 255
