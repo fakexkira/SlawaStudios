@@ -232,7 +232,7 @@ module.exports = [
 „Und während die Arbeiter in Werkswohnungen lebten, baute sich Alfred Krupp die Villa Hügel: 269 Räume, hoch über dem Ruhrtal – weit weg vom Rauch der eigenen Fabrik.“
 „Stellt euch vor, ihr steht auf dieser Terrasse. Fürsorge und Macht liegen hier eng beieinander: Der gleiche Mann, der Krankenkassen und Wohnungen baut, entscheidet allein über Tausende Leben. Alfred Krupp stirbt 1887.“` },
   { clip: 'c34', sp: 'C', chap: III, place: 'REICHSKANZLEI · BERLIN', time: '1878 – 1889', sub: 'Erst das Verbot. Dann die Versicherung. Beides mit demselben Siegel.', quest: Q2,
-    stats: [['PEITSCHE', '1878–1890 Sozialistengesetz: sozialdemokratische Vereine, Zeitungen, Versammlungen verboten.'], ['ZUCKERBROT', '1883 Kranken-, 1884 Unfall-, 1889 Invaliditäts- und Altersversicherung.'], ['1890', 'Die SPD wird trotzdem stärkste Partei nach Stimmen.']], side: 'R',
+    stats: [['PEITSCHE', '1878–1890: Vereine und Zeitungen der Sozialdemokraten verboten.'], ['ZUCKERBROT', '1883 Kranken-, 1884 Unfall-, 1889 Rentenversicherung.'], ['1890', 'Die SPD wird trotzdem stärkste Partei nach Stimmen.']], side: 'R',
     src: 'Sozialgesetzgebung des Deutschen Reiches 1883–1889; Sozialistengesetz 1878–1890.',
     notes: `[SPRECHER C]
 „Die dritte Antwort kommt vom Staat. Reichskanzler Otto von Bismarck fürchtete die wachsende Sozialdemokratie – die Partei, die sich auf Marx und Engels berief.“

@@ -66,6 +66,18 @@ function P(file, o, effect, delay, eo) { const name = nm(o.name || 'bild'); S.ad
 const BSW = JSON.parse(fs.readFileSync(path.join(__dirname, 'v3hud', 'bs_widths.json'), 'utf8'));   // Laufweiten aus der Schriftdatei
 const wBS = (s, pt) => [...s].reduce((a, c) => a + (BSW[c] || 0.5), 0) * pt / 72 * 1.04;
 const wMono = (s, pt, cs = 0) => s.length * (0.6 * pt + cs) / 72;
+// größte Plex-Mono-Größe (max..min), bei der der umbrochene Text in w x h Zoll passt
+function fitMono(s, w, h, max, min = 11) {
+  for (let pt = max; pt > min; pt -= 0.5) {
+    const cpl = Math.floor(w * 0.98 * 72 / (0.6 * pt)); let lines = 1, len = 0, ok = true;
+    for (const word of s.split(/\s+/)) {
+      if (word.length > cpl) { ok = false; break; }
+      if (len && len + 1 + word.length > cpl) { lines++; len = word.length; } else len += (len ? 1 : 0) + word.length;
+    }
+    if (ok && lines * pt * 1.31 / 72 <= h) return pt;
+  }
+  return min;
+}
 const fitBS = (s, maxPt, width) => Math.min(maxPt, Math.floor(maxPt * width / wBS(s, maxPt)));
 
 // ------------------------------------------------------------------ Kopfzeile: rote Marke, Ort/Zeit, Zähler, Urteils-Kästchen
@@ -93,30 +105,32 @@ function caption(d, t0 = 350) {
     const s = d.sub.toUpperCase(), size = wBS(s, 40) > 2 * 12.1 ? 34 : 40;
     T(s, { name: 'schlagzeile', x: 0.5, y: H - 1.95, w: 12.3, h: 1.3, fontFace: F.D, fontSize: size, valign: 'bottom', lineSpacingMultiple: 0.88, charSpacing: 0.5 }, 'slam', t0, { dur: 260 });
   }
-  if (d.src) T(d.src, { name: 'quelle', x: 0.5, y: H - 0.42, w: 12.3, h: 0.2, fontSize: 7.5, color: COL.ash }, 'fade', t0 + 400);
+  if (d.src) T(d.src, { name: 'quelle', x: 0.5, y: H - 0.42, w: 12.3, h: 0.22, fontSize: 9, color: COL.ash }, 'fade', t0 + 400);
 }
 
 // ------------------------------------------------------------------ Layouts
 function stats(d) {
   const n = d.stats.length, L = d.side !== 'R';
   if (n >= 4) {                                   // Reihe über die ganze Breite
-    const g = 0.12, bw = (12.33 - g * (n - 1)) / n, y = 1.25, h = 2.55;
+    const g = 0.12, bw = (12.33 - g * (n - 1)) / n, y = 1.25, h = 2.75;
+    const ls = Math.min(...d.stats.map(e => fitMono(e[1], bw - 0.34, h - 1.42, 16)));   // alle Blöcke einer Folie gleich groß
     d.stats.forEach(([num, lab], k) => {
       const x = 0.5 + k * (bw + g), t = 250 + k * 170, big = num.length <= 6;
       R({ name: `block${k + 1}`, x, y, w: bw, h, fill: { color: COL.blk, transparency: 12 } }, 'wipeup', t, { dur: 260 });
       T(num, { name: `zahl${k + 1}`, x: x + 0.2, y: y + 0.22, w: bw - 0.4, h: 0.95, fontFace: F.D, fontSize: big ? 46 : (num.length > 9 ? 22 : 28), color: k === n - 1 ? COL.red : COL.paper, valign: 'bottom', lineSpacingMultiple: 0.9 }, 'slam', t + 120, { dur: 240 });
-      T(lab, { name: `text${k + 1}`, x: x + 0.2, y: y + 1.35, w: bw - 0.4, h: h - 1.5, fontSize: n > 4 ? 11 : 12, color: 'DDD5C6' }, 'fade', t + 260, { dur: 300 });
+      T(lab, { name: `text${k + 1}`, x: x + 0.2, y: y + 1.32, w: bw - 0.34, h: h - 1.42, fontSize: ls, color: 'DDD5C6' }, 'fade', t + 260, { dur: 300 });
     });
     return;
   }
   P(HUD(L ? 'grad_L.png' : 'grad_R.png'), { name: 'seite_verlauf', x: L ? 0 : W - 7.6, y: 0, w: 7.6, h: H }, 'fade', 0, { dur: 300 });
   const g = 0.14, y0 = 1.2, avail = 4.05, bh = (avail - g * (n - 1)) / n, x = L ? 0.5 : W - 0.5 - 5.5;
+  const ns = n === 1 ? 72 : n === 2 ? 56 : 36, numH = ns / 72 * 0.95, top = n === 3 ? 0.1 : 0.14;
+  const ls = Math.min(...d.stats.map(e => fitMono(e[1], 5.1, bh - numH - top - 0.1, 18)));
   d.stats.forEach(([num, lab], k) => {
-    const y = y0 + k * (bh + g), t = 250 + k * 200, ns = n === 1 ? 72 : n === 2 ? 60 : 44;
+    const y = y0 + k * (bh + g), t = 250 + k * 200;
     R({ name: `block${k + 1}`, x, y, w: 5.5, h: bh, fill: { color: COL.blk, transparency: 10 } }, L ? 'wipe' : 'wipe', t, { dur: 260 });
-    const numH = ns / 72 * 0.95;
-    T(num, { name: `zahl${k + 1}`, x: x + 0.25, y: y + 0.14, w: 5.0, h: numH, fontFace: F.D, fontSize: num.length > 9 ? ns * 0.7 : ns, color: k === n - 1 ? COL.red : COL.paper, valign: 'middle' }, 'slam', t + 120, { dur: 240 });
-    T(lab, { name: `text${k + 1}`, x: x + 0.25, y: y + 0.18 + numH, w: 5.0, h: bh - numH - 0.25, fontSize: n === 3 ? 12 : 13, color: 'DDD5C6' }, 'fade', t + 260, { dur: 300 });
+    T(num, { name: `zahl${k + 1}`, x: x + 0.25, y: y + top, w: 5.0, h: numH, fontFace: F.D, fontSize: num.length > 9 ? ns * 0.7 : ns, color: k === n - 1 ? COL.red : COL.paper, valign: 'middle' }, 'slam', t + 120, { dur: 240 });
+    T(lab, { name: `text${k + 1}`, x: x + 0.25, y: y + top + 0.03 + numH, w: 5.1, h: bh - numH - top - 0.1, fontSize: ls, color: 'DDD5C6' }, 'fade', t + 260, { dur: 300 });
   });
 }
 
@@ -127,7 +141,7 @@ function quote(d) {
   T('„', { name: 'zitat_zeichen', x: x + 0.25, y: 0.55, w: 1.4, h: 1.45, fontFace: F.D, fontSize: 150, color: COL.red }, 'slam', 380, { dur: 240 });
   const q = d.quote.t.replace(/^„|“$/g, '');
   T(q, { name: 'zitat', x: x + 0.35, y: 2.95, w: 5.5, h: 1.7, fontFace: F.S, italic: true, fontSize: q.length > 120 ? 21 : 32, valign: 'top' }, 'fade', 520, { dur: 600 });
-  T(d.quote.a, { name: 'zitat_autor', x: x + 0.35, y: 4.72, w: 5.5, h: 0.35, fontFace: F.MB, fontSize: 8.5, color: COL.red, charSpacing: 2, valign: 'bottom' }, 'fade', 900);
+  T(d.quote.a, { name: 'zitat_autor', x: x + 0.35, y: 4.72, w: 5.5, h: 0.35, fontFace: F.MB, fontSize: 10.5, color: COL.red, charSpacing: 1, valign: 'bottom' }, 'fade', 900);
 }
 
 function hero(d) {   // riesiges Wort unten links (05:30, FRIEDRICH ENGELS, SOZIALER MORD)
@@ -137,8 +151,8 @@ function hero(d) {   // riesiges Wort unten links (05:30, FRIEDRICH ENGELS, SOZI
   if (d.sub) T(d.sub, { name: 'kicker', x: 0.55, y: 5.35 - h - 0.7, w: 9, h: 0.45, fontFace: F.S, italic: true, fontSize: 22, color: 'DDD5C6', valign: 'bottom' }, 'fade', 150, { dur: 400 });
   T(t, { name: 'riesenwort', x: 0.45, y: 5.35 - h, w: 12.4, h, fontFace: F.D, fontSize: size, valign: 'bottom', lineSpacingMultiple: 0.85 }, 'stamp', 350, { dur: 380 });
   R({ name: 'riesen_block', x: 0.5, y: 5.55, w: 0.42, h: 0.42, fill: { color: COL.red } }, 'slam', 700, { dur: 200 });
-  T(d.big.s, { name: 'riesen_unter', x: 1.1, y: 5.5, w: 10.5, h: 1.2, fontFace: F.MB, fontSize: d.big.s.length > 80 ? 13 : 15, color: COL.paper, charSpacing: 1 }, 'fade', 800, { dur: 400 });
-  if (d.src) T(d.src, { name: 'quelle', x: 0.5, y: H - 0.42, w: 12.3, h: 0.2, fontSize: 7.5, color: COL.ash }, 'fade', 1100);
+  T(d.big.s, { name: 'riesen_unter', x: 1.1, y: 5.5, w: 10.5, h: 1.2, fontFace: F.MB, fontSize: d.big.s.length > 80 ? 16 : 18, color: COL.paper, charSpacing: 1 }, 'fade', 800, { dur: 400 });
+  if (d.src) T(d.src, { name: 'quelle', x: 0.5, y: H - 0.42, w: 12.3, h: 0.22, fontSize: 9, color: COL.ash }, 'fade', 1100);
 }
 
 function title(d) {   // Titel, Kernfrage, Kapitelauftakte
