@@ -1,19 +1,21 @@
 # Session state (auto-saved — last known reality)
 
-_Updated: 2026-12-30 18:11:17_  ·  branch: `claude/quirky-lamport-aqiqzm`
+_Updated: 2026-12-30 18:17:07_  ·  branch: `claude/quirky-lamport-aqiqzm`
 
 ## Uncommitted changes
 ```
-?? .anchor/
+ M .anchor/session-state.md
 ```
 
 Diff stat:
 ```
-
+ .anchor/session-state.md | 20 ++------------------
+ 1 file changed, 2 insertions(+), 18 deletions(-)
 ```
 
 ## Recent commits
 ```
+4775940 Add auto-saved session state
 8eb0cda Trim deck to 24 content slides plus 2 source slides, update speaker notes
 82a1e7c Add localisation section and example farm with irrigation, update speaker notes
 3f410b3 Rework speaker notes: more detail, creative opening, no names or usage tips
