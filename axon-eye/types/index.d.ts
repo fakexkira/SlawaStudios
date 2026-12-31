@@ -1,0 +1,35 @@
+export type Work = {
+  tools: Record<string, { n: number; bad: number }>
+  running: { id: string; tool: string; what: string }[]
+  recent: { id: string; tool: string; what: string; isBad: boolean }[]
+  files: Record<string, number>
+  lastTurnMs: number
+}
+export type Vitals = {
+  model: string
+  tokens: number
+  window: number
+  percent: number
+  usd: number
+  limits: { kind: string; percentUsed: number; resetsAt: string }[]
+  startedAt: number
+  now: number
+  turns: number
+  agents: { id: string; label: string; status: string; tokens: number }[]
+  parts: { name: string; tokens: number }[]
+}
+export type Line = { who: 'you' | 'eye' | 'claude' | 'note'; text: string }
+export type Talk = { lines: Line[]; asking: number; sent: number; isClaudeOwed: boolean }
+export type Look = { tab: 'now' | 'context' | 'tools' | 'files'; to: 'eye' | 'claude'; hasVoice: boolean }
+
+declare module 'claude-code' {
+  interface PluginState {
+    'axon-eye': {
+      work: Shaped<Work>
+      vitals: Shaped<Vitals>
+      talk: Shaped<Talk>
+      look: Shaped<Look>
+      status: Shaped<string>
+    }
+  }
+}

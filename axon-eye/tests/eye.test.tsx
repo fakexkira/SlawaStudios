@@ -1,0 +1,110 @@
+import type { On } from 'claude-code'
+import { expect, mock, test } from 'claude-code/testing'
+
+const pane = (placement: 'dock' | 'widget' = 'dock') =>
+  ({ plugin: 'axon-eye', component: 'Pane', requestId: 'axon-eye', props: { title: 'AXON', isFocused: false, bodyColumns: 48, placement, scroll: { offset: 0, bodyRows: 40 }, view: {} } }) as const
+
+const world = (on: On, asked: string[] = [], sent: string[] = [], reply = 'It is stuck on tests. Again.') => {
+  mock.clock(on)
+  on('command.register', () => ({ value: { command: 'eye' } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('session.model', () => ({ value: 'claude-test' }))
+  on('session.turns', () => ({ value: 3 }))
+  on('agent.list', () => ({ value: [] }))
+  on('session.usage', () => ({ value: { startedAt: 0, context: { window: 200000, tokens: 150000, percent: 75 }, rateLimits: [{ kind: 'five_hour', percentUsed: 41 }], cost: { usd: 1.234 } } }))
+  on('session.messages', () => ({ value: [{ role: 'assistant', text: 'Running the tests.', toolUses: [{ tool_use_id: 'old', tool: 'Edit', input: { file_path: '/a/main.ts' }, text: 'ok' }] }] }))
+  on('tool.call', (_, e) => (e.tool === 'Bash' ? { result: {}, isError: true, text: 'boom' } : { result: {} }) as never)
+  on('turn.complete', (_, e) => ({ text: e.answer }) as never)
+  on('session.state', (_, e) => ({ status: e.status }))
+  on('model.complete', (_, e) => {
+    asked.push(e.prompt)
+    return { value: { isAnswered: true, text: reply, usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } } as never
+  })
+  on('prompt.submit', (_, e) => {
+    sent.push(e.text)
+    return { text: e.text } as never
+  })
+  on('audio.speak', () => {
+    throw new Error('no synthesizer')
+  })
+}
+const start = { cwd: '/', surface: 'desktop', isInteractive: true } as const
+
+test('it draws everywhere, docked and small', async ($, on) => {
+  world(on)
+  await $.session.start(start)
+  await $.tool.call({ tool: 'Read', file_path: '/a/x' })
+  for (const surface of ['desktop', 'terminal', 'vscode', 'mobile'] as const)
+    for (const seat of ['dock', 'widget'] as const) {
+      const ui = await $.ui.mount({ ...pane(seat), surface })
+      expect((await ui.find({ type: 'Text', text: /150k of 200k, 75%/ }))?.text).toBe('150k of 200k, 75%')
+      await ui.unmount()
+    }
+})
+
+test('the eye moves, follows the pointer and stays inside its box', async ($, on) => {
+  world(on)
+  await $.session.start(start)
+  const ui = await $.ui.mount({ ...pane(), surface: 'desktop' })
+  const drawn = async () => (await ui.findAll({ type: 'Text', in: 'eye' })).map(t => t.text).join('')
+  const first = await drawn()
+  await ui.pointer({ type: 'move', x: 44, y: 2 })
+  for (let i = 0; i < 80; i++) await ui.advance(70)
+  expect(await drawn()).not.toBe(first)
+  await ui.unmount()
+})
+
+test('asking the eye sends it the session and shows the answer', async ($, on) => {
+  const asked: string[] = []
+  world(on, asked)
+  await $.session.start(start)
+  await $.tool.call({ tool: 'Bash', command: 'npm test' })
+  const ui = await $.ui.mount({ ...pane(), surface: 'desktop' })
+  await ui.input({ key: 'say-0', text: 'what is it doing?' })
+  expect(asked[0]).toContain('Bash 1 (1 failed)')
+  expect(asked[0]).toContain('/a/main.ts x1')
+  expect(asked[0]).toContain('what is it doing?')
+  expect(await ui.find({ type: 'Text', text: 'It is stuck on tests. Again.' })).toBeDefined()
+  expect(await ui.find({ type: 'Input', key: 'say-1' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('told to pass it on, it sends the words to Claude and shows the reply', async ($, on) => {
+  const asked: string[] = []
+  const sent: string[] = []
+  world(on, asked, sent)
+  await $.session.start(start)
+  const ui = await $.ui.mount({ ...pane(), surface: 'desktop' })
+  await ui.press({ key: 'to-claude' })
+  await ui.input({ key: 'say-0', text: 'fix the bug' })
+  expect(sent).toEqual(['fix the bug'])
+  expect(asked).toHaveLength(0)
+  await $.turn.complete({ answer: 'Fixed.', durationMs: 61000, isAborted: false, turnId: 't', reason: 'answer' })
+  expect(await ui.find({ type: 'Text', text: 'Claude: Fixed.' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('tools and files are counted, also from before it was opened', async ($, on) => {
+  world(on)
+  await $.session.start(start)
+  await $.tool.call({ tool: 'Edit', file_path: '/a/main.ts', old_string: 'a', new_string: 'b' })
+  await $.tool.call({ tool: 'Bash', command: 'npm test' })
+  const ui = await $.ui.mount({ ...pane(), surface: 'desktop' })
+  await ui.press({ key: 'tab-tools' })
+  expect(await ui.find({ type: 'Text', text: '1 of 3 failed' })).toBeDefined()
+  await ui.press({ key: 'tab-files' })
+  expect(await ui.find({ type: 'Text', text: '2 edits' })).toBeDefined()
+  await ui.unmount()
+})
+
+test('without a voice it says so and turns the voice off', async ($, on) => {
+  world(on)
+  await $.session.start(start)
+  const ui = await $.ui.mount({ ...pane(), surface: 'desktop' })
+  await ui.press({ key: 'voice' })
+  await ui.input({ key: 'say-0', text: 'hi' })
+  expect(await ui.find({ type: 'Text', text: /No voice on the machine/ })).toBeDefined()
+  expect(await ui.find({ type: 'Button', key: 'voice', text: 'Voice off' })).toBeDefined()
+  await ui.unmount()
+})

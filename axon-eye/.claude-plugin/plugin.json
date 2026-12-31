@@ -1,0 +1,1 @@
+{ "name": "axon-eye", "version": "0.1.0", "description": "A living eye beside the chat: talk to it, and see what the session is doing, using and changing", "types": "./types/index.d.ts" }
