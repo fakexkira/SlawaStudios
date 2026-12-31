@@ -2,7 +2,7 @@
 'use strict';
 const now = () => performance.now() / 1000, canvas = document.getElementById('c'), args = new URLSearchParams(location.search);
 const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'low-power', preserveDrawingBuffer: false });
-const set = { size: 8, bright: 1.1, glitch: true, fps: 30, cap: 60, screens: 'auto', tone: 'axon' }, TONES = { axon: [[196, 84, 18], [190, 16, 14], 1], blood: [[190, 16, 14], [215, 10, 8], 1.6], ember: [[196, 84, 18], [215, 70, 10], 1.6], ash: [[150, 152, 156], [150, 152, 156], .3] };
+const set = { size: 8, bright: 1.1, glitch: true, fps: 30, cap: 60, screens: 'auto', tone: 'grey' }, TONES = { axon: [[196, 84, 18], [190, 16, 14], 1], blood: [[190, 16, 14], [215, 10, 8], 1.6], ember: [[196, 84, 18], [215, 70, 10], 1.6], grey: [[150, 150, 150], [150, 150, 150], 0] };
 const stage = new Stage(); let paused = false, timer = 0, last = 0, T = Math.random() * 500, W = 0, Hh = 0, eyeP, inkP, atlas, setsT, codeT, fbo, tex, gw, gh, cell = [6, 11], asleep = 0;
 
 function program(vs, fs) {
@@ -35,7 +35,7 @@ function draw(dt) {
     if (e.tore) { e.tore = false; jolt = Math.max(jolt, e.main ? .7 : .35); }
   }
   if (Math.random() < dt / 40) jolt = rnd(.2, .6); jolt *= Math.exp(-dt * 4);                                                                // sometimes the picture itself slips
-  const i = inkP.u, [warm, hot, hv] = TONES[set.tone] || TONES.axon; gl.disable(gl.BLEND); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, Hh); gl.useProgram(inkP.p); gl.uniform4f(i.box, -1, -1, 1, 1); for (const [n, t, k] of [['light', tex, 0], ['atlas', atlas, 1], ['sets', setsT, 2], ['code', codeT, 3]]) { gl.uniform1i(i[n], k); gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, t); } gl.activeTexture(gl.TEXTURE0);
+  const i = inkP.u, [warm, hot, hv] = TONES[set.tone] || TONES.grey; gl.disable(gl.BLEND); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, Hh); gl.useProgram(inkP.p); gl.uniform4f(i.box, -1, -1, 1, 1); for (const [n, t, k] of [['light', tex, 0], ['atlas', atlas, 1], ['sets', setsT, 2], ['code', codeT, 3]]) { gl.uniform1i(i[n], k); gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, t); } gl.activeTexture(gl.TEXTURE0);
   gl.uniform2f(i.px, W, Hh); gl.uniform2f(i.cell, cell[0], cell[1]); gl.uniform1f(i.time, T); gl.uniform1f(i.words, 1); gl.uniform1f(i.glitch, set.glitch && jolt > .03 ? jolt : 0); gl.uniform1f(i.bright, set.bright); gl.uniform3f(i.warm, ...warm); gl.uniform3f(i.hot, ...hot); gl.uniform1f(i.heatv, hv); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
 let jolt = 0; const view = { x: 0, y: 0 };

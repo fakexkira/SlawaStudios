@@ -32,7 +32,7 @@
         "order": 2,
         "text": "How often it follows the cursor (%)",
         "type": "slider",
-        "value": 40,
+        "value": 20,
         "min": 0,
         "max": 100,
         "step": 5
@@ -59,10 +59,14 @@
         "order": 5,
         "text": "Colour",
         "type": "combo",
-        "value": "axon",
+        "value": "grey",
         "options": [
           {
-            "label": "AXON: grey, ember and red",
+            "label": "Black to white, no colour",
+            "value": "grey"
+          },
+          {
+            "label": "Grey, ember and red",
             "value": "axon"
           },
           {
@@ -72,10 +76,6 @@
           {
             "label": "Ember",
             "value": "ember"
-          },
-          {
-            "label": "Ash, no colour",
-            "value": "ash"
           }
         ]
       },

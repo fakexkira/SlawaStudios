@@ -28,7 +28,7 @@ float prof(float x){ float t=clamp(x/L,-1.,1.); t+=.13*(1.-t*t); return pow(max(
 float G(vec2 p){ float t=p.x/L; t+=.13*max(0.,1.-t*t); float y=p.y-mid(p.x), h=(y>0.?HU:HL)+.012; return pow(abs(t),2.1)+pow(abs(y)/h,1.163)-1.; }
 float dist(vec2 p){             // how far outside the opening; below zero is inside. Torn, not cut
   float e=.006, a=G(p), d=a/max(.35,length(vec2(G(p+vec2(e,0.))-a,G(p+vec2(0.,e))-a))/e);
-  float rag=(F(p*5.+seed)-.5)*.085+(ridge(p*vec2(15.,6.)+seed)-.6)*.05+(N(p*vec2(46.,20.))-.5)*.022; return d+rag*smoothstep(0.,.35,HU+HL)*.9+rag*.35+.9*max(0.,abs(p.x)-1.08*L);
+  float rag=(F(p*5.+seed)-.5)*.085+(ridge(p*vec2(15.,6.)+seed)-.6)*.05+(N(p*vec2(46.,20.))-.5)*.022; return d+rag*smoothstep(0.,.35,HU+HL)*.9+rag*.35+1.5*pow(max(0.,abs(p.x)-.62*L),2.)*(1.-.75*smoothstep(.1,.6,HU+HL));
 }
 float flesh(vec2 p,float d){    // height of the torn rim: a swollen lip, a second torn layer behind it, fibres pulled across
   float an=atan(p.y*1.5,p.x), rad=length(p*vec2(1.,1.4));
@@ -44,11 +44,11 @@ vec4 iris(vec3 P,vec3 view,vec2 dir,float ri,float pup,float sd,vec3 K){
   float d=length(I); vec2 n=I/max(d,.001); float sw=flow.y+.3*(1.-d), c=cos(sw), s=sin(sw); vec2 m=vec2(n.x*c-n.y*s,n.x*s+n.y*c);
   float rim=pup*(1.+.05*(N(n*3.+time*.8)-.5)+.02*N(n*14.)); if(d<rim){ float l=life.w*(.34*(1.-d/rim)+.5*g(d-rim*.55,.05)*ridge3(vec3(m*6.,d*6.-time)))+.09*smoothstep(.94,1.,d/rim); return vec4(l,min(1.,life.w*1.4),1.,qr); }
   float f=clamp((d-rim)/(1.-rim),0.,1.2);
-  float th=ridge3(vec3(m*3.6,f*1.5+flow.x+sd)), t2=ridge3(vec3(m*9.5+3.,f*2.6+flow.x*1.7+sd)), fine=N3(vec3(m*30.,f*4.+flow.x*3.)), lace=N3(vec3(m*7.,sd));
+  float th=ridge3(vec3(m*5.4,f*1.1+flow.x+sd)), t2=ridge3(vec3(m*15.+3.,f*1.5+flow.x*1.7+sd)), fine=N3(vec3(m*44.,f*2.2+flow.x*3.)), lace=N3(vec3(m*7.,sd));
   float l=.03+.62*th*th*th+.42*t2*t2*t2*t2+.3*fine*fine; l*=.6+.95*smoothstep(.42,.04,abs(f-.24-.14*lace)); l*=1.-.75*smoothstep(.62,.86,N3(vec3(m*4.6,f*3.2+sd+9.)))*smoothstep(.1,.3,f);
   l*=.8+.2*sin(f*46.+lace*9.); l*=1.-.94*smoothstep(.72,1.,f); l*=.35+.65*smoothstep(0.,.09,f);
-  vec3 kl=turn(K,dir); float bowl=clamp(.5-dot(I,normalize(kl.xy+.001))*.66,0.,1.3); l*=.42+1.25*bowl;                                    // the far side of the bowl catches the light
-  float ht=smoothstep(.6,.95,th)*.5+.3*g(f-.02,.1)+.35*life.w*t2; return vec4(l*1.25,ht,smoothstep(1.04,.97,qr),qr);
+  vec3 kl=turn(K,dir); float bowl=clamp(.5-dot(I,normalize(kl.xy+.001))*.66,0.,1.3); l*=.26+.98*bowl;                                    // the far side of the bowl catches the light
+  float ht=smoothstep(.6,.95,th)*.5+.3*g(f-.02,.1)+.35*life.w*t2; l*=.3+1.25*smoothstep(.35,.9,t2)*(.55+.45*fine)+.35*smoothstep(.55,.95,th); l=1.25*l/(1.+.42*l); return vec4(l,ht,smoothstep(1.04,.97,qr),qr);
 }
 void main(){
   vec2 w=(gl_FragCoord.xy/res-.5)*vec2(A,1.)-place.xy; float cr=cos(place.w), sr=sin(place.w); w=vec2(w.x*cr+w.y*sr,w.y*cr-w.x*sr);
@@ -60,7 +60,7 @@ void main(){
     float grow=.55+.45*rip, D=d/grow; vec2 s=p-tilt*flesh(p,D)*2.; float E=.008+px*.7, h=flesh(s,D), hx=flesh(s+vec2(E,0.),dist(s+vec2(E,0.))/grow), hy=flesh(s+vec2(0.,E),dist(s+vec2(0.,E))/grow), h0=flesh(s,dist(s)/grow);
     vec3 n=normalize(vec3(h0-hx,h0-hy,E*1.1)); float df=max(0.,dot(n,K)), sp=pow(max(0.,dot(reflect(vec3(0.,0.,-1.),n),K)),18.), sp2=pow(max(0.,dot(reflect(vec3(0.,0.,-1.),n),normalize(vec3(-.5,-.6,.6)))),26.);
     float fade=smoothstep(.40,.06,D+.16*(F(p*3.4+seed)-.5)), beat=.88+.12*sin(time*4.4-D*16.);
-    lum=(.07+1.0*pow(df,1.25))*fade*beat+(1.*sp+.5*sp2)*smoothstep(.34,.03,D); lum*=.35+.65*smoothstep(.0,.035,d); lum+=.3*g(d-.008,.012)*(.35+.65*N(p*17.+time*.2));
+    lum=(.07+.8*pow(df,1.35))*fade*beat+(1.*sp+.5*sp2)*smoothstep(.34,.03,D); lum*=.35+.65*smoothstep(.0,.035,d); lum+=.3*g(d-.008,.012)*(.35+.65*N(p*17.+time*.2));
     heat=mix(1.,.3,smoothstep(.05,.34,D))-.75*sp; word=smoothstep(.07,.15,D);
     float an=atan(p.y*1.4,p.x), rad=length(p*vec2(1.,1.3)); float ten=smoothstep(.87,.985,ridge(vec2(an*4.2+seed+.5*F(p*3.),rad*2.1)))*smoothstep(.85,.12,D/(.45+.55*rip))*smoothstep(.04,.2,D);             // it reaches out into the black
     float imp=.5+.5*pow(.5+.5*sin(rad*9.-time*2.6+seed),6.); if(ten*.34*imp>lum){ lum=ten*.34*imp; heat=.8; word=0.; } cover=max(cover,step(.05,lum));
@@ -103,5 +103,6 @@ void main(){
   else ch=int(texelFetch(sets,ivec2(int(H(id*1.7+tick)*16.),int(min(6.,l*7.))),0).r*255.+.5);
   float m=texture(atlas,(vec2(float(ch%16),float(ch/16))+f)/vec2(16.,8.)).r, v=mix(l,clamp(s.r*bright,0.,1.),.6), q=pow(max(v,0.),.72);
   vec3 a=vec3(22.+230.*q,22.+229.*q,24.+222.*q); float h=clamp(s.b/max(s.a,.05),0.,1.), k=h*heatv; vec3 tone=mix(warm,hot,smoothstep(.3,.85,h)); vec3 i=mix(a,tone/190.*(a*.7+60.),k)*(1.-.18*k*(1.-q));
+  if(heatv<.01){ float y=230.*pow(q,1.25)*(1.-.34*h*(1.-smoothstep(.45,.95,v))); i=vec3(14.+y*1.05); }      // no colour: what would be red is darker, its wet edges stay white
   vec3 z=i*m*smoothstep(.02,.07,v)+i*smoothstep(.04,.75,v)*.42; o=vec4(z/255.,1.);
 }`;

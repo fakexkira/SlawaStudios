@@ -2,7 +2,7 @@
 'use strict';
 const rnd = (a, b) => a + Math.random() * (b - a), pick = l => l[Math.floor(Math.random() * l.length)], chance = p => Math.random() < p, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), near = (x, to, rate, dt) => x + (to - x) * (1 - Math.exp(-rate * dt));
 const mouse = { x: 0, y: 0, moved: -99, speed: 0 };                           // in screen heights from the middle, y up
-const will = { follow: .4, extras: 3, pace: 1 };
+const will = { follow: .2, extras: 3, pace: 1 };
 
 class Eye {
   constructor(o) {
