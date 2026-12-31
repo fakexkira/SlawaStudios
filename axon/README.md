@@ -14,7 +14,7 @@ You need [Node.js 22 or newer](https://nodejs.org) and a Claude account.
 | macOS | `sh axon.sh` (uses Terminal.app) |
 | Linux | `sh axon.sh` (best with `xterm`: `sudo apt install xterm`) |
 
-The first start installs its parts. Two terminals open: an **eye**, and the **control** terminal. If Claude is not signed in yet, type `/login`. For voice, type `/voice install` once (about 420 MB; it then runs on your computer, not in the cloud).
+The first start installs its parts. Two terminals open: an **eye**, and the **control** terminal. If Claude is not signed in yet, type `/login`. For voice, type `/voice install` once (about 640 MB; it then runs on your computer, not in the cloud).
 
 If nothing opens, the start window stays and shows why. The same text is in `axon.log` in the folder `.axon` in your home folder.
 
@@ -31,6 +31,7 @@ It picks the model itself: Haiku 5.5 for small questions, Sonnet 5.6 for middlin
 | `/night 23:30 <task>` or `/night <task>` | works at that time, or once you have been away for ten minutes; the report opens when you return |
 | `/wake on` | answers to "Hey Axon" without a click |
 | `/clip`, or double-click an eye | explains what you just copied |
+| `/mic` | lists the microphones and chooses one |
 | `/see <question>` | takes one look at your screen |
 | `/startup on` | starts with your computer |
 | `/tone auto\|ash\|bone\|slate\|ember\|blood` | grey, strange white, dark grey, dark orange, blood red. `auto` follows what it is doing |

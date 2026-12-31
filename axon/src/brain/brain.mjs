@@ -88,7 +88,7 @@ export class Brain extends EventEmitter {
   }
 
   // images: [{ media_type, data }]
-  async ask(text, { images = [], app = '', temper = '', mayRead = [], tier = null } = {}) {
+  async ask(text, { images = [], app = '', temper = '', mayRead = [], tier = null, spoken = false } = {}) {
     if (this.busy) throw new Error('busy');
     const s = this.settings.v, abort = this.abort = new AbortController(), t0 = Date.now(); this.free = this.alone === 'all'; this.mayRead = mayRead.map(p => resolve(p));
     try {
@@ -96,10 +96,10 @@ export class Brain extends EventEmitter {
       const stopped = new Promise(res => abort.signal.addEventListener('abort', () => res(null), { once: true }));   // answer Stop at once; the process winds down behind it
       let r = tier ? { tier, agent: 'none', why: 'as planned' } : await Promise.race([route(text, { images: images.length, lastTier: this.lastTier, brain: s.brain }, q => this.judge(q)), stopped]);
       if (abort.signal.aborted) return this.emit('done', { stopped: true });
-      let out = await Promise.race([this.#run(text, r, { images, app, temper, abort }).catch(e => { if (!abort.signal.aborted) throw e; }), stopped]);
+      let out = await Promise.race([this.#run(text, r, { images, app, temper, abort, spoken }).catch(e => { if (!abort.signal.aborted) throw e; }), stopped]);
       if (out?.deeper && !abort.signal.aborted) {
         r = deeper(text);
-        out = await Promise.race([this.#run(text, r, { images, app, temper, abort }).catch(e => { if (!abort.signal.aborted) throw e; }), stopped]);
+        out = await Promise.race([this.#run(text, r, { images, app, temper, abort, spoken }).catch(e => { if (!abort.signal.aborted) throw e; }), stopped]);
       }
       if (abort.signal.aborted) return this.emit('done', { stopped: true });
       this.lastTier = r.tier === 'simple' ? null : r.tier; if (out.session) this.session = out.session;
@@ -110,10 +110,10 @@ export class Brain extends EventEmitter {
     } finally { if (this.abort === abort) this.abort = null; this.emit('idle'); }
   }
 
-  async #run(text, r, { images, app, temper, abort }) {
+  async #run(text, r, { images, app, temper, abort, spoken }) {
     const s = this.settings.v, tier = TIERS[r.tier], first = !this.session, light = r.tier === 'simple';
     this.emit('route', { ...r, model: tier.model, label: tier.label });
-    const ctx = [`now: ${new Date().toString().slice(0, 21)}`, app && s.awareness && `app in front: ${clip(app, 40)}`,
+    const ctx = [spoken && 'they said this aloud and a machine wrote it down: a word that makes no sense was probably another one that sounds alike, also a name or a word from another language. Take the sensible meaning without mentioning it; ask only if acting on a wrong guess would do harm', `now: ${new Date().toString().slice(0, 21)}`, app && s.awareness && `app in front: ${clip(app, 40)}`,
       temper, !this.alone && nudge(r.tier), this.alone && 'nobody is at the computer: do not ask questions, decide sensibly and write down what you decided', r.agent !== 'none' && !light && `suggested specialist: ${r.agent}`,
       first && this.memory.length && `memory notes: ${this.memory.join(' | ')}`].filter(Boolean).join('; ');
     const content = [...images.map(i => ({ type: 'image', source: { type: 'base64', media_type: i.media_type, data: i.data } })),

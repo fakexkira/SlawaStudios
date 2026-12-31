@@ -5,7 +5,7 @@ import { open } from '../tty/window.js';
 
 let log = [], st = {}, card = null, cardAt = 0, typedAt = 0, text = '', at = 0, scroll = 0, level = 0, hold = 0, hist = [], hi = 0, draft = '', dirty = true, peek = 0, more = false, btn = { y: -1, x0: 0, x1: 0 }, opts = []; const rows = new Rows();
 const w = open('control', { mouse: true, onSize: () => { rows.clear(); dirty = true; w.out.write('\x1b[2J'); }, onMsg(m) {
-  if (m.t === 'log') { log.push(m.m); if (log.length > 200) log.shift(); } if (m.t === 'history') log = [...m.log]; if (m.t === 'status') st = m; if (m.t === 'level') level = m.v; if (m.t === 'key') input(m.e);
+  if (m.t === 'log') { log.push(m.m); if (m.m.k === 'you' && m.m.voice && hist.at(-1) !== m.m.text) { hist.push(m.m.text); hi = hist.length; } if (log.length > 200) log.shift(); } if (m.t === 'history') log = [...m.log]; if (m.t === 'status') st = m; if (m.t === 'level') level = m.v; if (m.t === 'key') input(m.e);
   if (m.t === 'card') { if (m.card?.id !== card?.id) { cardAt = Date.now(); peek = 0; } card = m.card; } dirty = true;
 }, onInput: input });
 const chars = () => Array.from(text), put = s => { const c = chars(); const a = Array.from(s); c.splice(at, 0, ...a); text = c.join(''); at += a.length; typedAt = Date.now(); };
@@ -20,7 +20,7 @@ function input(e) {
   if (e.paste !== undefined) return put(safe(e.paste));
   if (e.mouse) {
     if (e.mouse === 'wheelup') roll(3); if (e.mouse === 'wheeldown') roll(-3); if (e.mouse !== 'left') return;
-    if (e.down) { if (e.y === btn.y && e.x >= btn.x0 && e.x < btn.x1) { if (st.listening) { hold = 0; talk(false); } else { hold = Date.now(); talk(true); } return; } const o = opts.find(o => o.y === e.y && e.x >= o.x0 && e.x < o.x1); if (o) answer(o.k); }
+    if (e.down) { if (e.y === btn.y && e.x >= btn.x0 && e.x < btn.x1) { if (st.listening || st.opening) { hold = 0; talk(false); } else { hold = Date.now(); talk(true); } return; } const o = opts.find(o => o.y === e.y && e.x >= o.x0 && e.x < o.x1); if (o) answer(o.k); }
     else if (hold) { if (Date.now() - hold > 450) talk(false); hold = 0; }                                       // held: stops on release. A short click keeps listening until the next one.
     return;
   }
@@ -31,9 +31,9 @@ function input(e) {
     case 'backspace': if (at) cutOut(at - 1, at); typedAt = Date.now(); break; case 'delete': if (at < n) cutOut(at, at + 1); break; case 'killword': cutOut(word(-1), at); break;
     case 'left': at = e.ctrl || e.alt ? word(-1) : Math.max(0, at - 1); break; case 'right': at = e.ctrl || e.alt ? word(1) : Math.min(n, at + 1); break; case 'home': at = 0; break; case 'end': at = n; break;
     case 'up': if (hi > 0) { if (hi === hist.length) draft = text; text = hist[--hi]; at = chars().length; } break; case 'down': if (hi < hist.length) { hi++; text = hi === hist.length ? draft : hist[hi]; at = chars().length; } break;
-    case 'pageup': roll(10); break; case 'pagedown': roll(-10); break; case 'f2': talk(!st.listening); break;
+    case 'pageup': roll(10); break; case 'pagedown': roll(-10); break; case 'f2': talk(!(st.listening || st.opening)); break;
     case 'escape': st.listening ? talk(false) : w.send({ t: 'stop' }); break;
-    case 'ctrl': if (e.ch === 't') talk(!st.listening); if (e.ch === 'u') cutOut(0, at); if (e.ch === 'w') cutOut(word(-1), at); if (e.ch === 'k') { text = chars().slice(0, at).join(''); } if (e.ch === 'a') at = 0; if (e.ch === 'e') at = n; if (e.ch === 'l') rows.clear();
+    case 'ctrl': if (e.ch === 't') talk(!(st.listening || st.opening)); if (e.ch === 'u') cutOut(0, at); if (e.ch === 'w') cutOut(word(-1), at); if (e.ch === 'k') { text = chars().slice(0, at).join(''); } if (e.ch === 'a') at = 0; if (e.ch === 'e') at = n; if (e.ch === 'l') rows.clear();
       if (e.ch === 'c') { if (text) { text = ''; at = 0; } else if (st.busy) w.send({ t: 'stop' }); else w.send({ t: 'line', text: '/quit' }); }
   }
 }
@@ -54,7 +54,7 @@ function draw() {
   scroll = Math.max(0, Math.min(scroll, l.length - mid)); const end = l.length - scroll, part = l.slice(Math.max(0, end - mid), end); while (part.length < mid) part.unshift(''); out.push(...part);
   for (const s of q) out.push(s); if (bar) { opts.forEach(o => { o.y = out.length; }); out.push(bar, ''); }
   // --- the button
-  const label = st.listening ? `[ (o) listening, ${hold ? 'let go' : 'click'} to send ]` : st.voice === null ? '[ ( ) no ears yet: /voice install ]' : '[ ( ) hold to talk, or click ]'; btn = { y: out.length, x0: 1, x1: 1 + label.length }; const n = Math.max(0, cols - label.length - 6);
+  const label = st.opening ? '[ ( ) wait, opening the microphone ]' : st.understanding ? '[ ( ) understanding ]' : st.listening ? `[ (o) listening, ${hold ? 'let go' : 'click'} to send ]` : st.voice === null ? '[ ( ) no ears yet: /voice install ]' : '[ ( ) hold to talk, or click ]'; btn = { y: out.length, x0: 1, x1: 1 + label.length }; const n = Math.max(0, cols - label.length - 6);
   out.push(` ${st.listening ? `${bg([120, 22, 16])}${C.bright}` : `${bg([34, 35, 38])}${C.text}`}${label}${bg(BG)} ${C.ember}${st.listening ? '|'.repeat(Math.round(level * Math.min(30, n))) : C.dim + cut(st.busy ? '  esc stops me' : '  ctrl+t talks too   /help', n)}`, C.dim + '-'.repeat(cols));
   const cursorRow = out.length + cy; seen.forEach((s, i) => out.push(` ${C.ember}${i || first ? ' ' : '>'} ${C.bright}${s}`));
   w.out.write(`\x1b[?25l${rows.paint(out.slice(0, height), height)}\x1b[${cursorRow + 1};${cx + 4}H\x1b[?25h`);
