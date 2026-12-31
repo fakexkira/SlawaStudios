@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { throat } from './throat.js';
-import { PACKS, VOICE_DIR } from './packs.mjs';
+import { PACKS, VOICE_DIR, has } from './packs.mjs';
 const sherpa = createRequire(import.meta.url)('sherpa-onnx-node');
 const at = (p, f) => join(VOICE_DIR, PACKS[p].dir, f);
 let ear; const mouths = {};
@@ -11,7 +11,7 @@ const getEar = () => ear ??= new sherpa.OfflineRecognizer({ featConfig: { sample
   whisper: { encoder: at('ear', 'base-encoder.int8.onnx'), decoder: at('ear', 'base-decoder.int8.onnx'), language: '', task: 'transcribe', tailPaddings: 800 },
   tokens: at('ear', 'base-tokens.txt'), numThreads: 3, provider: 'cpu' } });
 const getMouth = l => mouths[l] ??= new sherpa.OfflineTts({ model: { vits: {
-  model: at(l, PACKS[l].probe), tokens: at(l, 'tokens.txt'), dataDir: at(l, 'espeak-ng-data'), noiseScale: .55, noiseScaleW: .7, lengthScale: 1.0 }, numThreads: 2, provider: 'cpu' }, maxNumSentences: 1 });
+  model: at(l, PACKS[l].probe), tokens: at(l, 'tokens.txt'), dataDir: at(l, 'espeak-ng-data'), noiseScale: .667, noiseScaleW: .8, lengthScale: 1.0 }, numThreads: 2, provider: 'cpu' }, maxNumSentences: 1 });
 const f32 = b64 => { const b = Buffer.from(b64, 'base64'); return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength - b.byteLength % 4)); };
 
 function hear(pcm) {
@@ -69,7 +69,7 @@ async function music(on) {
 
 const OPS = {
   hear: m => ({ text: hear(f32(m.pcm)) }),
-  say: m => { const a = getMouth(m.lang).generate({ text: m.text, sid: 0, speed: .94, enableExternalBuffer: false }), pcm = throat(a.samples, a.sampleRate); return { pcm: Buffer.from(pcm.buffer).toString('base64'), rate: a.sampleRate }; },
+  say: m => { const a = getMouth(m.lang === 'en' && !has('en') ? 'old' : m.lang).generate({ text: m.text, sid: 0, speed: 1.06, enableExternalBuffer: false }), pcm = throat(a.samples, a.sampleRate); return { pcm: Buffer.from(pcm.buffer).toString('base64'), rate: a.sampleRate }; },
   listen: async m => { auto = !!m.auto; quiet = talked = 0; parts = recent.splice(0).slice(auto ? 0 : -12); try { await open(); } catch (e) { parts = null; mic = null; throw new Error('no microphone'); } return {}; },
   stop: () => { const p = parts || []; parts = null; auto = false; shutMic(); const all = new Float32Array(p.length * 512); p.forEach((f, i) => all.set(f, i * 512)); return { text: talked > 3 ? hear(all) : '' }; },
   drop: () => { parts = null; auto = false; shutMic(); return {}; },

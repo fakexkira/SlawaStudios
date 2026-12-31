@@ -1,5 +1,6 @@
 // Windows, straight through user32/kernel32/ole32. Classic console windows, because those can be found, moved and measured.
 import koffi from 'koffi';
+import { constants, setPriority } from 'node:os';
 import { basename, join } from 'node:path';
 import { run } from './run.mjs';
 const u = koffi.load('user32.dll'), k = koffi.load('kernel32.dll');
@@ -32,6 +33,15 @@ export function settle({ x, y, cols, rows, font = 14, top = false }) {
   f.font(out, 0, { cb: koffi.sizeof(FONT), n: 0, x: 0, y: Math.round(font * 1.25), family: 54, weight: 400, face: 'Consolas' });
   const one = { l: 0, t: 0, r: 1, b: 1 }; f.win(out, 1, one); f.size(out, { X: cols, Y: rows }); f.win(out, 1, { l: 0, t: 0, r: cols - 1, b: rows - 1 });
   if (h) f.place(h, top ? -1 : 0, x, y, 0, 0, 0x0001 | 0x0040);
+}
+// Smooth on a busy computer. Windows wakes a sleeping program only 64 times a second and slows down whatever is not in front;
+// this asks for a finer clock, for no slowing, and for a place just ahead of ordinary programs, for the eye and the console that draws it.
+export function boost() {
+  try { koffi.load('winmm.dll').func('uint32 __stdcall timeBeginPeriod(uint32)')(1); } catch { /* coarser then */ }
+  try { const me = k.func('void* __stdcall GetCurrentProcess()')(); k.func('int __stdcall SetProcessInformation(void*, int, void*, uint32)')(me, 4, Buffer.from(new Uint32Array([1, 5, 0]).buffer), 12); } catch { /* Windows older than 1709 */ }
+  setPriority(0, constants.priority.PRIORITY_ABOVE_NORMAL);
+  const id = Buffer.alloc(8); if (koffi.load('ntdll.dll').func('int32 __stdcall NtQueryInformationProcess(intptr, int, void*, uint32, void*)')(-1, 49, id, 8, null) !== 0) return;
+  const host = Number(id.readBigUInt64LE() & ~3n); if (host > 4) setPriority(host, constants.priority.PRIORITY_ABOVE_NORMAL);
 }
 // Ask for escape sequences, mouse included, and switch off the selection mode that would freeze the window on a click.
 export function rawMouse() { const h = f.std(-10), m = [0]; if (f.getMode(h, m)) f.setMode(h, ((m[0] | 0x200 | 0x80 | 0x10) & ~0x40) >>> 0); }

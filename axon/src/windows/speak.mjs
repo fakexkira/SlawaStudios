@@ -17,7 +17,7 @@ const w = open('speak', { mouse: true, onSize: () => { rows.clear(); w.out.write
 let sp = null, dead = false, queue = [], played = 0, total = 0, rateNow = 0, t0 = 0; const env = [];
 function play(pcm, rate) {
   if (dead) return;
-  try { if (!sp) { const { PvSpeaker } = createRequire(import.meta.url)('@picovoice/pvspeaker-node'); sp = new PvSpeaker(rate, 16, { bufferSizeSecs: 1 }); sp.start(); rateNow = rate; } } catch { dead = true; return; }   // no loudspeaker: the words stay
+  try { if (!sp) { const { PvSpeaker } = createRequire(import.meta.url)('@picovoice/pvspeaker-node'); sp = new PvSpeaker(rate, 16, { bufferSizeSecs: 1 }); sp.start(); rateNow = rate; rows.clear(); w.out.write('\x1b[2J'); } } catch { dead = true; rows.clear(); w.out.write('\x1b[2J'); return; }   // sound drivers like to write into the window; wipe that. No loudspeaker: the words stay
   const now = performance.now(); if (t0 + total / rateNow * 1000 < now) { t0 = now + 40; total = 0; env.length = 0; }                                                                                                      // where in time each sound will be heard
   for (let i = 0; i < pcm.length; i += 512) { let e = 0; const n = Math.min(512, pcm.length - i); for (let k = 0; k < n; k++) e += pcm[i + k] ** 2; env.push(Math.min(1, Math.sqrt(e / n) / 32768 * 4.2)); } total += Math.ceil(pcm.length / 512) * 512; queue.push(pcm);
 }

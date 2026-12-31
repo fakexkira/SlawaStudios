@@ -1,14 +1,13 @@
 import { fork, execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { createWriteStream, existsSync, mkdirSync, rmSync, renameSync } from 'node:fs';
+import { createWriteStream, mkdirSync, rmSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { EventEmitter } from 'node:events';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { promisify } from 'node:util';
-import { PACKS, VOICE_DIR } from './packs.mjs';
+import { PACKS, VOICE_DIR, has } from './packs.mjs';
 
-export const has = p => existsSync(join(VOICE_DIR, PACKS[p].dir, PACKS[p].probe));
 const NEED = ['ear', 'en', 'de', 'wake'];
 
 const DE = /\b(der|die|das|und|ist|nicht|ich|du|ein|eine|dein|mir|dich|wir|für|mit|auf|dem|den|was|wie|noch|schon)\b/gi;
@@ -16,7 +15,7 @@ const EN = /\b(the|and|is|not|you|your|a|of|to|it|my|me|we|for|with|what|this|th
 export const tongue = t => (t.match(DE) || []).length > (t.match(EN) || []).length ? 'de' : 'en';
 
 // Only the opening is spoken: prose, no code, links or lists.
-export function speakable(md, max = 420) {
+export function speakable(md, max = 320) {
   const t = md.replace(/```[\s\S]*?(```|$)/g, '\n\n').split(/\n\s*\n/).map(p => p.trim()).filter(p => p && !/^([#>|\-*]|\d+\.)/.test(p)).join(' ')
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/https?:\/\/\S+/g, '').replace(/[*_`~#]/g, '').replace(/\s+/g, ' ').trim();
   if (t.length <= max) return t;
@@ -28,7 +27,7 @@ export const sentences = t => (t.split(/(?<=[.!?…]["'”’)]*)\s+(?!\p{Ll})/u
 // emits level(0..1), beat(0..1), wake, over(why), gone
 export class Voice extends EventEmitter {
   #jobs = new Map(); #n = 0;
-  get ready() { return NEED.every(has); }
+  get ready() { return NEED.every(p => has(p) || (p === 'en' && has('old'))); }
   get missingMb() { return NEED.filter(p => !has(p)).reduce((a, p) => a + PACKS[p].mb, 0); }
 
   async install(progress) {

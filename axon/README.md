@@ -36,6 +36,8 @@ It picks the model itself: Haiku 5.5 for small questions, Sonnet 5.6 for middlin
 | `/tone auto\|ash\|bone\|slate\|ember\|blood` | grey, strange white, dark grey, dark orange, blood red. `auto` follows what it is doing |
 | `/help` | everything else |
 
+Each eye has its own size and shape. They draw fifty pictures a second; when the computer is busy they drop detail before they drop pictures. It talks like a slightly annoyed person, jokes, and now and then tells a harmless fib about itself. It is told never to fib about facts, its work, files, safety or anything you might act on, and to own up when you ask seriously.
+
 Clicking an eye annoys it. It remembers how you treat it: anger fades in hours, warmth in days. Right-click an eye to bring back the control terminal. With music playing, the pupil follows the beat (Windows and Linux). New files in Downloads are noticed; it offers to sort or summarise them.
 
 ## What it sees

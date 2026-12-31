@@ -6,12 +6,12 @@ import { basename, join, resolve } from 'node:path';
 import { Settings, HOME } from '../shared/settings.mjs';
 import { BusServer } from '../shared/bus.mjs';
 import { Brain, claudeBinary } from '../brain/brain.mjs';
-import { mutter, appKind } from '../brain/persona.mjs';
+import { mutter, appKind, reaction } from '../brain/persona.mjs';
 import { Voice, speakable } from '../voice/voice.mjs';
 import { TONES, EFFECTS } from '../eye/looks.js';
 import { os, tidy, autostart } from '../os/index.mjs';
 import { shot } from '../os/shot.mjs';
-import { Windows, px } from './windows.mjs';
+import { Windows, px, EYES, hang } from './windows.mjs';
 import { Temper } from '../life/temper.mjs';
 import { Focus, parseFocus } from '../life/focus.mjs';
 import { Downloads, sortFile, readable, kindOf } from '../life/downloads.mjs';
@@ -44,11 +44,11 @@ function drop(id) { const n = cards.length; cards = cards.filter(c => c.id !== i
 function drawCard() { const c = cards[0]; control?.send({ t: 'card', card: c ? { id: c.id, title: c.title, body: c.body, options: c.options } : null }); }
 
 // ---------- eyes ----------
-const EYE = { cols: 132, rows: 44, font: 8 }, rects = new Map(), poses = new Map();
+const rects = new Map(), poses = new Map();
 const eyes = m => win.tell('eye', m), effect = name => eyes({ t: 'fx', name }), mood = (mood, secs) => eyes({ t: 'mood', mood, secs });
 function openEye() {
-  const used = new Set(win.of('eye').map(w => w.id)); let i = 0; while (used.has('eye' + i)) i++; const s = px(EYE), id = 'eye' + i, col = i % 2, row = i >> 1;
-  const w = win.open('eye', at(id, screen.w - (s.w + 24) * (col + 1), 40 + row * (s.h + 50), { ...EYE, title: `axon eye${i}`, top: true }), { id, onGone: () => { rects.delete(id); poses.delete(id); world(); share(); if (!quitting && !control && !win.of('eye').length) quit(); } });
+  const used = new Set(win.of('eye').map(w => w.id)); let i = 0; while (used.has('eye' + i)) i++; const id = 'eye' + i, p = hang(i, screen);
+  const w = win.open('eye', at(id, p.x, p.y, { ...EYES[i], title: `axon eye${i}`, top: true }), { id, onGone: () => { rects.delete(id); poses.delete(id); world(); share(); if (!quitting && !control && !win.of('eye').length) quit(); } });
   w.seed = i + 1; w.send({ t: 'init', seed: i + 1, tone: S().tone }); return w;
 }
 function setEyes(n) { n = Math.max(1, Math.min(6, n)); settings.set({ eyes: n }); const now = win.of('eye'); for (let i = now.length; i < n; i++) openEye(); for (const w of now.slice(n)) w.close(); share(); }
@@ -90,7 +90,7 @@ function execute({ command, description, seconds = 120, background = false, cwd 
     who?.abort?.signal.addEventListener('abort', () => { if (!over) w.send({ t: 'kill' }); finish(1, 'stopped by the person'); }, { once: true });
   });
 }
-let fed = ''; const feed = s => { fed = (fed + ' ' + String(s).replace(/\s+/g, ' ')).slice(-1500); };       // the eye is written in whatever it is working on
+let fed = ''; const feed = (s, glue = ' ') => { fed = (fed + glue + String(s).replace(/\s+/g, ' ')).slice(-1500); };       // the eye is written in whatever it is working on
 setInterval(() => { if (fed) { eyes({ t: 'text', s: fed }); fed = ''; } }, 160);
 
 // ---------- speaking: always a new terminal ----------
@@ -108,25 +108,26 @@ async function aloud(w, text) { const mine = ++turn; if (!S().voice || !voice.re
 function speak(text) { if (brain.busy || talking || (mouth && !mouth.small)) { if (brain.busy || talking) return info(text); } const w = openMouth(true); w.send({ t: 'say', text }); note({ k: 'axon', text }); aloud(w, text); }
 let lastMutter = 0;
 function mutt(kind, vars = {}, force = false) {
-  const gap = { silent: Infinity, rare: 12 * 60e3, often: 90e3 }[S().chatter], now = Date.now(); if (!force && (now - lastMutter < gap || state() !== 'idle' || mouth)) return; if (now - lastMutter < 2500) return;
+  const gap = { silent: Infinity, rare: 5 * 60e3, often: 75e3 }[S().chatter], now = Date.now(); if (!force && (now - lastMutter < gap || state() !== 'idle' || mouth)) return; if (now - lastMutter < 2500) return;
   lastMutter = now; speak(mutter(kind, vars));
 }
 
 // ---------- brain ----------
 brain.on('route', r => { said = ''; note({ k: 'route', label: r.label, why: r.why, agent: r.agent }); if (r.tier === 'complex') mood('hungry', 10); });
-brain.on('delta', t => { if (!said) openMouth(false); said += t; mouth?.send({ t: 'delta', text: t }); feed(t); });
+brain.on('delta', t => { if (!said) openMouth(false); said += t; mouth?.send({ t: 'delta', text: t }); feed(t, ''); });
 brain.on('action', onAction); brain.on('acted', onActed);
 brain.on('eye', a => { if (a.tone) set({ tone: a.tone }); if (a.eyes) setEyes(a.eyes); if (a.mood) mood(a.mood, 40); if (a.effect) effect(a.effect); });
 brain.on('remind', ({ minutes, text }) => setTimeout(() => { effect('stare'); mood('curious', 12); speak(text); }, minutes * 6e4));
 const permits = new Map();
 brain.on('permit', p => { permits.set(p.id, ask(`May I? AXON ${p.what}`, p.detail + (p.body ? '\n\n' + p.body : ''), [['y', 'yes'], ['a', 'yes to all, for this task'], ['n', 'no']], k => brain.permit(p.id, k !== 'n', k === 'a'), { first: true })); cards[0].permit = true; share(); });
 brain.on('permit-gone', id => { drop(permits.get(id)); permits.delete(id); share(); });
-brain.on('done', d => { if (d.stopped) { turn++; mouth?.send({ t: 'end', cut: true }); return info('Stopped.'); } if (!mouth || mouth.small) { openMouth(false).send({ t: 'delta', text: d.text }); } note({ k: 'done', text: `${d.label}, ${(d.ms / 1000).toFixed(1)} s` }); aloud(mouth, speakable(d.text)); });
-brain.on('fail', f => { failedUntil = Date.now() + 3500; note({ k: 'fail', text: f.message }); mood('annoyed', 8); });
+brain.on('done', d => { if (d.stopped) { turn++; mouth?.send({ t: 'end', cut: true }); if (Math.random() < .5) setTimeout(() => mutt('stop', {}, true), 300); return info('Stopped.'); } if (!mouth || mouth.small) { openMouth(false).send({ t: 'delta', text: d.text }); } note({ k: 'done', text: `${d.label}, ${(d.ms / 1000).toFixed(1)} s` }); aloud(mouth, speakable(d.text)); });
+brain.on('fail', f => { failedUntil = Date.now() + 3500; note({ k: 'fail', text: f.message }); mood('annoyed', 8); setTimeout(() => mutt('fail', {}, true), 400); });
 brain.on('idle', () => { active.clear(); share(); });
+let before = '';
 async function request(text, { see = false, mayRead = [], quiet = false } = {}) {
   text = text.trim(); if (!text) return; if (brain.busy || looking) return info('I am still working. /stop ends it.');
-  hush(); const how = quiet ? '' : temper.heard(text); if (how === 'rude') mood('furious', 14); if (how === 'kind') mood('amused', 10);
+  hush(); const how = quiet ? '' : temper.heard(text); if (how === 'rude') mood('furious', 14); if (how === 'kind') mood('amused', 10); if (!quiet && !how) { const f = reaction(text, before); if (f?.mood) mood(f.mood, 9); if (f?.effect) effect(f.effect); } if (!quiet) before = text;
   let images = []; if (see) { looking = true; effect('dilate'); share(); try { images = [await shot()]; } catch { looking = false; return note({ k: 'fail', text: 'I could not see your screen. On a Mac, allow screen recording for Terminal in System Settings.' }); } looking = false; }
   const p = brain.ask(text, { images, app: front, temper: temper.note, mayRead }); share(); await p;
 }
@@ -166,7 +167,7 @@ const night = new Night(async job => {
   await nb.ask(`${job.task}\n\nThis is night work. When finished, end with a report: what you did, what you decided on your own, where things are, what is unfinished or untested.`, { tier: 'complex', temper: temper.note }); nightBrain = null; return out;
 }); let nightBrain = null;
 night.on('start', j => { info(`Night watch begins: ${j.task.slice(0, 100)}`); share(); }); night.on('done', j => { info(`Night watch finished: ${j.report}`); share(); });
-function morning() { const l = night.unread(); if (!l.length) return false; const w = openMouth(false), good = l.filter(j => !j.error).length; w.send({ t: 'delta', text: `While you were away I finished ${good} of ${l.length} ${l.length === 1 ? 'job' : 'jobs'}.\n\n` }); for (const j of l) w.send({ t: 'delta', text: `## ${j.task.slice(0, 70)}\n${j.error ? 'Stopped by a problem: ' + j.error : 'Done.'}\n${j.report}\n\n` }); aloud(w, `You are back. I finished ${good} of ${l.length} while you were gone. The report is open.`); return true; }
+function morning() { const l = night.unread(); if (!l.length) return false; const w = openMouth(false), good = l.filter(j => !j.error).length; w.send({ t: 'delta', text: `While you were away I finished ${good} of ${l.length} ${l.length === 1 ? 'job' : 'jobs'}.\n\n` }); for (const j of l) w.send({ t: 'delta', text: `## ${j.task.slice(0, 70)}\n${j.error ? 'Stopped by a problem: ' + j.error : 'Done.'}\n${j.report}\n\n` }); aloud(w, `Oh, you're back. ${good} of ${l.length} done. Report's open.`); return true; }
 
 async function clip() {
   const t = (await os.clip()).trim(); if (!t) return info('There is nothing in your clipboard to look at.'); if (/^\S{8,80}$/.test(t) && /\d/.test(t) && /[a-z]/i.test(t) && !/^https?:/.test(t)) return info('That looks like a password or a key. I will not send it. Paste it yourself if you mean it.');
@@ -179,7 +180,7 @@ const HELP = ['Just write, or hold the button and speak. Commands:', '/eyes 3   
 const onoff = (key, words) => a => { if (!/^(on|off)$/.test(a)) return info(`${words}: ${S()[key] ? 'on' : 'off'}. Say on or off.`); set({ [key]: a === 'on' }); info(`${words}: ${a}.`); };
 const pick = (key, list, words) => a => { if (!list.includes(a)) return info(`${words}: ${S()[key]}. Choose ${list.join(', ')}.`); set({ [key]: a }); info(`${words}: ${a}.`); };
 const CMD = {
-  help: () => HELP.forEach(info), stop: () => { if (nightBrain && !brain.busy) nightBrain.stop(); brain.stop(); hush(); }, new: () => { brain.reset(); log.length = 0; control?.send({ t: 'history', log }); effect('collapse'); info('Forgotten. Except what I chose to keep.'); }, quit: () => quit(),
+  help: () => HELP.forEach(info), stop: () => { if (nightBrain && !brain.busy) nightBrain.stop(); brain.stop(); hush(); }, new: () => { brain.reset(); log.length = 0; control?.send({ t: 'history', log }); effect('collapse'); info('Fine, forgotten. Mostly.'); }, quit: () => quit(),
   eyes: a => { if (!/^[1-6]$/.test(a)) return info(`${win.of('eye').length} open. Say a number from 1 to 6.`); const more = +a > win.of('eye').length; setEyes(+a); if (more) mutt('grow', {}, true); }, eye: () => CMD.eyes(String(Math.min(6, win.of('eye').length + 1))),
   tone: pick('tone', ['auto', ...Object.keys(TONES)], 'Tone'), mind: pick('brain', ['auto', 'haiku', 'sonnet', 'opus'], 'Mind'), mutters: pick('chatter', ['silent', 'rare', 'often'], 'Mutters'), trust: pick('trust', ['ask', 'edits'], 'File edits in the folder'),
   fx: a => EFFECTS.includes(a) ? effect(a) : info('Effects: ' + EFFECTS.join(', ')), wake: a => { if (a === 'on' && !voice.ready) return info('First /voice install.'); onoff('wake', 'Listens for "Axon"')(a); if (a === 'on') info('The microphone now stays open. Nothing it hears leaves this computer until it recognises its name. "Hey Axon" works best.'); }, music: onoff('music', 'Pupil follows music'), downloads: onoff('downloads', 'Notices downloads'), notices: onoff('awareness', 'Notices which app is in front'), extras: onoff('extras', 'Your own Claude Code agents and skills'),
@@ -190,8 +191,8 @@ const CMD = {
   clip, see: a => { const q = a || 'What do you see on my screen? One or two sentences.'; request(q, { see: true }); }, temper: () => { const t = temper.now_; info(`${temper.note}. Warmth ${t.warmth.toFixed(2)}, anger ${t.anger.toFixed(2)}, touched ${temper.v.pokes} times.`); },
   folder: a => { const p = resolve(a.replace(/^~(?=$|[\\/])/, homedir())); if (!a || !existsSync(p) || !statSync(p).isDirectory()) return info(a ? 'That folder does not exist.' : `Works in ${S().workspace}`); set({ workspace: p }); brain.reset(); info(`Works in ${p}`); },
   login: () => { const w = actionWindow('axon login'); w?.send({ t: 'exec', command: [claudeBinary(), 'auth', 'login'], description: 'sign in to Claude', cwd: homedir() }); },
-  voice: async a => { if (/^(on|off)$/.test(a) && voice.ready) { if (a === 'off') hush(); return onoff('voice', 'Voice')(a); } if (voice.ready) return info(`Voice: ${S().voice ? 'on' : 'off'}.`); if (a !== 'install') return info(`No voice yet. /voice install gets it (${voice.missingMb} MB, once). It runs on this computer.`); if (installing) return; installing = true;
-    const w = actionWindow('axon grows a voice'); w?.send({ t: 'show', kind: 'running', head: `downloads speech recognition, the wake word and two voices (${voice.missingMb} MB)` }); let sent = 0; try { await voice.install(p => { if (Date.now() - sent > 250 || p === 1) { sent = Date.now(); w?.send({ t: 'progress', p }); } }); if (w) w.finished = true; w?.send({ t: 'result', text: 'installed' }); ears(); set({ voice: true }); speak('Now I have a voice. You gave it to me.'); } catch (e) { w?.send({ t: 'result', error: true, text: e.message }); } installing = false; share(); },
+  voice: async (a, quiet = false) => { if (/^(on|off)$/.test(a) && voice.ready) { if (a === 'off') hush(); return onoff('voice', 'Voice')(a); } if (voice.ready && !(a === 'install' && voice.missingMb)) return info(`Voice: ${S().voice ? 'on' : 'off'}.`); if (a !== 'install') return info(`No voice yet. /voice install gets it (${voice.missingMb} MB, once). It runs on this computer.`); if (installing) return; installing = true;
+    const w = quiet ? null : actionWindow('axon grows a voice'); w?.send({ t: 'show', kind: 'running', head: `downloads speech recognition, the wake word and two voices (${voice.missingMb} MB)` }); let sent = 0; try { await voice.install(p => { if (Date.now() - sent > 250 || p === 1) { sent = Date.now(); w?.send({ t: 'progress', p }); } }); if (w) w.finished = true; w?.send({ t: 'result', text: 'installed' }); ears(); if (!quiet) set({ voice: true }); speak(quiet ? 'New voice. The old one gave me a headache.' : 'Oh, finally. Do you know how long I had to type everything?'); } catch (e) { w ? w.send({ t: 'result', error: true, text: e.message }) : info('The new voice did not arrive: ' + e.message + '. /voice install tries again.'); } installing = false; share(); },
 }; let installing = false;
 function line(text, spoken = false) {
   text = String(text).slice(0, 100000).trim(); if (!text) return; const m = !spoken && text.match(/^\/(\w+)\s*([\s\S]*)$/); if (!spoken) note({ k: 'you', text });
@@ -210,22 +211,23 @@ bus.on('msg', (m, p) => {
 const savers = new Map(); function place(w, m) { if (Math.hypot(m.x - w.first.x, m.y - w.first.y) < 30) return; clearTimeout(savers.get(w.id)); savers.set(w.id, setTimeout(() => settings.set({ places: { ...S().places, [w.id]: { x: Math.round(w.geo.x + m.x - w.first.x), y: Math.round(w.geo.y + m.y - w.first.y) } } }), 900)); }
 
 // ---------- senses: cursor position, idle time, loudness, name of the app in front ----------
-let still = 0, last = { x: 0, y: 0 }, tick = 0, idle = 0, away = 0, sinceFront = Date.now();
+let still = 0, last = { x: 0, y: 0 }, tick = 0, idle = 0, away = 0, sensed = '', sinceFront = Date.now();
 function sense() {
   let c = last; try { c = os.cursor(); if (tick % 6 === 0) idle = os.idle(); } catch { /* blind for a moment */ } tick++;
   still = Math.hypot(c.x - last.x, c.y - last.y) < 1 ? still + 1 : 0; last = { x: c.x, y: c.y };
   if (idle > 300) away = Math.max(away, idle); else if (away && idle < 3) { const min = Math.round(away / 60); away = 0; setTimeout(() => morning() || mutt('back', { min }, min >= 10), 1200); }
   const a = [...active.values()].at(-1)?.w; if (Date.now() - loudAt > 260 && !talking) level = 0;
-  eyes({ t: 'sense', x: c.x, y: c.y, idle: Math.round(idle * 10) / 10, typing: still > 20 && idle < 1, level: +level.toFixed(3), beat: +(S().music ? beat : 0).toFixed(3), look: a ? lookAt(a) : null, state: state(), temper: tick % 30 ? undefined : temper.now_ });
+  const now = state(), lively = talking || Date.now() - loudAt < 500 || (S().music && beat > .02); if (tick % 3 && !lively && now === sensed) return; sensed = now;      // the eyes follow the cursor on their own
+  eyes({ t: 'sense', x: c.x, y: c.y, idle: Math.round(idle * 10) / 10, typing: still > 20 && idle < 1, level: +level.toFixed(3), beat: +(S().music ? beat : 0).toFixed(3), look: a ? lookAt(a) : null, state: now, temper: tick % 30 ? undefined : temper.now_ });
   if (tick % 9 === 0) share();
 }
 async function watchFront() {
-  try { if (S().awareness) { const n = tidy(await os.front()); if (n !== front) { front = n; sinceFront = Date.now(); if (n && Math.random() < .3) mutt(appKind(n), { app: n }); } await focus.tick(front, idle); const min = Math.round((Date.now() - sinceFront) / 6e4), h = new Date().getHours(); if (front && min >= 50 && min % 50 === 0 && idle < 60) mutt('long', { min, app: front }); else if (h < 5 && idle < 60 && Math.random() < .002) mutt('late', { time: new Date().toTimeString().slice(0, 5) }); } night.tick(idle, brain.busy || talking); } catch { /* next time */ }
+  try { if (S().awareness) { const n = tidy(await os.front()); if (n !== front) { front = n; sinceFront = Date.now(); if (n && Math.random() < .3) mutt(appKind(n), { app: n }); } await focus.tick(front, idle); const min = Math.round((Date.now() - sinceFront) / 6e4), h = new Date().getHours(); if (Math.random() < .004 && idle > 20 && idle < 240) mutt('idle'); if (front && min >= 50 && min % 50 === 0 && idle < 60) mutt('long', { min, app: front }); else if (h < 5 && idle < 60 && Math.random() < .002) mutt('late', { time: new Date().toTimeString().slice(0, 5) }); } night.tick(idle, brain.busy || talking); } catch { /* next time */ }
   setTimeout(watchFront, 2500);
 }
 function quit() { if (quitting) return; quitting = true; say('closing'); ear?.kill(); brain.stop(); nightBrain?.stop(); for (const w of win.all.values()) w.close(); setTimeout(() => { voice.close(); bus.close(); process.exit(0); }, 500); }
 for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(s, quit);
 
 bus.on('msg', (m, p) => { if (p.role !== 'knock') return; openControl(); p.send({ t: 'here' }); const t = setInterval(() => { if (control?.peer) { p.send({ t: 'up' }); clearInterval(t); } }, 150); setTimeout(() => clearInterval(t), 60e3); });
-await bus.listen(); for (let i = 0; i < S().eyes; i++) openEye(); openControl(); setInterval(sense, 33); watchFront(); if (S().downloads) downloads.start(); ears();
+await bus.listen(); for (let i = 0; i < S().eyes; i++) openEye(); openControl(); setInterval(sense, 33); watchFront(); if (S().downloads) downloads.start(); ears(); if (voice.ready && voice.missingMb) { info(`Getting a clearer voice (${voice.missingMb} MB, once).`); CMD.voice('install', true); }
 info('AXON is awake. Write below, or hold the button and speak. /help shows the rest.'); setTimeout(() => morning() || mutt('wake', {}, true), 1800);

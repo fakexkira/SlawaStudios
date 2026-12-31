@@ -7,7 +7,7 @@ import { z } from 'zod';
 import * as sdk from '@anthropic-ai/claude-agent-sdk';
 import { HOME, writePrivate } from '../shared/settings.mjs';
 import { route, deeper, TIERS, JUDGE, MODELS } from './router.mjs';
-import { PERSONA, TIER_NOTES, SPECIALISTS, ESCALATE } from './persona.mjs';
+import { PERSONA, TIER_NOTES, SPECIALISTS, ESCALATE, nudge } from './persona.mjs';
 import { TONES, MOODS, EFFECTS } from '../eye/looks.js';
 
 const MEMORY = join(HOME, 'memory.json');
@@ -114,7 +114,7 @@ export class Brain extends EventEmitter {
     const s = this.settings.v, tier = TIERS[r.tier], first = !this.session, light = r.tier === 'simple';
     this.emit('route', { ...r, model: tier.model, label: tier.label });
     const ctx = [`now: ${new Date().toString().slice(0, 21)}`, app && s.awareness && `app in front: ${clip(app, 40)}`,
-      temper, this.alone && 'nobody is at the computer: do not ask questions, decide sensibly and write down what you decided', r.agent !== 'none' && !light && `suggested specialist: ${r.agent}`,
+      temper, !this.alone && nudge(r.tier), this.alone && 'nobody is at the computer: do not ask questions, decide sensibly and write down what you decided', r.agent !== 'none' && !light && `suggested specialist: ${r.agent}`,
       first && this.memory.length && `memory notes: ${this.memory.join(' | ')}`].filter(Boolean).join('; ');
     const content = [...images.map(i => ({ type: 'image', source: { type: 'base64', media_type: i.media_type, data: i.data } })),
       { type: 'text', text: `<context>${ctx}. ${TIER_NOTES[r.tier]}</context>\n${text}` }];
@@ -129,7 +129,7 @@ export class Brain extends EventEmitter {
     const READ = ['Read', 'Glob', 'Grep', 'WebSearch', 'WebFetch'];
     return this.query({ prompt, options: {
       model: tier.model, effort: tier.effort, cwd: s.workspace, env: env(), abortController: this.abort,
-      systemPrompt: { type: 'preset', preset: 'claude_code', append: PERSONA },
+      systemPrompt: light ? PERSONA : { type: 'preset', preset: 'claude_code', append: PERSONA },            // small talk does without the manual for coding: quicker, and less like an assistant
       settingSources: s.extras && !light ? ['user', 'project', 'local'] : [], strictMcpConfig: !s.extras || light,
       tools: light ? READ : { type: 'preset', preset: 'claude_code' },
       allowedTools: ['mcp__body', 'WebSearch', 'Agent', 'TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet'], disallowedTools: ['Bash', 'PowerShell', 'AskUserQuestion', 'EnterPlanMode', 'ExitPlanMode', 'CronCreate', 'ScheduleWakeup'],

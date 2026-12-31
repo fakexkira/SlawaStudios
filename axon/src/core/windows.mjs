@@ -4,6 +4,12 @@ import { os } from '../os/index.mjs';
 const DIR = join(import.meta.dirname, '..', 'windows');
 let way = 0;                                                                   // Windows: which kind of terminal worked
 export const px = g => ({ w: g.cols * g.font * .65, h: g.rows * g.font * 1.37 });
+// Six eyes, six sizes. They hang from the top right corner in columns, so none covers another.
+export const EYES = [{ cols: 112, rows: 38, font: 9 }, { cols: 58, rows: 20, font: 8 }, { cols: 84, rows: 29, font: 8 }, { cols: 44, rows: 15, font: 8 }, { cols: 98, rows: 33, font: 8 }, { cols: 52, rows: 18, font: 9 }];
+export function hang(i, scr) {
+  let right = scr.w - 24, y = 40, wide = 0;
+  for (let k = 0; ; k++) { const s = px(EYES[k]); if (y + s.h > scr.h - 60 && wide) { right -= wide + 30; y = 40; wide = 0; } const p = { x: Math.max(0, right - s.w), y }; if (k === i) return p; y += s.h + 50; wide = Math.max(wide, s.w); }
+}
 export class Windows {
   constructor(bus) {
     this.all = new Map(); this.n = 0;
