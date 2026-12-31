@@ -10,3 +10,11 @@ A living eye in a pane beside the chat in Claude Code. It follows your pointer, 
 A pane cannot use the microphone. To speak, click the field and use your system's dictation (Windows: Win+H). `Voice` reads answers aloud where the machine that runs the session has a voice.
 
 Every question to the eye is a small model call on your own account.
+
+## Install it on your computer
+
+1. Download this repository as a ZIP, unpack it, and double-click `axon-eye/INSTALL-EYE.bat` (Windows). It copies the eye to `.claude\skills\axon-eye` in your user folder. On a Mac or Linux, copy the folder to `~/.claude/skills/axon-eye`.
+2. Close Claude completely, open it again, and start a **new local** session in the Code tab.
+3. Type `/eye`.
+
+Cloud sessions do not load it, because they run on another machine.
