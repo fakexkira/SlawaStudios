@@ -1,0 +1,139 @@
+{
+  "contentrating": "Mature",
+  "description": "Eyes tear open out of the dark, made of characters. They look around, stare, divide and heal shut, with or without you.",
+  "file": "index.html",
+  "general": {
+    "properties": {
+      "screens": {
+        "order": 1,
+        "text": "Screens",
+        "type": "combo",
+        "value": "auto",
+        "options": [
+          {
+            "label": "Find out by itself",
+            "value": "auto"
+          },
+          {
+            "label": "One (also for one very wide screen)",
+            "value": "1"
+          },
+          {
+            "label": "Two, side by side",
+            "value": "2"
+          },
+          {
+            "label": "Two, one above the other",
+            "value": "stacked"
+          }
+        ]
+      },
+      "follow": {
+        "order": 2,
+        "text": "How often it follows the cursor (%)",
+        "type": "slider",
+        "value": 40,
+        "min": 0,
+        "max": 100,
+        "step": 5
+      },
+      "extras": {
+        "order": 3,
+        "text": "Most extra eyes per screen",
+        "type": "slider",
+        "value": 3,
+        "min": 0,
+        "max": 8,
+        "step": 1
+      },
+      "pace": {
+        "order": 4,
+        "text": "How restless (%)",
+        "type": "slider",
+        "value": 100,
+        "min": 30,
+        "max": 300,
+        "step": 10
+      },
+      "tone": {
+        "order": 5,
+        "text": "Colour",
+        "type": "combo",
+        "value": "axon",
+        "options": [
+          {
+            "label": "AXON: grey, ember and red",
+            "value": "axon"
+          },
+          {
+            "label": "Blood",
+            "value": "blood"
+          },
+          {
+            "label": "Ember",
+            "value": "ember"
+          },
+          {
+            "label": "Ash, no colour",
+            "value": "ash"
+          }
+        ]
+      },
+      "bright": {
+        "order": 6,
+        "text": "Brightness (%)",
+        "type": "slider",
+        "value": 110,
+        "min": 40,
+        "max": 200,
+        "step": 5
+      },
+      "letters": {
+        "order": 7,
+        "text": "Size of the characters",
+        "type": "slider",
+        "value": 8,
+        "min": 6,
+        "max": 20,
+        "step": 1
+      },
+      "fps": {
+        "order": 8,
+        "text": "Pictures per second",
+        "type": "combo",
+        "value": "30",
+        "options": [
+          {
+            "label": "15",
+            "value": "15"
+          },
+          {
+            "label": "24",
+            "value": "24"
+          },
+          {
+            "label": "30",
+            "value": "30"
+          },
+          {
+            "label": "60",
+            "value": "60"
+          }
+        ]
+      },
+      "glitch": {
+        "text": "The picture slips now and then",
+        "type": "bool",
+        "value": true,
+        "order": 9
+      }
+    }
+  },
+  "preview": "preview.gif",
+  "tags": [
+    "Abstract"
+  ],
+  "title": "AXON is watching",
+  "type": "web",
+  "visibility": "private"
+}
