@@ -50,7 +50,7 @@ export class Voice extends EventEmitter {
   }
   #call(msg) {
     if (!this.child) {
-      this.child = fork(join(import.meta.dirname, 'host.mjs'), [], { env: { ...process.env, NODE_OPTIONS: '' } });
+      this.child = fork(join(import.meta.dirname, 'host.mjs'), [], { env: { ...process.env, NODE_OPTIONS: '' }, windowsHide: true });
       this.child.on('message', m => { if (m.ev) return this.emit(m.ev, m.v); const j = this.#jobs.get(m.id); this.#jobs.delete(m.id); if (j) m.error ? j.rej(new Error(m.error)) : j.res(m); });
       const gone = () => { this.child = null; this.emit('gone'); for (const j of this.#jobs.values()) j.rej(new Error('the voice process stopped')); this.#jobs.clear(); };
       this.child.on('exit', gone); this.child.on('error', gone);

@@ -16,6 +16,8 @@ You need [Node.js 22 or newer](https://nodejs.org) and a Claude account.
 
 The first start installs its parts. Two terminals open: an **eye**, and the **control** terminal. If Claude is not signed in yet, type `/login`. For voice, type `/voice install` once (about 420 MB; it then runs on your computer, not in the cloud).
 
+If nothing opens, the start window stays and shows why. The same text is in `axon.log` in the folder `.axon` in your home folder.
+
 ## Use
 
 **Write** in the control terminal, or **talk**: hold the button there (or click it, speak, click again; `Ctrl+T` does the same). The answer opens in a new terminal, as text and voice. Every file it reads or writes and every command it runs opens its own terminal. It asks first; answer `y`, `a` (yes to everything in this task) or `n`. `Esc` stops it.

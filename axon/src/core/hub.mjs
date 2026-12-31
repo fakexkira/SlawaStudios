@@ -1,6 +1,7 @@
 // The core: a process without a window. It opens every terminal, holds the brain, the senses and the voice.
+import { fork } from 'node:child_process';
 import { existsSync, mkdirSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, release } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { Settings, HOME } from '../shared/settings.mjs';
 import { BusServer } from '../shared/bus.mjs';
@@ -17,10 +18,11 @@ import { Downloads, sortFile, readable, kindOf } from '../life/downloads.mjs';
 import { Night, parseNight } from '../life/night.mjs';
 
 const START = join(import.meta.dirname, '..', '..', 'axon.mjs');
-mkdirSync(HOME, { recursive: true, mode: 0o700 });
+mkdirSync(HOME, { recursive: true, mode: 0o700 }); const say = t => console.log(new Date().toISOString().slice(11, 19), t);      // goes to ~/.axon/axon.log
+say(`core ${process.pid}, node ${process.version}, ${process.platform} ${release()}`);
 const settings = new Settings(), S = () => settings.v, bus = new BusServer(), win = new Windows(bus), voice = new Voice(), temper = new Temper();
 const brain = new Brain(settings, { terminal: a => execute(a, brain) });
-process.on('uncaughtException', e => { try { info('Something broke inside: ' + e.message); } catch { /* nobody to tell */ } }); process.on('unhandledRejection', e => { try { info('Something broke inside: ' + (e?.message || e)); } catch { /* nobody to tell */ } });
+process.on('uncaughtException', e => { say(e.stack || e); try { info('Something broke inside: ' + e.message); } catch { /* nobody to tell */ } }); process.on('unhandledRejection', e => { say(e?.stack || e); try { info('Something broke inside: ' + (e?.message || e)); } catch { /* nobody to tell */ } });
 
 // ---------- control terminal ----------
 const log = []; let control = null, quitting = false;
@@ -141,7 +143,8 @@ voice.on('level', v => { level = v; control?.send({ t: 'level', v }); }); voice.
 voice.on('wake', () => { if (talking || Date.now() - loudAt < 900) return; auto = true; effect('dilate'); if (!control) openControl(); note({ k: 'info', text: 'It heard its name.' }); talk(true); });
 voice.on('over', why => { if (why === 'broken' && S().wake) setTimeout(ears, 20e3); if (!talking) return; if (why === 'said') return talk(false); talking = auto = false; level = 0; voice.drop().catch(() => {}); share(); if (why === 'broken') info('The microphone went away.'); });
 voice.on('gone', () => { talking = false; });
-const ears = () => { if (!voice.ready) return; voice.wake(S().wake).catch(e => info('Wake word: ' + e.message)); voice.music(S().music && !os.peak).catch(() => {}); };
+const ears = () => { meter(); if (!voice.ready) return; voice.wake(S().wake).catch(e => info('Wake word: ' + e.message)); voice.music(S().music && !os.peak).catch(() => {}); };
+let ear = null; function meter() { if (!os.peak) return; if (S().music && !ear) { ear = fork(os.peak, [], { stdio: ['ignore', 'ignore', 'ignore', 'ipc'], windowsHide: true }); ear.on('message', pulse); ear.on('error', () => {}); ear.on('exit', c => { if (c) say('music meter ended with ' + c); }); } if (!S().music && ear) { ear.kill(); ear = null; } }
 let slow = 0; const pulse = v => { slow += (v - slow) * .06; beat = Date.now() - loudAt < 600 ? 0 : Math.max(0, Math.min(1, (v - slow * .85) * 3.5)); };
 
 // ---------- life ----------
@@ -209,7 +212,7 @@ const savers = new Map(); function place(w, m) { if (Math.hypot(m.x - w.first.x,
 // ---------- senses: cursor position, idle time, loudness, name of the app in front ----------
 let still = 0, last = { x: 0, y: 0 }, tick = 0, idle = 0, away = 0, sinceFront = Date.now();
 function sense() {
-  let c = last; try { c = os.cursor(); if (tick % 6 === 0) idle = os.idle(); if (os.peak && S().music && tick % 2 === 0) pulse(os.peak()); } catch { /* blind for a moment */ } tick++;
+  let c = last; try { c = os.cursor(); if (tick % 6 === 0) idle = os.idle(); } catch { /* blind for a moment */ } tick++;
   still = Math.hypot(c.x - last.x, c.y - last.y) < 1 ? still + 1 : 0; last = { x: c.x, y: c.y };
   if (idle > 300) away = Math.max(away, idle); else if (away && idle < 3) { const min = Math.round(away / 60); away = 0; setTimeout(() => morning() || mutt('back', { min }, min >= 10), 1200); }
   const a = [...active.values()].at(-1)?.w; if (Date.now() - loudAt > 260 && !talking) level = 0;
@@ -220,9 +223,9 @@ async function watchFront() {
   try { if (S().awareness) { const n = tidy(await os.front()); if (n !== front) { front = n; sinceFront = Date.now(); if (n && Math.random() < .3) mutt(appKind(n), { app: n }); } await focus.tick(front, idle); const min = Math.round((Date.now() - sinceFront) / 6e4), h = new Date().getHours(); if (front && min >= 50 && min % 50 === 0 && idle < 60) mutt('long', { min, app: front }); else if (h < 5 && idle < 60 && Math.random() < .002) mutt('late', { time: new Date().toTimeString().slice(0, 5) }); } night.tick(idle, brain.busy || talking); } catch { /* next time */ }
   setTimeout(watchFront, 2500);
 }
-function quit() { if (quitting) return; quitting = true; brain.stop(); nightBrain?.stop(); for (const w of win.all.values()) w.close(); setTimeout(() => { voice.close(); bus.close(); process.exit(0); }, 500); }
+function quit() { if (quitting) return; quitting = true; say('closing'); ear?.kill(); brain.stop(); nightBrain?.stop(); for (const w of win.all.values()) w.close(); setTimeout(() => { voice.close(); bus.close(); process.exit(0); }, 500); }
 for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(s, quit);
 
-bus.on('msg', (m, p) => { if (p.role === 'knock') openControl(); });
+bus.on('msg', (m, p) => { if (p.role !== 'knock') return; openControl(); p.send({ t: 'here' }); const t = setInterval(() => { if (control?.peer) { p.send({ t: 'up' }); clearInterval(t); } }, 150); setTimeout(() => clearInterval(t), 60e3); });
 await bus.listen(); for (let i = 0; i < S().eyes; i++) openEye(); openControl(); setInterval(sense, 33); watchFront(); if (S().downloads) downloads.start(); ears();
 info('AXON is awake. Write below, or hold the button and speak. /help shows the rest.'); setTimeout(() => morning() || mutt('wake', {}, true), 1800);

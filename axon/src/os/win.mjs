@@ -1,6 +1,5 @@
 // Windows, straight through user32/kernel32/ole32. Classic console windows, because those can be found, moved and measured.
 import koffi from 'koffi';
-import { spawn } from 'node:child_process';
 import { basename, join } from 'node:path';
 import { run } from './run.mjs';
 const u = koffi.load('user32.dll'), k = koffi.load('kernel32.dll');
@@ -36,28 +35,20 @@ export function settle({ x, y, cols, rows, font = 14, top = false }) {
 }
 // Ask for escape sequences, mouse included, and switch off the selection mode that would freeze the window on a click.
 export function rawMouse() { const h = f.std(-10), m = [0]; if (f.getMode(h, m)) f.setMode(h, ((m[0] | 0x200 | 0x80 | 0x10) & ~0x40) >>> 0); }
-export function open(argv, { title }) {
-  const cmd = process.env.AXON_TERMINAL === 'start' ? ['cmd.exe', ['/d', '/c', 'start', title, ...argv]] : ['conhost.exe', argv];
-  const p = spawn(cmd[0], cmd[1], { detached: true, stdio: 'ignore', windowsHide: false }); p.on('error', () => {}); p.unref();
+// Node always hands its children standard handles, and conhost.exe takes those to mean "run without a window" and quits.
+// So the process is made directly, with none. way 0: the classic console. way 1: whatever console Windows prefers.
+const SI = koffi.struct('STARTUPINFOW', { cb: 'uint32', r1: 'void*', desktop: 'void*', title: 'void*', x: 'uint32', y: 'uint32', w: 'uint32', h: 'uint32', cw: 'uint32', ch: 'uint32', fill: 'uint32', flags: 'uint32', show: 'uint16', r2: 'uint16', r3: 'void*', in: 'void*', out: 'void*', err: 'void*' });
+koffi.struct('PROCESS_INFORMATION', { process: 'void*', thread: 'void*', pid: 'uint32', tid: 'uint32' });
+const create = k.func('int __stdcall CreateProcessW(str16, void*, void*, void*, int, uint32, void*, str16, STARTUPINFOW*, _Out_ PROCESS_INFORMATION*)'), lastError = k.func('uint32 __stdcall GetLastError()');
+const quote = a => /[\s"]/.test(a) || !a ? `"${a.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"` : a;
+export function open(argv, _g, way = 0) {
+  const host = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'conhost.exe'), line = (way ? argv : [host, ...argv]).map(quote).join(' '), pi = {};
+  const si = { cb: koffi.sizeof(SI), r1: null, desktop: null, title: null, x: 0, y: 0, w: 0, h: 0, cw: 0, ch: 0, fill: 0, flags: way ? 1 : 0x101, show: 1, r2: 0, r3: null, in: null, out: null, err: null };
+  if (!create(null, Buffer.from(line + '\0', 'utf16le'), null, null, 0, 0x10 | 0x200, null, null, si, pi)) throw new Error(`Windows would not open a terminal (error ${lastError()})`);
+  f.shut(pi.process); f.shut(pi.thread); return pi.pid;
 }
 export const clip = () => run('powershell.exe', ['-NoProfile', '-Command', '[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-Clipboard -Raw']);
 
-// How loud the computer is right now. This reads the volume meter, it does not record anything.
-let meter;
-export function peak() {
-  if (meter === null) return 0;
-  try {
-    if (!meter) {
-      const o = koffi.load('ole32.dll'), guid = s => { const h = s.replace(/-/g, ''), b = Buffer.alloc(16); b.writeUInt32LE(parseInt(h.slice(0, 8), 16), 0); b.writeUInt16LE(parseInt(h.slice(8, 12), 16), 4); b.writeUInt16LE(parseInt(h.slice(12, 16), 16), 6); Buffer.from(h.slice(16), 'hex').copy(b, 8); return b; };
-      o.func('int32 __stdcall CoInitializeEx(void*, uint32)')(null, 0); const out = [null], make = o.func('int32 __stdcall CoCreateInstance(void*, void*, uint32, void*, _Out_ void**)');
-      if (make(guid('BCDE0395-E52F-467C-8E3D-C4579291692E'), null, 23, guid('A95664D2-9614-4F35-A746-DE8DB63617E6'), out)) throw 0; const en = out[0];
-      const slot = (obj, i, proto) => koffi.decode(koffi.decode(koffi.decode(obj, 'void*'), i * 8, 'void*'), koffi.proto(proto));
-      if (slot(en, 4, 'int32 __stdcall AxEndpoint(void*, int, int, _Out_ void**)')(en, 0, 1, out)) throw 0; const dev = out[0];
-      if (slot(dev, 3, 'int32 __stdcall AxActivate(void*, void*, uint32, void*, _Out_ void**)')(dev, guid('C02216F6-8C67-4B5B-9D00-D008E73E0064'), 23, null, out)) throw 0;
-      const m = out[0], get = slot(m, 3, 'int32 __stdcall AxPeak(void*, _Out_ float*)'); meter = () => { const v = [0]; return get(m, v) ? 0 : v[0]; };
-    }
-    return meter();
-  } catch { meter = null; return 0; }
-}
+export const peak = join(import.meta.dirname, 'peak.mjs');                 // runs apart from the core: see there
 const STARTUP = () => join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'AXON.cmd');
 export const autostart = { file: STARTUP, text: (node, script) => `@echo off\r\nstart "" /min "${node}" "${script}"\r\n` };
