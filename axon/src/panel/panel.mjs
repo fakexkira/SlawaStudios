@@ -21,9 +21,11 @@ const bus = new BusClient('panel', 'panel'), up = m => bus.send(m), store = new 
 const pages = new Set(); let port = 0, seen = false; const last = new Map();
 const tell = m => { const s = `data: ${JSON.stringify(m)}\n\n`; for (const r of pages) if (r.writableLength < 2e6) r.write(s); }, keep = m => { last.set(m.t, m); tell(m); };
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }, FILES = { '/': [WEB, 'index.html'], '/style.css': [WEB, 'style.css'], ...Object.fromEntries(['app.js', 'eye.js', 'scope.js', 'game.js'].map(f => ['/' + f, [WEB, f]])), ...Object.fromEntries(['field.js', 'mind.js', 'looks.js', 'noise.js'].map(f => ['/eye/' + f, [join(SRC, 'eye'), f]])) };
+const look = randomBytes(24).toString('hex'); const alike = (s, k) => { const a = Buffer.from(String(s || '')), b = Buffer.from(k); return a.length === b.length && timingSafeEqual(a, b); };      // a second key that opens nothing but the cursor position
 const same = s => { const a = Buffer.from(String(s || '')), b = Buffer.from(key); return a.length === b.length && timingSafeEqual(a, b); };
 const server = http.createServer((q, r) => {
   const no = c => { r.writeHead(c); r.end(); }, here = `127.0.0.1:${port}`; if (q.headers.host !== here) return no(403); const u = new URL(q.url, 'http://' + here), cookie = /(?:^|;\s*)axon=([0-9a-f]+)/.exec(q.headers.cookie || '')?.[1];
+  if (u.pathname === '/gaze') { if (q.method !== 'GET' || !alike(u.searchParams.get('k'), look)) return no(403); let c = null; try { c = os.cursor(); } catch { /* blind for a moment */ } r.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return r.end(JSON.stringify({ x: c?.x ?? null, y: c?.y ?? null, win: d?.host || null })); }
   if (!same(u.searchParams.get('k')) && !same(cookie)) return no(403);
   if (q.method === 'POST' && u.pathname === '/do') { if (q.headers.origin !== 'http://' + here || q.headers['content-type'] !== 'application/json') return no(403); let b = ''; q.setEncoding('utf8'); q.on('data', x => { b += x; if (b.length > 2e5) q.destroy(); }); q.on('end', () => { let m; try { m = JSON.parse(b); } catch { return no(400); } no(204); try { act(m); } catch (e) { say(e.stack); } }); return; }
   if (q.method !== 'GET') return no(405);
@@ -31,7 +33,7 @@ const server = http.createServer((q, r) => {
   const f = FILES[u.pathname]; if (!f) return no(404); r.writeHead(200, { 'content-type': TYPES[extname(f[1])] + '; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'", ...(u.pathname === '/' ? { 'set-cookie': `axon=${key}; HttpOnly; SameSite=Strict; Path=/` } : {}) });
   const s = readFileSync(join(...f), 'utf8'); r.end(u.pathname === '/' ? s.replace('{{TITLE}}', TITLE) : s);
 });
-await new Promise(ok => server.listen(0, '127.0.0.1', ok)); port = server.address().port;
+await new Promise(ok => server.listen(0, '127.0.0.1', ok)); port = server.address().port; try { writePrivate(join(HOME, 'eye.json'), JSON.stringify({ port, key: look })); } catch (e) { say(e.message); }
 const gone = () => { if (!pages.size && seen) bye('window closed'); };
 
 // ---------- the window: Edge, which every Windows has, without its usual frame ----------

@@ -1,4 +1,4 @@
-import test from 'node:test'; import assert from 'node:assert/strict'; import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync, readFileSync, statSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path';
+import test from 'node:test'; import assert from 'node:assert/strict'; import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync, readFileSync, statSync, existsSync, rmSync } from 'node:fs'; import { tmpdir } from 'node:os'; import { join } from 'node:path';
 const home = mkdtempSync(join(tmpdir(), 'axon-p-')); process.env.CLAUDE_CONFIG_DIR = home; process.env.AXON_HOME = join(home, 'axon');
 const { place, WIDTH } = await import('../src/panel/dock.mjs'), { Watch, forecast, risk } = await import('../src/panel/data.mjs'), { Mind } = await import('../src/eye/mind.js');
 const work = { x: 0, y: 0, w: 1920, h: 1040 }, H = 36e5;
@@ -23,4 +23,10 @@ test('it follows a session while it is being written, half lines included', () =
 });
 test('the side eye glides: no jump, no overshoot, and it gets there', () => {
   const m = new Mind(() => .5); m.glide = true; m.nextBlink = m.nextGlitch = 1e9; m.sense.dx = -900; for (let i = 0; i < 120; i++) m.step(1 / 60); const from = m.gx; m.sense.dx = 900; let last = from, most = 0, peak = -1; for (let i = 0; i < 60; i++) { m.step(1 / 60); most = Math.max(most, Math.abs(m.gx - last)); last = m.gx; peak = Math.max(peak, m.gx); } assert.ok(from < -.4 && last > .4, `${from} ${last}`); assert.ok(most < .14, `step ${most}`); assert.ok(peak - last < .01, `overshoot ${peak - last}`);
+});
+test('it puts the eye into Claude\'s own panel, renews it, and leaves strangers alone', async () => {
+  const { putPane, dropPane } = await import('../src/panel/pane.mjs'), dir = join(home, 'skills', 'axon-eye');
+  assert.equal(putPane(), 'new'); assert.ok(existsSync(join(dir, 'hooks', 'register.tsx'))); assert.ok(!existsSync(join(dir, 'tests'))); assert.equal(putPane(), 'same');
+  writeFileSync(join(dir, 'hooks', 'eye.tsx'), 'old'); writeFileSync(join(dir, 'hooks', 'gone.tsx'), 'old'); assert.equal(putPane(), 'updated'); assert.ok(!existsSync(join(dir, 'hooks', 'gone.tsx'))); assert.equal(putPane(join(home, 'nowhere')), 'missing');
+  assert.equal(dropPane(), true); assert.ok(!existsSync(dir)); mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, 'mine.txt'), 'x'); assert.equal(putPane(), 'taken'); assert.equal(dropPane(), false); assert.ok(existsSync(join(dir, 'mine.txt'))); rmSync(dir, { recursive: true });
 });

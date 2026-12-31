@@ -1,6 +1,8 @@
 import type { On } from 'claude-code'
 import { expect, mock, test } from 'claude-code/testing'
 
+import { aim, learn, runsOut, START } from '../hooks/where'
+
 const pane = (placement: 'dock' | 'widget' = 'dock') =>
   ({ plugin: 'axon-eye', component: 'Pane', requestId: 'axon-eye', props: { title: 'AXON', isFocused: false, bodyColumns: 48, placement, scroll: { offset: 0, bodyRows: 40 }, view: {} } }) as const
 
@@ -27,6 +29,8 @@ const world = (on: On, asked: string[] = [], sent: string[] = [], reply = 'It is
     sent.push(e.text)
     return { text: e.text } as never
   })
+  on('store.get', () => ({ value: undefined }) as never)
+  on('store.set', () => ({ value: { isSet: true } }) as never)
   on('audio.speak', () => {
     throw new Error('no synthesizer')
   })
@@ -129,4 +133,87 @@ test('/eye says honestly when the app shows no pane, and still gives the facts',
   const text = String((await said as { text?: string }).text)
   expect(text).toContain('does not show')
   expect(text).toContain('150k of 200k')
+})
+
+test('a waiting command is explained in plain words, and goes away once answered', async ($, on) => {
+  let free = () => {}
+  on('tool.call', { tool: 'PowerShell' } as never, () => new Promise(r => { free = () => r({ result: {} } as never) }) as never)
+  world(on, [], [], 'DANGER: It deletes the whole folder for good.')
+  await $.session.start(start)
+  const ui = await $.ui.mount({ ...pane(), surface: 'desktop' })
+  const run = $.tool.call({ tool: 'PowerShell', command: 'Remove-Item x -Recurse' } as never)
+  await clock.advance(1)
+  await $.session.state({ status: 'waiting', waitingFor: 'permission prompt' } as never)
+  await clock.advance(1)
+  expect(await ui.find({ type: 'Text', text: 'It deletes the whole folder for good.' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'Careful with this one' })).toBeDefined()
+  free()
+  await run
+  await $.session.state({ status: 'busy' } as never)
+  expect(await ui.find({ type: 'Text', text: 'Careful with this one' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('tasks go to Claude one after another', async ($, on) => {
+  const sent: string[] = []
+  world(on, [], sent)
+  await $.session.start(start)
+  const ui = await $.ui.mount({ ...pane(), surface: 'desktop' })
+  await ui.press({ key: 'tab-tasks' })
+  await ui.input({ key: 'task-0', text: 'first thing' })
+  await clock.advance(5)
+  await ui.input({ key: 'task-1', text: 'second thing' })
+  await ui.press({ key: 'all' })
+  expect(sent).toEqual(['first thing'])
+  await $.turn.complete({ answer: 'done', reason: 'answer', durationMs: 5 } as never)
+  await clock.advance(2000)
+  expect(sent).toEqual(['first thing', 'second thing'])
+  await ui.press({ key: 'tab-scope' })
+  const seen = async () => (await ui.findAll({ type: 'Text', in: 'scope' })).map(t => t.text).join('')
+  const first = await seen()
+  expect(first).toContain('@')
+  await ui.advance(600)
+  expect(await seen()).not.toBe(first)
+  await ui.unmount()
+})
+
+test('it learns where it is on the screen and looks at the cursor anywhere', () => {
+  const win = { x: 100, y: 50, w: 1400, h: 900 }
+  const at = (u: number, v: number) => ({ x: 1050 + u * 420, y: 120 + v * 260 })
+  let p = START
+  for (const [u, v] of [[0.1, 0.1], [0.4, 0.5], [0.9, 0.9]] as const) p = learn(p, { x: u, y: v }, at(u, v), win)
+  expect(Math.round(p.w)).toBe(420)
+  expect(Math.round(p.h)).toBe(260)
+  expect(Math.round(win.x + win.w - p.dx)).toBe(1260)
+  expect(Math.abs(aim(p, { x: 1260, y: 250 }, win).x)).toBeLessThan(0.01)
+  expect(aim(p, { x: 0, y: 250 }, win).x).toBeLessThan(-0.45)
+  expect(runsOut(60, 5 * 3600e3, 5 * 3600e3, 2.5 * 3600e3)).toBeLessThan(5 * 3600e3)
+  expect(runsOut(20, 5 * 3600e3, 5 * 3600e3, 2.5 * 3600e3)).toBe(null)
+})
+
+test('with AXON running it looks at the cursor wherever it is on the screen', async ($, on) => {
+  let x = 0
+  const urls: string[] = []
+  on('env.get', (_, e) => ({ value: e.name === 'USERPROFILE' ? 'C:/Users/me' : undefined }) as never)
+  on('fs.read', () => ({ value: JSON.stringify({ port: 4567, key: 'a'.repeat(48) }) }) as never)
+  on('http.fetch', (_, e) => {
+    urls.push(e.url)
+    return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify({ x, y: 300, win: { x: 200, y: 0, w: 1400, h: 900 } }) } } as never
+  })
+  world(on)
+  await $.session.start(start)
+  const ui = await $.ui.mount({ ...pane(), surface: 'desktop' })
+  await clock.advance(9000)
+  const drawn = async () => (await ui.findAll({ type: 'Text', in: 'eye' })).map(t => t.text).join('')
+  const settle = async () => {
+    for (let i = 0; i < 40; i++) await ui.advance(35)
+    return drawn()
+  }
+  const left = await settle()
+  x = 1900
+  const right = await settle()
+  expect(urls[0]).toBe(`http://127.0.0.1:4567/gaze?k=${'a'.repeat(48)}`)
+  expect(urls.length).toBeGreaterThan(5)
+  expect(left).not.toBe(right)
+  await ui.unmount()
 })

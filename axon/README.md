@@ -36,6 +36,8 @@ It can only see Claude Code sessions that run on this computer. Normal chats and
 
 `/panel off` closes it, `/panel on` brings it back. With the panel open, `/eyes 0` removes the eyes from the desktop.
 
+AXON also puts the eye into Claude's own side panel, in every new Code session on this computer. It copies the folder `axon-eye` to `.claude\skills\axon-eye` in your user folder and keeps it up to date. `/pane off` removes it. Cloud sessions and normal chats cannot show it there; the panel above covers those.
+
 ## Use
 
 **Write** in the control terminal, or **talk**: hold the button there (or click it, speak, click again; `Ctrl+T` does the same). The answer opens in a new terminal, as text and voice. Every file it reads or writes and every command it runs opens its own terminal. It asks first; answer `y`, `a` (yes to everything in this task) or `n`. `Esc` stops it.

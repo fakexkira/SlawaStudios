@@ -28,7 +28,7 @@ export async function dock(title) {
   const find = () => { if (!me || !f.is(me)) { me = 0; for (const h of each(MINE)) if (name(h).startsWith(title)) { me = h; break; } } if (!host || !f.is(host) || !f.seen(host)) { host = 0; let best = 0; for (const h of each(CLASS)) { if (h === me || !f.seen(h) || exe(h) !== EXE) continue; const r = outer(h), a = f.min(h) ? 1 : r.w * r.h; if (a > best && (f.min(h) || (r.w > 380 && r.h > 300))) { best = a; host = h; } } } if (host) met = true; };
   const work = h => { const m = { cb: koffi.sizeof(MI) }; return info(f.mon(h, 2), m) ? box(m.work) : { x: 0, y: 0, w: 1920, h: 1040 }; };
   return {
-    find, get state() { return state; }, get rect() { return me ? inner(me) : null; },
+    find, get state() { return state; }, get host() { return host && !hidden ? inner(host) : null; }, get rect() { return me ? inner(me) : null; },
     tick(folded) {
       if (!me) return state; const gone = host ? !f.is(host) || !f.seen(host) || !!f.min(host) : met;                       // once it has lived beside Claude, it comes and goes with it
       if (gone !== hidden) { hidden = gone; f.show(me, gone ? 0 : 8); was = ''; } if (gone) return state = { how: 'hidden' };

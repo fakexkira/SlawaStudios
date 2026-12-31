@@ -20,7 +20,11 @@ export type Vitals = {
 }
 export type Line = { who: 'you' | 'eye' | 'claude' | 'note'; text: string }
 export type Talk = { lines: Line[]; asking: number; sent: number; isClaudeOwed: boolean }
-export type Look = { tab: 'now' | 'context' | 'tools' | 'files'; to: 'eye' | 'claude'; hasVoice: boolean; opened?: number }
+export type Look = { tab: 'now' | 'tasks' | 'context' | 'tools' | 'files' | 'scope'; to: 'eye' | 'claude'; hasVoice: boolean; opened?: number }
+
+export type Task = { id: number; text: string; state: 'open' | 'doing' | 'done' }
+export type Todo = { tasks: Task[]; prompts: string[]; isChain: boolean; typed: number }
+export type Guard = { id: string; tool: string; full: string; level: 'SAFE' | 'CAREFUL' | 'DANGER' | ''; text: string }
 
 declare module 'claude-code' {
   interface PluginState {
@@ -30,6 +34,8 @@ declare module 'claude-code' {
       talk: Shaped<Talk>
       look: Shaped<Look>
       status: Shaped<string>
+      todo: Shaped<Todo>
+      guard: Shaped<Guard | null>
     }
   }
 }
