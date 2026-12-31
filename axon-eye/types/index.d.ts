@@ -20,7 +20,7 @@ export type Vitals = {
 }
 export type Line = { who: 'you' | 'eye' | 'claude' | 'note'; text: string }
 export type Talk = { lines: Line[]; asking: number; sent: number; isClaudeOwed: boolean }
-export type Look = { tab: 'now' | 'context' | 'tools' | 'files'; to: 'eye' | 'claude'; hasVoice: boolean }
+export type Look = { tab: 'now' | 'context' | 'tools' | 'files'; to: 'eye' | 'claude'; hasVoice: boolean; opened?: number }
 
 declare module 'claude-code' {
   interface PluginState {

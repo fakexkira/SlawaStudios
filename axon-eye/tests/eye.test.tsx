@@ -4,13 +4,15 @@ import { expect, mock, test } from 'claude-code/testing'
 const pane = (placement: 'dock' | 'widget' = 'dock') =>
   ({ plugin: 'axon-eye', component: 'Pane', requestId: 'axon-eye', props: { title: 'AXON', isFocused: false, bodyColumns: 48, placement, scroll: { offset: 0, bodyRows: 40 }, view: {} } }) as const
 
+let clock: ReturnType<typeof mock.clock>
 const world = (on: On, asked: string[] = [], sent: string[] = [], reply = 'It is stuck on tests. Again.') => {
-  mock.clock(on)
+  clock = mock.clock(on)
   on('command.register', () => ({ value: { command: 'eye' } }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.model', () => ({ value: 'claude-test' }))
   on('session.turns', () => ({ value: 3 }))
+  on('session.surfaces', () => ({ value: ['mobile'] }))
   on('agent.list', () => ({ value: [] }))
   on('session.usage', () => ({ value: { startedAt: 0, context: { window: 200000, tokens: 150000, percent: 75 }, rateLimits: [{ kind: 'five_hour', percentUsed: 41 }], cost: { usd: 1.234 } } }))
   on('session.messages', () => ({ value: [{ role: 'assistant', text: 'Running the tests.', toolUses: [{ tool_use_id: 'old', tool: 'Edit', input: { file_path: '/a/main.ts' }, text: 'ok' }] }] }))
@@ -34,7 +36,7 @@ const start = { cwd: '/', surface: 'desktop', isInteractive: true } as const
 test('it draws everywhere, docked and small', async ($, on) => {
   world(on)
   await $.session.start(start)
-  await $.tool.call({ tool: 'Read', file_path: '/a/x' })
+  await $.tool.call({ tool: 'Read', file_path: '/a/x' } as never)
   for (const surface of ['desktop', 'terminal', 'vscode', 'mobile'] as const)
     for (const seat of ['dock', 'widget'] as const) {
       const ui = await $.ui.mount({ ...pane(seat), surface })
@@ -107,4 +109,24 @@ test('without a voice it says so and turns the voice off', async ($, on) => {
   expect(await ui.find({ type: 'Text', text: /No voice on the machine/ })).toBeDefined()
   expect(await ui.find({ type: 'Button', key: 'voice', text: 'Voice off' })).toBeDefined()
   await ui.unmount()
+})
+
+test('phones and editors get a still picture of the eye', async ($, on) => {
+  world(on)
+  await $.session.start(start)
+  for (const surface of ['mobile', 'vscode'] as const) {
+    const ui = await $.ui.mount({ ...pane(), surface })
+    expect(String((await ui.find({ type: 'Svg' }))?.props.source)).toContain('<text')
+    await ui.unmount()
+  }
+})
+
+test('/eye says honestly when the app shows no pane, and still gives the facts', async ($, on) => {
+  world(on)
+  await $.session.start(start)
+  const said = $.command.run({ command: 'eye', args: '' } as never)
+  for (let i = 0; i < 12; i++) await clock.advance(250)
+  const text = String((await said as { text?: string }).text)
+  expect(text).toContain('does not show')
+  expect(text).toContain('150k of 200k')
 })

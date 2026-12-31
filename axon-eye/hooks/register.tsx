@@ -2,6 +2,7 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { Line, Look, Talk, Vitals, Work } from '../types'
+import { picture } from './draw'
 
 const ID = 'axon-eye'
 const NO_WORK: Work = { tools: {}, running: [], recent: [], files: {}, lastTurnMs: 0 }
@@ -26,6 +27,7 @@ const span = (ms: number) => {
 }
 const shortTool = (t: string) => (t.startsWith('mcp__') ? t.split('__').slice(-1)[0]! : t)
 
+const NAMES: Record<string, string> = { five_hour: '5-hour limit', seven_day: 'Weekly limit', spend_limit: 'Spend limit' }
 const EDITS = ['Edit', 'Write', 'NotebookEdit', 'MultiEdit']
 const pathOf = (i: Record<string, unknown>) => (typeof i.file_path === 'string' ? i.file_path : typeof i.notebook_path === 'string' ? i.notebook_path : '')
 const whatOf = (i: Record<string, unknown>) => {
@@ -46,6 +48,35 @@ const count = (w: Work, tool: string, input: Record<string, unknown>, isBad: boo
     files: !isBad && path && EDITS.includes(tool) ? { ...w.files, [path]: (w.files[path] ?? 0) + 1 } : w.files,
     recent: [...w.recent, { id, tool, what: whatOf(input), isBad }].slice(-40),
   }
+}
+
+// Where the pane was really drawn, told by the drawing itself: that it was opened proves nothing.
+let drawn = { times: 0, where: '' }
+
+async function open($: EngineInterface) {
+  const before = drawn.times
+  await update($, look, o => ({ ...o, opened: (o.opened ?? 0) + 1 }))
+  const pane = await $.ui.open({ id: ID, title: 'AXON', columns: 52 })
+  for (let i = 0; i < 8 && drawn.times === before; i++) await $.clock.sleep(250)
+  if (drawn.times > before) return { where: drawn.where, why: '' }
+  const apps = (await $.session.surfaces()).join(', ') || 'none'
+  return { where: '', why: `${pane.isPlaced ? 'the app never asked for the drawing' : pane.reason} (apps connected: ${apps})` }
+}
+
+async function glance($: EngineInterface) {
+  await measure($).catch(() => {})
+  const [v, w, s] = await Promise.all([read($, vitals), read($, work), read($, status)])
+  const calls = Object.values(w.tools).reduce((a, c) => a + c.n, 0)
+  const failed = Object.values(w.tools).reduce((a, c) => a + c.bad, 0)
+  return [
+    `Claude: ${s}`,
+    `Context: ${big(v.tokens)} of ${big(v.window)}, ${v.percent}%`,
+    ...v.limits.map(x => `${NAMES[x.kind] ?? x.kind}: ${Math.round(x.percentUsed)}%`),
+    `Model: ${v.model}`,
+    `Session: ${span(v.now - v.startedAt)}, ${v.turns} turns`,
+    `Tools: ${calls} calls, ${failed} failed. Files edited: ${Object.keys(w.files).length}`,
+    `Cost, estimated: $${v.usd.toFixed(2)}`,
+  ].join('\n')
 }
 
 const say = ($: EngineInterface, line: Line) => update($, talk, t => ({ ...t, lines: [...t.lines, line].slice(-40) }))
@@ -162,10 +193,10 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'eye' }, async ($, e) => {
-    await $.ui.open({ id: ID, title: 'AXON', columns: 52 })
-    void catchUp($).catch(() => {})
+    const seat = await open($)
+    await catchUp($).catch(() => {})
     const text = e.args.trim()
-    if (!text) return { text: 'The eye is open.' }
+    if (!text) return { text: seat.where ? `The eye is open (${seat.where}).\n\n${await glance($)}` : `This app does not show the eye's pane: ${seat.why}.\nIt still works here. Ask with /eye and your question.\n\n${await glance($)}` }
     await ask($, text)
     return { text: (await read($, talk)).lines.at(-1)?.text ?? '' }
   })
@@ -209,10 +240,10 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'Pane', requestId: ID }, async ($, e) => {
-    const ui = $.ui.resolve(e)
-    const { Box, Text, Button, Input } = ui
+    const { Box, Text, Button, Input } = $.ui.resolve(e)
     const [w, v, t, l, s] = await Promise.all([read($, work), read($, vitals), read($, talk), read($, look), read($, status)])
     const mood = t.asking > 0 ? 'thinking' : s.startsWith('waiting') ? 'waiting' : s === 'busy' || w.running.length > 0 ? 'busy' : 'idle'
+    drawn = { times: drawn.times + 1, where: `${e.surface}, ${e.props.placement}, ${e.props.bodyColumns} wide` }
     const isGlance = e.props.placement === 'widget'
     const width = Math.max(24, Math.min(isGlance ? 34 : 60, e.props.bodyColumns || 44))
     const height = Math.round(width * (isGlance ? 0.3 : 0.36))
@@ -220,14 +251,20 @@ export const register: Register = on => {
     const doing = mood === 'thinking' ? 'thinking about you' : mood === 'waiting' ? `Claude is ${s}` : now ? `${shortTool(now.tool)} ${now.what}` : mood === 'busy' ? 'Claude is thinking' : 'idle. watching.'
     const inkOf = (p: number) => (p >= 90 ? 'error' : p >= 70 ? 'warning' : 'claude')
 
-    const eye =
-      'Client' in ui ? (
-        <Box mono width="100%" backgroundColor="#0b0b0d" justifyContent="center">
-          <ui.Client key="eye" module="./eye.tsx" width={width} height={height} props={{ mood, width, height }} />
-        </Box>
-      ) : (
-        <Text bold>{mood === 'waiting' ? '( O )' : '( o )'} AXON</Text>
-      )
+    // Asked by name, not by looking for the element: every app claims to have it, and phones then draw an empty box.
+    const picked = () => {
+      if (e.surface === 'desktop' || e.surface === 'terminal') {
+        const { Client } = $.ui.resolve(e)
+        return (
+          <Box mono width="100%" backgroundColor="#0b0b0d" justifyContent="center">
+            <Client key="eye" module="./eye.tsx" width={width} height={height} props={{ mood, width, height }} />
+          </Box>
+        )
+      }
+      const { Svg } = $.ui.resolve(e)
+      return <Svg source={picture(mood)} alt={`AXON, the eye. ${doing}`} />
+    }
+    const eye = picked()
     const level = (name: string, figure: string, percent: number, color?: string) => (
       <Box flexDirection="column">
         <Box justifyContent="space-between" gap={1}>
@@ -270,7 +307,6 @@ export const register: Register = on => {
         }}
       />
     )
-    const names: Record<string, string> = { five_hour: '5-hour limit', seven_day: 'Weekly limit', spend_limit: 'Spend limit' }
 
     return (
       <Box flexDirection="column" gap={1}>
@@ -313,7 +349,7 @@ export const register: Register = on => {
         {l.tab === 'now' && (
           <Box flexDirection="column" gap={1}>
             {context}
-            {v.limits.map(x => level(`${names[x.kind] ?? x.kind}${x.resetsAt ? `, resets in ${span(Math.max(0, Date.parse(x.resetsAt) - v.now))}` : ''}`, `${Math.round(x.percentUsed)}%`, x.percentUsed))}
+            {v.limits.map(x => level(`${NAMES[x.kind] ?? x.kind}${x.resetsAt ? `, resets in ${span(Math.max(0, Date.parse(x.resetsAt) - v.now))}` : ''}`, `${Math.round(x.percentUsed)}%`, x.percentUsed))}
             <Box flexDirection="column">
               {fact('Model', v.model || '…')}
               {fact('Session', v.startedAt ? `${span(v.now - v.startedAt)}, ${v.turns} turns` : '…')}
