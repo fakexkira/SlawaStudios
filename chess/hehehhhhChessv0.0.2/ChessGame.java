@@ -47,6 +47,11 @@ final class ChessGame extends JFrame {
     private Move pendingMove;                 // wartet auf Bestaetigung
     private int[] premove;                    // Vorzug {fr, fc, tr, tc}
     private boolean engineThinking, hintRunning;
+    /** Die KI hat Aufgabe angeboten und wartet auf die Antwort. */
+    private boolean resignOffered;
+    /** Aufgabe abgelehnt: die KI spielt den Rest der Partie im Comeback-Modus (ab diesem Halbzug). */
+    private boolean comeback;
+    private int comebackPly;
     private int engineGeneration, analysisGeneration;
     private String openingName = "";
     private long lastInfoUpdate;
@@ -617,7 +622,7 @@ final class ChessGame extends JFrame {
     private Side engineSide() { return humanSide.opposite(); }
 
     private boolean computerToMove() {
-        return !settings.twoPlayers && isLive() && !result.isOver() && currentState().getTurn() == engineSide();
+        return !settings.twoPlayers && isLive() && !result.isOver() && !resignOffered && currentState().getTurn() == engineSide();
     }
 
     private boolean premoveAllowed() {
@@ -836,6 +841,7 @@ final class ChessGame extends JFrame {
         final int generation = ++engineGeneration;
         final GameState position = currentState().copy();
         final Settings snapshot = settings.copy();
+        snapshot.swindle = comeback;
         final long w = clock.get(Side.WHITE), b = clock.get(Side.BLACK), inc = clock.increment();
         final boolean unlimited = clock.isUnlimited();
         refresh();
@@ -851,7 +857,7 @@ final class ChessGame extends JFrame {
                 try { d = get(); }
                 catch (Exception ex) { status.setText("KI-Fehler: " + ex.getMessage()); refresh(); return; }
                 if (d == null || d.move == null || result.isOver() || !isLive()) { refresh(); return; }
-                if (d.resign && snapshot.allowResign) { botResigns(d); return; }
+                if (d.resign && snapshot.allowResign && !comeback) { offerResign(d); return; }
                 describeDecision(d, position);
                 if (d.taunt != null) botBar().say(d.taunt); else botBar().clearSpeech();   // alte Blase nicht stehen lassen
                 if (d.scoreCp != null) lastEngineScore = d.scoreCp;
@@ -861,11 +867,45 @@ final class ChessGame extends JFrame {
         worker.execute();
     }
 
-    /** Die KI gibt eine klar verlorene Stellung auf, statt sie sinnlos weiterzuziehen. */
+    /**
+     * Die KI steht klar verloren und bietet die Aufgabe an. Annehmen = Sieg. Weiterspielen = Comeback-Modus:
+     * die KI sucht ab jetzt nach Fallen, Patt und Dauerschach, um die Partie doch noch zu drehen.
+     */
+    private void offerResign(Decision d) {
+        resignOffered = true;
+        clock.stop();
+        String why = resignReason(d);
+        engineInfo.setText("<html>" + escape("Die KI bietet Aufgabe an: " + why + "  |  Weiterspielen = Comeback-Modus") + "</html>");
+        botBar().say("Ich stehe verloren. Aufgabe annehmen - oder soll ich das Comeback suchen?");
+        refresh();
+        board.showQuestion("Die KI bietet Aufgabe an", why,
+                new String[]{"Annehmen", "Weiterspielen"}, i -> {
+                    resignOffered = false;
+                    if (!isLive() || result.isOver()) { refresh(); return; }
+                    if (i == 0) botResigns(d);
+                    else declineResign();
+                });
+    }
+
+    private void declineResign() {
+        comeback = true;
+        comebackPly = cursor;
+        botBar().say("Na gut. Dann suche ich das krasseste Comeback.");
+        engineInfo.setText("<html>" + escape("Comeback-Modus: die KI sucht Fallen, Patt und Dauerschach") + "</html>");
+        board.toast("Comeback-Modus aktiv");
+        clock.start();
+        afterPositionChange();
+    }
+
+    private static String resignReason(Decision d) {
+        return d.mateIn != null && d.mateIn < 0 ? "Matt in " + (-d.mateIn) + " ist nicht mehr abzuwenden"
+                : d.scoreCp != null ? String.format("Stellung verloren (%+.1f)", d.scoreCp / 100.0) : "Stellung verloren";
+    }
+
+    /** Die KI gibt auf (angebotene Aufgabe angenommen). */
     private void botResigns(Decision d) {
         Side loser = engineSide();
-        String why = d.mateIn != null && d.mateIn < 0 ? "Matt in " + (-d.mateIn) + " ist nicht mehr abzuwenden"
-                : d.scoreCp != null ? String.format("Stellung verloren (%+.1f)", d.scoreCp / 100.0) : "Stellung verloren";
+        String why = resignReason(d);
         engineInfo.setText("<html>" + escape("Die KI gibt auf: " + why) + "</html>");
         botBar().say("Gut gespielt - ich gebe auf.");
         result = new GameResult(loser == Side.WHITE ? GameResult.Kind.BLACK_WINS : GameResult.Kind.WHITE_WINS,
@@ -991,10 +1031,12 @@ final class ChessGame extends JFrame {
     private void showPly(int n) {
         board.cancelAnimation();
         board.hideResult();
+        resignOffered = false;
         stopAnalysis();
         deselect();
         board.clearArrows();
         cursor = Math.max(0, Math.min(plies.size(), n));
+        if (comeback && cursor < comebackPly) comeback = false;    // vor die abgelehnte Aufgabe zurueckgenommen
         GameState s = currentState();
         board.setState(s);
         board.setLastMove(cursor == 0 ? null : plies.get(cursor - 1).move);
@@ -1042,6 +1084,7 @@ final class ChessGame extends JFrame {
         clearPremove();
         if (pendingMove != null) discardPending();
         computer.newGame();
+        resignOffered = false; comeback = false; comebackPly = 0;
         topBar.clearSpeech(); bottomBar.clearSpeech();
         coachReset();
         startState = start;

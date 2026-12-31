@@ -1,4 +1,4 @@
-hehehhhhChessv0.0.2 - BlueJ Chess (Gambit Edition, Stand 0.0.7)
+hehehhhhChessv0.0.2 - BlueJ Chess (Gambit Edition, Stand 0.0.8)
 
 STOCKFISH IST JETZT OPTIONAL:
 Die KI spielt und analysiert standardmaessig mit der eigenen Java-Engine - ohne Stockfish.
@@ -9,12 +9,6 @@ Extras > Einstellungen > Stockfish den Haken "Stockfish verwenden" setzen.
 HANDY-VERSION: siehe Ordner ../hehehhhhChessHandy (README.txt dort).
 
 START:
-stockfish.exe ist NICHT im Repository (die Datei ist zu gross fuer GitHub).
-Kopiere stockfish.exe aus dem alten Ordner hehehhhhChessv0.0.1 in diesen Ordner.
-Ohne Stockfish spielt die KI mit der eingebauten Java-Engine (deutlich schwaecher).
-Alternativ: Extras > Einstellungen > Stockfish > Programmdatei auswaehlen.
-
-START:
 1. In BlueJ "Projekt oeffnen" und diesen Ordner auswaehlen.
 2. "Uebersetzen" klicken.
 3. Rechtsklick auf StartChess > main(String[] args) > {} eingeben.
@@ -23,6 +17,49 @@ TEST:
 Rechtsklick auf TestRunner > main starten. Prueft Zuggenerator (Perft), FEN, SAN,
 PGN, Uhr, alle Buch- und Theorielinien, die Zugbewertung (Brillant ... Patzer),
 die Puzzle-Sammlung, die interne Engine und ob Stockfish antwortet.
+
+NEU IN 0.0.8 - Mattjagd im Stil "Aggressiv", Aufgabe anbieten und Comeback-Modus
+- AGGRESSIV = SO SCHNELL WIE MOEGLICH MATT, mit Taktiken je Spielstaerke (gegen Menschen):
+  * unter 900 Elo "Schaefermatt & Damenausflug": Schaefermatt-Versuche (Lc4 + Dh5/Df3),
+    fruehe Damenausfluege auf f7/f2, Hoffnungsschach (Mattdrohungen in der Hoffnung,
+    dass du sie uebersiehst), jedes Schach ist willkommen.
+  * 900-1499 "Billige Fallen": Legal-Falle, Damiano, Petroff-Falle (Sc6+), erstickte Matt im
+    Caro-Kann (Sd6#), Philidor-Falle, Fried Liver; mit Schwarz Blackburne-Shilling,
+    Englund, Stafford, Angelrute, Mortimer, Arche Noah, Lasker-Falle (fxg1=S+),
+    Kieninger (Sd3#), Elefantenfalle und Sibirische Falle (Dh2#). Dazu Gabeln und Schachs.
+    Die Fallenlinien laufen nur weiter, solange du mitspielst - das Matt am Ende wird
+    immer gezogen. 53 Linien, alle beim Start auf Legalitaet geprueft.
+  * 1500-2099 "Opferangriff": Opfer am Koenig (nur wenn die Engine sie fuer haltbar haelt),
+    Bauernsturm, Koenigsjagd.
+  * ab 2100 und Maximum "Kalte Mattjagd": unter fast gleich guten Zuegen der mit dem
+    meisten Druck auf den Koenig, Damen bleiben auf dem Brett.
+  * Auf allen Stufen: sieht die KI ein Matt, spielt sie das kuerzeste (vorher waren alle
+    gesehenen Matts gleich viel wert).
+- KEIN AUTOMATISCHES AUFGEBEN MEHR: steht die KI hoffnungslos, BIETET sie die Aufgabe an
+  ("Die KI bietet Aufgabe an" mit Annehmen / Weiterspielen).
+  * Annehmen: du gewinnst.
+  * Weiterspielen: COMEBACK-MODUS fuer den Rest der Partie. Die KI spielt dann mit voller
+    Engine-Staerke (egal welche Elo eingestellt ist) und sucht nicht den objektiv besten,
+    sondern den Zug mit den groessten Rettungschancen gegen einen Menschen:
+    fuer jeden Kandidaten rechnet sie aus, welche Antworten fuer dich "naheliegend" sind
+    (was ein Spieler deiner Staerke sieht - geschaetzt aus der eingestellten Elo, weil man
+    meist gegen eine KI in der Naehe der eigenen Staerke spielt) und wie es danach wirklich
+    steht. Fallen, bei
+    denen der natuerliche Zug ein Fehler ist, Patt-Tricks (z.B. "wilder Turm") und
+    Dauerschach werden so gezielt gesucht. Im Infotext steht, wie gross die Chance ist,
+    dass du danebengreifst. Haelt die Stellung wieder, spielt sie einfach den besten Zug.
+  * Nach einem abgelehnten Angebot fragt sie nicht noch einmal. Nimmst du Zuege bis vor
+    das Angebot zurueck, ist der Comeback-Modus wieder aus.
+  * Abschaltbar unter Einstellungen > Engine ("KI darf Aufgabe anbieten"); dann spielt sie
+    einfach normal bis zum Ende weiter.
+  * Gemessen (Selbstpartien gegen das menschliche Modell, 36 verlorene Stellungen aus den
+    Puzzles, -600 bis -2500 Centipawns):
+      Gegner 1200: KI bleibt auf ihrer Stufe 1200 -> rettet 4 (2 gewonnen),
+                   Comeback-Modus                  -> rettet 30 (25 gewonnen).
+      Gegner 1600: Comeback-Modus rettet 22, reines Spiel mit voller Staerke 23 -
+                   die Fallen-Suche kostet also nichts, ist gegen das Modell aber auch nicht
+                   messbar besser (Unterschiede von +-4 sind Zufall). Gegen echte Menschen,
+                   die eher in Fallen laufen, sollte sie mehr bringen; das ist nicht gemessen.
 
 NEU IN 0.0.7 - Eigene Engine, menschliche Elo-Stufen, viel mehr Gambits, Handy-App
 - EIGENE ENGINE STATT STOCKFISH: spielt, gibt Tipps und analysiert ohne Stockfish.
@@ -41,7 +78,7 @@ NEU IN 0.0.7 - Eigene Engine, menschliche Elo-Stufen, viel mehr Gambits, Handy-A
   zielstrebig (nimmt freies Material, zieht nicht sinnlos herum).
   Kalibriert mit Selbstpartien gegen Daten von lichess (siehe "ELO-STUFEN" unten).
 - KI GIBT AUF: steht sie drei eigene Zuege in Folge hoffnungslos (oder Matt in Sicht),
-  gibt sie auf statt sinnlos weiterzuziehen. Abschaltbar unter Einstellungen > Engine.
+  gibt sie auf statt sinnlos weiterzuziehen. (Ab 0.0.8: sie bietet die Aufgabe an, siehe oben.)
 - GAMBITS: 220 Buchlinien, davon 178 Gambits, jede mit Stockfish nachgeprueft
   (Opfer nur, wenn die Stellung danach haelt: hoechstens -1,0 bei "scharf", -1,8 bei "wild").
   Neu u.a.: Koenigsgambit (Kieseritzky, Modern, Fischer, Cunningham, Laeufergambit,

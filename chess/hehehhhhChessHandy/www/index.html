@@ -92,7 +92,7 @@
         </select>
       </label>
       <label class="check"><input type="checkbox" id="book" checked> Eroeffnungsbuch und Gambits benutzen</label>
-      <label class="check"><input type="checkbox" id="resign" checked> KI darf aufgeben, wenn sie klar verloren steht</label>
+      <label class="check"><input type="checkbox" id="resign" checked> KI darf Aufgabe anbieten (ablehnen = Comeback-Modus)</label>
       <div class="row">
         <button type="button" id="newCancel">Abbrechen</button>
         <button type="button" class="primary" id="newStart">Spielen</button>
@@ -110,6 +110,19 @@
       <p class="help">Die Engine laeuft komplett auf diesem Geraet, auch ohne Internet.
         Stil, Staerke und Gambits sind dieselben wie in der Computer-Version.</p>
       <div class="row"><button type="button" id="moreClose">Schliessen</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="dlgOffer">
+    <form method="dialog" class="sheet">
+      <h2>Die KI bietet Aufgabe an</h2>
+      <p id="offerText"></p>
+      <p class="help">Weiterspielen startet den Comeback-Modus: die KI sucht fuer den Rest der Partie
+        Fallen, Patt und Dauerschach, um die Partie doch noch zu drehen.</p>
+      <div class="row">
+        <button type="button" id="offerDecline">Weiterspielen</button>
+        <button type="button" class="primary" id="offerAccept">Annehmen</button>
+      </div>
     </form>
   </dialog>
 

@@ -9,7 +9,9 @@
  *  4. Begrenzte Elo: menschliches Modell - begrenzte Rechentiefe, uebersehene (unauffaellige) Zuege und
  *     Zufall passend zur Spielstaerke. Fehler entstehen so wie bei Menschen: durch zu kurzes Rechnen
  *     und Uebersehen, nicht durch zufaellige Unsinnszuege.
- *  5. Aufgeben, wenn die Partie hoffnungslos ist (statt sinnlos weiterzuziehen).
+ *  5. Aufgabe anbieten, wenn die Partie hoffnungslos ist. Lehnt der Gegner ab, sucht der Comeback-Modus
+ *     (swindle) fuer den Rest der Partie nach Fallen, Patt- und Dauerschach-Chancen.
+ *  6. Stil "Aggressiv" gegen Menschen: so schnell wie moeglich matt, mit Fallen je Spielstaerke (MateHunter).
  */
 final class EngineBrain {
     /** Laufende Bewertung fuer die Anzeige, immer aus Sicht von Weiss. */
@@ -24,13 +26,15 @@ final class EngineBrain {
         String preferredGambit = "";
         boolean useBook = true;
         boolean allowResign = true;
+        /** Comeback-Modus: der Gegner hat die angebotene Aufgabe abgelehnt. */
+        boolean swindle;
         /** Zielzeit und Obergrenze fuer diesen Zug in ms. */
         long timeMs = 1000, hardMs = 3000;
 
         Config copy() {
             Config c = new Config();
             c.elo = elo; c.maximum = maximum; c.style = style; c.opponent = opponent; c.preferredGambit = preferredGambit;
-            c.useBook = useBook; c.allowResign = allowResign; c.timeMs = timeMs; c.hardMs = hardMs;
+            c.useBook = useBook; c.allowResign = allowResign; c.swindle = swindle; c.timeMs = timeMs; c.hardMs = hardMs;
             return c;
         }
     }
@@ -49,6 +53,8 @@ final class EngineBrain {
     private final Taunts taunts = new Taunts();
     /** Halbzug -> Stellung war fuer die KI hoffnungslos (fuer das Aufgeben). */
     private final java.util.Map<Integer, Boolean> hopeless = new java.util.HashMap<Integer, Boolean>();
+    /** Aggressiv: spielt diese Partie Mattfallen (null = noch nicht entschieden). */
+    private Boolean trapPlan;
 
     EngineBrain() { this(new java.util.Random()); }
     EngineBrain(java.util.Random random) { this.random = random; }
@@ -57,6 +63,7 @@ final class EngineBrain {
         engine.clearHash();
         synchronized (expected) { expected.clear(); losses.clear(); hopeless.clear(); }
         autoStyle = null; autoPending = null; autoSincePly = 0;
+        trapPlan = null;
         taunts.reset();
     }
 
@@ -78,6 +85,30 @@ final class EngineBrain {
             d.source = "Einziger Zug";
             d.feelMs = 150;
             return d;
+        }
+        // ---------- 0. Comeback-Modus (Aufgabe abgelehnt)
+        if (c.swindle) {
+            swindle(state, c, listener, d);
+            if (d.move == null) d.move = legal.get(0);
+            finish(state, c, d);
+            return d;
+        }
+        // ---------- 1a. Aggressiv gegen Menschen: Mattfallen passend zur Spielstaerke
+        if (c.useBook && c.style == PlayStyle.AGGRESSIVE && c.opponent == OpponentType.HUMAN && !c.maximum) {
+            int tier = MateHunter.tier(c.elo, false);
+            if (trapPlan == null)
+                trapPlan = state.getMoveHistory().size() <= 1 && random.nextDouble() < (tier == 1 ? 0.95 : tier == 2 ? 0.8 : 0);
+            OpeningBook.Choice trap = trapPlan ? OpeningBook.chooseMateTrap(state, state.getTurn(), c.elo, random) : null;
+            Move m = trap == null ? null : Move.fromUci(trap.uci, state);
+            if (m != null) {
+                d.move = m;
+                d.source = "Buch";
+                d.opening = trap.line.name;
+                d.note = trap.line.san.endsWith("#") ? "Mattfalle (" + MateHunter.PLAN[tier] + ")" : MateHunter.PLAN[tier];
+                d.feelMs = 200 + random.nextInt(250);
+                finish(state, c, d);
+                return d;
+            }
         }
         // ---------- 1. Eroeffnungsbuch
         if (c.useBook && c.elo >= 1000) {
@@ -105,6 +136,7 @@ final class EngineBrain {
 
     private static String bookNote(OpeningBook.Choice choice, Config c) {
         if (choice.line.family == OpeningBook.Family.TROLL) return "Troll-Eroeffnung";
+        if (choice.line.family == OpeningBook.Family.MATE) return "Mattfalle";
         if (c.style == PlayStyle.TACTICIAN && choice.line.family == OpeningBook.Family.CLASSIC) return "Fallen-Eroeffnung";
         if (choice.line.gambit) return choice.line.soundness == OpeningBook.Soundness.WILD ? "wildes Gambit" : "Gambit";
         if (c.style.book == PlayStyle.Book.THEORY) return "Theoriezug";
@@ -157,6 +189,7 @@ final class EngineBrain {
                 StringBuilder reason = new StringBuilder();
                 cand.bonus = c.style.classic() ? AggressionScorer.bonus(state, m, c.style, reason)
                         : StyleScorer.bonus(state, m, c.style, l.mate() ? (l.score > 0 ? 10000 : -10000) : l.score, reason);
+                if (c.style == PlayStyle.AGGRESSIVE) cand.bonus += MateHunter.bonus(b, l.move, 4, state.plyCount(), reason);
                 cand.reason = reason.toString();
                 candidates.add(cand);
                 lineOf.put(cand, l);
@@ -371,8 +404,11 @@ final class EngineBrain {
         int seenCount = 0, mostSalient = 0;
         double minBlind = 9;
         Move last = lastMove(state);
+        boolean hunter = vsHuman && c.style == PlayStyle.AGGRESSIVE;     // Aggressiv: sucht immer zuerst das Matt
+        int tier = MateHunter.tier(c.elo, false);
         for (int i = 0; i < n; i++) {
             double pb = lv.blind * blindFactor(b, moves[i], last);
+            if (hunter && perceived[i] >= InternalEngine.MATE_BOUND) pb = 0;
             if (pb < minBlind) { minBlind = pb; mostSalient = i; }
             seen[i] = random.nextDouble() >= Math.min(0.9, pb);
             if (seen[i]) seenCount++;
@@ -392,9 +428,11 @@ final class EngineBrain {
                 if (m != null) {
                     int bonus = c.style.classic() ? AggressionScorer.bonus(state, m, c.style, null)
                             : StyleScorer.bonus(state, m, c.style, u, null);
+                    if (hunter) bonus += MateHunter.bonus(b, moves[i], tier, state.plyCount(), null);
                     // auch Menschen opfern nicht, wenn sie es nicht fuer gut halten
                     if (StyleScorer.features(state, m).sacrificeCp >= 100 && u < 40) bonus = Math.min(bonus, 0);
-                    u += Math.max(-60, Math.min(60, bonus / 2));
+                    int cap = hunter ? MateHunter.cap(tier) : 60;
+                    u += Math.max(-cap, Math.min(cap, hunter ? bonus * 3 / 4 : bonus / 2));
                 }
             }
             utility[i] = u;
@@ -412,6 +450,12 @@ final class EngineBrain {
             // Ein Mensch spielt nicht wissentlich einen Zug, den er fuer klar schlechter haelt:
             // grobe Fehler entstehen nur durch Uebersehen und zu kurzes Rechnen (oben), nicht durch Wuerfeln.
             boolean knowinglyBad = winPercent(top) - winPercent(utility[i]) > 12 || clampCp(top) - clampCp(utility[i]) > 220;
+            if (top >= InternalEngine.MATE_BOUND && utility[i] >= InternalEngine.MATE_BOUND) {
+                // Mehrere Matts gesehen: das kuerzere ist "offensichtlicher"; Aggressiv nimmt immer das kuerzeste.
+                double extraPlies = top - utility[i];
+                diff = hunter ? (extraPlies > 0 ? -99 : 0) : -1.2 * extraPlies;
+                knowinglyBad = false;
+            }
             weight[i] = diff < -30 || knowinglyBad ? 0 : Math.exp(diff);
             sum += weight[i];
         }
@@ -494,11 +538,258 @@ final class EngineBrain {
         return m != null && m.toRow == last.toRow && m.toCol == last.toCol && state.get(m.toRow, m.toCol) != null;
     }
 
+    // ====================================================================== Comeback-Modus
+
+    /** Sprueche im Comeback-Modus (nicht bei jedem Zug). */
+    private static final String[] COMEBACK_TAUNTS = {
+        "Noch ist nichts entschieden.", "Ein falscher Zug - und es kippt.", "Siehst du es?", "Vorsicht...",
+        "Ich gebe nicht auf.", "Bist du sicher?", "Jetzt wird es eng.", "Patt waere auch schoen, oder?",
+    };
+
+    /**
+     * Comeback-Modus: die Stellung ist verloren und der Gegner hat die Aufgabe abgelehnt. Gesucht wird nicht der
+     * objektiv beste Zug, sondern der mit den groessten Rettungschancen gegen einen Menschen:
+     *
+     *  1. Volle Suche mit mehreren Varianten (bis zu sechs Kandidaten), objektive Bewertung je Kandidat.
+     *  2. Fuer jeden Kandidaten: die "natuerlichen" Antworten des Gegners - das, was eine kurze Suche
+     *     (zwei Halbzuege, wie ein Mensch, der nur das Naheliegende sieht) fuer gut haelt - plus die objektiv
+     *     beste Antwort (ein guter Gegner findet sie).
+     *  3. Jede dieser Antworten wird tief nachgerechnet. Erwartete Gewinnchance = Mittel ueber die Antworten.
+     *     Patt und Dauerschach zaehlen als Remis (50 %) - aus verlorener Stellung ein riesiger Gewinn.
+     *  4. Gewaehlt wird der Zug mit der besten Mischung aus erwarteter (70 %) und objektiver Chance (30 %).
+     *
+     * Haelt die Stellung wieder (Bewertung ueber -1,50), spielt die KI einfach den besten Zug.
+     */
+    // Gegnermodell. Gemessen mit Selbstpartien gegen das menschliche Modell aus verlorenen Stellungen (siehe README):
+    // naheliegende Antworten bei Rechentiefe d und d+1 (Gewicht W1/W2), die beste Antwort (OBJ); MIX mischt die
+    // erwartete mit der objektiven Chance; abgewichen wird erst ab DEV Prozentpunkten, und nur Umschwuenge ab
+    // SWING Prozentpunkten zaehlen als Falle.
+    static final double SW_W1 = 0.4, SW_W2 = 0.3, SW_OBJ = 0.3, SW_MIX = 0.7, SW_DEV = 0.5, SW_SWING = 12, SW_ROOT = 0.2;
+    static final int SW_PV = 5;
+
+    private void swindle(GameState state, Config c, InfoListener listener, Decision d) {
+        boolean vsHuman = c.opponent == OpponentType.HUMAN;
+        FastBoard b = FastBoard.fromGameState(state);
+        // 1. Volle normale Suche (wie bei voller Staerke): bester Zug und objektive Bewertung.
+        InternalEngine.Params p0 = new InternalEngine.Params();
+        p0.timeMs = Math.max(100, c.timeMs);
+        p0.hardTimeMs = Math.max(p0.timeMs, c.hardMs);
+        p0.adaptive = true;
+        p0.contempt = 0;                      // Remis ist aus verlorener Stellung willkommen
+        InternalEngine.Result r0 = engine.think(b, p0, info(listener, state.getTurn()));
+        if (r0.move == 0 || cancelled) { if (r0.move != 0) d.move = b.toMove(r0.move, state); return; }
+        // 2. Kandidaten fuer die Fallensuche (die Suche oben hat die Hashtabelle schon gefuellt);
+        //    danach bekommt die Fallensuche noch einmal etwa so viel Zeit wie die normale Suche.
+        int best0 = r0.mate() ? (r0.score > 0 ? 2000 : -2000) : r0.score;
+        if (best0 > -150) {
+            d.source = "Eigene Engine (Comeback-Modus)";
+            d.move = b.toMove(r0.move, state);
+            fill(d, b, r0.lines.isEmpty() ? null : r0.lines.get(0), r0);
+            if (vsHuman) recordLoss(state, best0);
+            d.feelMs = 0;
+            d.note = "Comeback-Modus: die Stellung haelt wieder";
+            remember(state, d);
+            return;
+        }
+        long budget = Math.max(600, Math.min(9000, c.timeMs * 3 / 2));
+        long started = System.currentTimeMillis();
+        InternalEngine.Params p = new InternalEngine.Params();
+        p.timeMs = Math.max(60, (long) (budget * SW_ROOT));
+        p.hardTimeMs = p.timeMs;
+        p.multiPv = SW_PV;
+        p.contempt = 0;
+        InternalEngine.Result r = engine.think(b, p, null);
+        // Der Hauptzug der normalen Suche steht an erster Stelle. Verglichen wird aber mit den Bewertungen dieser
+        // Suche (alle gleich tief) - tiefe gegen flache Bewertungen zu vergleichen, wuerde schlechtere Zuege
+        // bevorzugen, weil flache Bewertungen oft zu optimistisch sind.
+        int mainIdx = -1;
+        for (int i = 0; i < r.lines.size(); i++) if (r.lines.get(i).move == r0.move) mainIdx = i;
+        boolean comparable = r.move != 0 && mainIdx >= 0 && r.lines.size() >= 2;
+        if (comparable) r.lines.add(0, r.lines.remove(mainIdx));
+        InternalEngine.Line mainDeep = r0.lines.isEmpty() ? null : r0.lines.get(0);
+        d.source = "Eigene Engine (Comeback-Modus)";
+        d.move = b.toMove(r0.move, state);
+        fill(d, b, mainDeep, r0);
+        if (vsHuman) recordLoss(state, best0);
+        d.feelMs = 0;
+        if (!comparable || cancelled) { d.note = "Comeback-Modus: haelt so lange wie moeglich"; remember(state, d); return; }
+
+        // Wie tief rechnet der Gegner? Geschaetzt aus der eingestellten Spielstaerke (man waehlt meist eine KI
+        // in der Naehe der eigenen Staerke): 400-800 sieht 1-2 Halbzuege, 1600 etwa 4-5, 2400 fast alles.
+        int oppDepth = opponentDepth(c.maximum ? 2400 : c.elo);
+        int k = r.lines.size();
+        Candidate[] cands = new Candidate[k];
+        int[] buf = new int[256];
+        long phaseEnd = started + budget * 80 / 100;
+        for (int i = 0; i < k && !cancelled; i++) {
+            InternalEngine.Line l = r.lines.get(i);
+            Candidate cd = new Candidate();
+            cands[i] = cd;
+            cd.objective = winPercent(l.score);
+            long perCandidate = Math.max(30, (phaseEnd - System.currentTimeMillis()) / (k - i));
+            if (!b.makeMove(l.move)) { cands[i] = null; continue; }
+            int nOpp = b.generateLegal(buf);
+            if (nOpp == 0) {
+                cd.terminal = b.inCheck() ? 100 : 50;                    // Matt oder Patt
+            } else {
+                // a) Was ein Mensch naheliegend findet: kurze Suchen aus Sicht des Gegners
+                long shallowMs = Math.max(10, perCandidate / 12);
+                naturalReplies(b, oppDepth, SW_W1, nOpp, shallowMs, cd.replies, cd.weights);
+                naturalReplies(b, oppDepth + 1, SW_W2, nOpp, shallowMs, cd.replies, cd.weights);
+                // b) Die objektiv beste Antwort (zweiter Zug der Hauptvariante) - ein guter Gegner findet sie
+                String[] pv = l.pv == null ? new String[0] : l.pv.trim().split("\\s+");
+                cd.objectiveReply = pv.length >= 2 ? b.parseUci(pv[1]) : 0;
+                boolean merged = false;
+                for (int j = 0; j < cd.replies.size(); j++)
+                    if (cd.replies.get(j)[0] == cd.objectiveReply) { cd.weights.set(j, cd.weights.get(j) + SW_OBJ); merged = true; }
+                if (!merged) { cd.replies.add(new int[]{cd.objectiveReply}); cd.weights.add(SW_OBJ); }
+                // c) Jede andere Antwort tief nachrechnen
+                long perReply = Math.max(20, (perCandidate - 2 * shallowMs) / cd.replies.size());
+                cd.values = new double[cd.replies.size()];
+                for (int j = 0; j < cd.replies.size() && !cancelled; j++)
+                    cd.values[j] = replyValue(b, cd.replies.get(j)[0], cd, perReply, buf);
+            }
+            b.unmakeMove();
+        }
+        if (cancelled || cands[0] == null) return;
+
+        // Auswahl: nur fuer eine echte Chance vom besten Zug abweichen
+        int bestIdx = 0;
+        double base = cands[0].score(), bestScore = base;
+        for (int i = 1; i < k; i++) {
+            if (cands[i] == null) continue;
+            if (cands[i].score() > bestScore + SW_DEV) { bestScore = cands[i].score(); bestIdx = i; }
+        }
+        // Gegenprobe: die Fallen des gewaehlten Zugs noch einmal deutlich tiefer rechnen (kurze Suchen streuen,
+        // und der zufaellig beste Ausreisser waere sonst eine eingebildete Falle).
+        if (bestIdx != 0 && !cancelled) {
+            Candidate cd = cands[bestIdx];
+            long verifyMs = Math.max(60, (started + budget - System.currentTimeMillis()) / Math.max(1, cd.trapCount()));
+            if (b.makeMove(r.lines.get(bestIdx).move)) {
+                for (int j = 0; j < cd.replies.size() && !cancelled; j++)
+                    if (cd.isTrap(j)) cd.values[j] = replyValue(b, cd.replies.get(j)[0], cd, verifyMs, buf);
+                b.unmakeMove();
+            }
+            if (cancelled) return;
+            if (cd.score() <= base + SW_DEV) bestIdx = 0;
+        }
+
+        Candidate chosenC = cands[bestIdx];
+        InternalEngine.Line chosen = bestIdx == 0 && mainDeep != null ? mainDeep : r.lines.get(bestIdx);
+        Move m = b.toMove(chosen.move, state);
+        if (m == null) return;
+        d.move = m;
+        fill(d, b, chosen, null);
+        int pct = (int) Math.round(chosenC.trapChance() * 100);
+        if (chosenC.terminal == 50) d.note = "Comeback-Modus: erzwingt Patt";
+        else if (pct < 10) d.note = "Comeback-Modus: haelt so lange wie moeglich";
+        else if (chosenC.drawTrap()) d.note = "Comeback-Modus: Patt-/Remisfalle (" + pct + "% Chance)";
+        else d.note = "Comeback-Modus: Falle (" + pct + "% Chance, dass du danebengreifst)";
+        if (vsHuman && pct >= 25 && random.nextInt(3) > 0) d.taunt = COMEBACK_TAUNTS[random.nextInt(COMEBACK_TAUNTS.length)];
+        remember(state, d);
+    }
+
+    /** Ein Kandidat im Comeback-Modus: objektive Chance und die Chancen nach den naheliegenden Antworten. */
+    private static final class Candidate {
+        double objective;                 // Gewinnchance (%) bei bestem Spiel des Gegners
+        double terminal = -1;             // >= 0: Partie ist nach dem Zug vorbei (100 Matt, 50 Patt)
+        int objectiveReply;
+        final java.util.List<int[]> replies = new java.util.ArrayList<int[]>();
+        final java.util.List<Double> weights = new java.util.ArrayList<Double>();
+        double[] values = new double[0];
+        boolean[] draws = new boolean[8];
+
+        /** Nur grosse Umschwuenge zaehlen; kleine Abweichungen sind Rauschen der kurzen Suchen. */
+        double effective(int j) {
+            double v = values[j];
+            return v >= objective + SW_SWING ? v : Math.min(v, objective);
+        }
+        boolean isTrap(int j) { return replies.get(j)[0] != objectiveReply && values[j] >= objective + SW_SWING; }
+        int trapCount() { int n = 0; for (int j = 0; j < values.length; j++) if (isTrap(j)) n++; return n; }
+        double totalWeight() { double t = 0; for (double w : weights) t += w; return t; }
+        double expected() {
+            if (terminal >= 0) return terminal;
+            double t = totalWeight(), e = 0;
+            for (int j = 0; j < values.length; j++) e += weights.get(j) / t * effective(j);
+            return e;
+        }
+        double trapChance() {
+            if (terminal >= 0) return terminal >= 50 ? 1 : 0;
+            double t = totalWeight(), c = 0;
+            for (int j = 0; j < values.length; j++) if (isTrap(j)) c += weights.get(j) / t;
+            return c;
+        }
+        boolean drawTrap() { for (int j = 0; j < values.length && j < draws.length; j++) if (isTrap(j) && draws[j]) return true; return false; }
+        double score() { return terminal >= 0 ? terminal : SW_MIX * expected() + (1 - SW_MIX) * objective; }
+    }
+
+    /** Typische Rechentiefe eines Menschen dieser Staerke (Mittelwert der Tiefen im menschlichen Modell). */
+    static int opponentDepth(int elo) {
+        Level lv = level(elo);
+        double sum = 0, mean = 0;
+        for (int k = 0; k < lv.depth.length; k++) { sum += lv.depth[k]; mean += k * lv.depth[k]; }
+        return Math.max(1, Math.min(9, (int) Math.round(mean / Math.max(1e-9, sum))));
+    }
+
+    /** Gewinnchance (%) fuer uns nach der Antwort 'reply' des Gegners (b: Gegner am Zug). */
+    private double replyValue(FastBoard b, int reply, Candidate cd, long ms, int[] buf) {
+        if (reply == 0 || reply == cd.objectiveReply) return cd.objective;   // schon tief gerechnet
+        if (!b.makeMove(reply)) return cd.objective;
+        double v;
+        int idx = -1;
+        for (int j = 0; j < cd.replies.size(); j++) if (cd.replies.get(j)[0] == reply) idx = j;
+        if (b.generateLegal(buf) == 0) {
+            v = b.inCheck() ? 0 : 50;
+            if (!b.inCheck() && idx >= 0 && idx < cd.draws.length) cd.draws[idx] = true;
+        } else {
+            InternalEngine.Params e = new InternalEngine.Params();
+            e.timeMs = ms;
+            e.hardTimeMs = ms * 3 / 2;
+            e.contempt = 0;
+            InternalEngine.Result er = engine.think(b, e, null);
+            v = winPercent(er.score);
+            if (idx >= 0 && idx < cd.draws.length) cd.draws[idx] = er.score == 0 && er.depth >= 4;
+        }
+        b.unmakeMove();
+        return v;
+    }
+
     // ====================================================================== Aufgeben
 
-    /** Hoffnungslos in drei eigenen Zuegen in Folge (oder Matt in Sicht) -> aufgeben statt sinnlos weiterziehen. */
+    /** Antworten, die eine kurze Suche (depth Halbzuege) fuer den Gegner gut findet, gewichtet zum Anteil share. */
+    private void naturalReplies(FastBoard b, int depth, double share, int nOpp, long ms,
+                                java.util.List<int[]> replies, java.util.List<Double> weights) {
+        InternalEngine.Params q = new InternalEngine.Params();
+        q.maxDepth = depth;
+        q.multiPv = Math.min(nOpp, 8);
+        q.timeMs = ms;
+        q.hardTimeMs = ms * 2;
+        q.contempt = 0;
+        InternalEngine.Result o = engine.think(b, q, null);
+        if (o.lines.isEmpty()) return;
+        int oppBest = o.lines.get(0).score;
+        java.util.List<InternalEngine.Line> picked = new java.util.ArrayList<InternalEngine.Line>();
+        double sum = 0;
+        for (InternalEngine.Line ol : o.lines) {
+            if (ol.score < oppBest - 90 || picked.size() >= 3) continue;
+            picked.add(ol);
+            sum += Math.exp((ol.score - oppBest) / 40.0);
+        }
+        for (InternalEngine.Line ol : picked) {
+            double w = share * Math.exp((ol.score - oppBest) / 40.0) / sum;
+            boolean merged = false;
+            for (int j = 0; j < replies.size(); j++)
+                if (replies.get(j)[0] == ol.move) { weights.set(j, weights.get(j) + w); merged = true; }
+            if (!merged) { replies.add(new int[]{ol.move}); weights.add(w); }
+        }
+    }
+
+    /**
+     * Hoffnungslos in drei eigenen Zuegen in Folge (oder Matt in Sicht) -> Aufgabe anbieten (d.resign).
+     * Die Oberflaeche fragt den Gegner; lehnt er ab, laeuft der Rest der Partie im Comeback-Modus.
+     */
     void checkResign(GameState state, Config c, Decision d, int value) {
-        if (!c.allowResign) return;
+        if (!c.allowResign || c.swindle) return;
         int threshold = c.elo >= 1800 || c.maximum ? -700 : c.elo >= 1200 ? -900 : -1300;
         boolean mateSoon = d.mateIn != null && d.mateIn < 0 && d.mateIn >= -4;
         boolean bad = value <= threshold || (d.mateIn != null && d.mateIn < 0);

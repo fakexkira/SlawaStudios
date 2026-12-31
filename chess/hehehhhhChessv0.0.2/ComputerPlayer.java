@@ -49,6 +49,7 @@ final class ComputerPlayer {
         c.preferredGambit = s.preferredGambit;
         c.useBook = s.useBook;
         c.allowResign = s.allowResign;
+        c.swindle = s.swindle;
         long t = internalTime(s, state, whiteMs, blackMs, incMs, unlimited);
         long own = state.getTurn() == Side.WHITE ? whiteMs : blackMs;
         c.timeMs = t;
@@ -63,7 +64,8 @@ final class ComputerPlayer {
         long started = System.currentTimeMillis();
         EngineBrain.Config c = config(s, state, whiteMs, blackMs, incMs, unlimited);
         Decision d = null;
-        if (useStockfish && s.elo() >= 1320 && stockfish.isAvailable()) {
+        // Der Comeback-Modus braucht die eigene Engine (Gegnermodell), auch wenn Stockfish an ist.
+        if (useStockfish && !s.swindle && s.elo() >= 1320 && stockfish.isAvailable()) {
             try {
                 d = chooseWithStockfish(state, s, c, whiteMs, blackMs, incMs, unlimited, listener);
             } catch (Exception ex) {

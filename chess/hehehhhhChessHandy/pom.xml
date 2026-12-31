@@ -53,6 +53,7 @@
             <include>GameResult.java</include>
             <include>GameState.java</include>
             <include>InternalEngine.java</include>
+            <include>MateHunter.java</include>
             <include>Move.java</include>
             <include>OpeningBook.java</include>
             <include>OpeningTheory.java</include>

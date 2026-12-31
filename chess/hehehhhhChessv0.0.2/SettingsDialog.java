@@ -15,7 +15,7 @@ final class SettingsDialog extends JDialog {
     private final JComboBox<String> gambit = new JComboBox<String>();
     private final JSpinner engineSeconds;
     private final JComboBox<String> tempo = new JComboBox<String>(Settings.TEMPO_NAMES);
-    private final JCheckBox allowResign = new JCheckBox("KI darf aufgeben, wenn die Stellung klar verloren ist");
+    private final JCheckBox allowResign = new JCheckBox("KI darf Aufgabe anbieten (ablehnen = Comeback-Modus)");
     private final JCheckBox useStockfish = new JCheckBox("Stockfish verwenden (sonst spielt und analysiert die eigene Engine)");
     private final JCheckBox background = new JCheckBox("Analyse waehrend du nachdenkst (Bewertungsbalken)");
     // Partie

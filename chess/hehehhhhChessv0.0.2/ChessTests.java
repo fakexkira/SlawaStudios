@@ -390,6 +390,58 @@ final class ChessTests {
         }
         check(!any, "Aufgeben ausgeschaltet = nie aufgeben");
 
+        // Comeback-Modus: nach abgelehnter Aufgabe nie wieder anbieten, legaler Zug in verlorener Stellung
+        EngineBrain swindler = new EngineBrain(new java.util.Random(5));
+        EngineBrain.Config sw = brainConfig(1200); sw.swindle = true; sw.timeMs = 200; sw.hardMs = 400;
+        s = GameState.initial();
+        boolean offered = false;
+        for (int i = 0; i < 8; i++) {
+            Decision d = new Decision();
+            swindler.checkResign(s, sw, d, -3000);
+            offered |= d.resign;
+            s.makeMove(s.legalMoves().get(0));
+        }
+        check(!offered, "Comeback-Modus: keine zweite Aufgabe");
+        GameState lost = Fen.decode("6k1/5ppp/8/8/8/8/1q3PPP/1Q2R1K1 b - - 0 1");       // Schwarz: Dame gegen Dame+Turm
+        long t0 = System.currentTimeMillis();
+        Decision sd = swindler.choose(lost, sw, null);
+        check(sd.move != null && lost.legalMoves().stream().anyMatch(m -> m.toUci().equals(sd.move.toUci())), "Comeback-Modus: legaler Zug");
+        check(sd.source.contains("Comeback"), "Comeback-Modus: Quelle angezeigt");
+        check(System.currentTimeMillis() - t0 < 6000, "Comeback-Modus: Zeit eingehalten");
+        // Wilder Turm: der Koenig ist eingesperrt, jedes Schlagen des Turms ist Patt - die KI sucht das Remis
+        GameState crazy = Fen.decode("r6k/5Q2/8/8/8/8/6PP/6K1 b - - 0 1");
+        Decision cd = swindler.choose(crazy, sw, null);
+        check(cd.move != null && cd.move.toUci().equals("a8a1"), "Comeback-Modus: wilder Turm gibt Schach (" + (cd.move == null ? "-" : cd.move.toUci()) + ")");
+
+        // Aggressiv: Mattfallen je Spielstaerke, kuerzestes Matt
+        java.util.Random trapRnd = new java.util.Random(9);
+        OpeningBook.Choice t1 = OpeningBook.chooseMateTrap(GameState.initial(), Side.WHITE, 500, trapRnd);
+        check(t1 != null && t1.uci.equals("e2e4"), "Mattfallen: Stufe 1 beginnt mit e4");
+        check(OpeningBook.chooseMateTrap(GameState.initial(), Side.WHITE, 2200, trapRnd) == null, "Mattfallen: nicht ab 2100 Elo");
+        GameState sch = GameState.initial();
+        for (String u : new String[]{"e2e4", "e7e5", "f1c4", "b8c6", "d1h5", "g8f6"}) sch.makeMove(Move.fromUci(u, sch));
+        OpeningBook.Choice mateMove = OpeningBook.chooseMateTrap(sch, Side.WHITE, 500, trapRnd);
+        check(mateMove != null && mateMove.uci.equals("h5f7"), "Schaefermatt wird gezogen");
+        int quick = 0;
+        for (int i = 0; i < 12; i++) {
+            EngineBrain.Config ag = brainConfig(400); ag.style = PlayStyle.AGGRESSIVE;
+            Decision d = new EngineBrain(new java.util.Random(i)).choose(sch, ag, null);
+            if (d.move != null && d.move.toUci().equals("h5f7")) quick++;
+        }
+        check(quick == 12, "Aggressiv 400: nimmt das Matt immer (" + quick + "/12)");
+        int fast = 0;
+        GameState two = Fen.decode("6k1/5ppp/8/8/8/8/5PPP/3RR1K1 w - - 0 1");          // Matt in 1 (Rd8#) und laengere Matts
+        for (int i = 0; i < 8; i++) {
+            EngineBrain.Config ag = brainConfig(1600); ag.style = PlayStyle.AGGRESSIVE;
+            Decision d = new EngineBrain(new java.util.Random(i)).choose(two, ag, null);
+            if (d.move != null && (d.move.toUci().equals("d1d8") || d.move.toUci().equals("e1e8"))) fast++;
+        }
+        check(fast == 8, "Aggressiv: kuerzestes Matt (" + fast + "/8)");
+        FastBoard threat = FastBoard.fromFen("r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/8/PPPP1PPP/RNBQK1NR w KQkq - 2 3");
+        int qh5 = threat.parseUci("d1h5");
+        StringBuilder why = new StringBuilder();
+        check(MateHunter.bonus(threat, qh5, 1, 4, why) > 50 && why.indexOf("droht Matt") >= 0, "MateHunter: Qh5 droht Matt auf f7");
+
         // Gambit-Sammlung: die gewuenschten Gambits sind in Aggressiv und Gambit-Chaos
         String[] wanted = {"Koenigsgambit", "Evans-Gambit", "Daenisches Gambit", "Smith-Morra-Gambit", "Blackmar-Diemer-Gambit",
                 "Marshall-Angriff", "Albin-Gegengambit", "Englund-Gambit"};

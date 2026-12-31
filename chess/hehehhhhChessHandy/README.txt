@@ -1,4 +1,4 @@
-hehehhhh Schach fuer das Handy (iPhone und Android) - Stand 0.0.7
+hehehhhh Schach fuer das Handy (iPhone und Android) - Stand 0.0.8
 
 WAS IST DAS?
 Dieselbe KI wie in der BlueJ-Version (eigene Engine, Elo-Stufen 400-2800 und Maximum,
@@ -27,7 +27,8 @@ AUFS IPHONE BRINGEN (ohne Mac, kostenlos)
 Android: in Chrome oeffnen > Menue > "App installieren".
 
 BEDIENUNG
-  Neu        neue Partie: Farbe, Staerke (Elo), Spielstil, Bedenkzeit, Buch, Aufgeben
+  Neu        neue Partie: Farbe, Staerke (Elo), Spielstil, Bedenkzeit, Buch,
+             "KI darf Aufgabe anbieten"
   Zurueck    nimmt deinen letzten Zug (und die Antwort der KI) zurueck
   KI-Zug     nimmt den letzten Zug der KI zurueck - du setzt einen anderen Zug fuer die KI
              und siehst, wie sich die Stellung entwickelt. Nochmal tippen = KI rechnet neu.
@@ -37,6 +38,14 @@ BEDIENUNG
   Mehr       Brett drehen, Bewertungsbalken an/aus, Partie als PGN kopieren, Aufgeben
 Ziehen: Figur antippen und Zielfeld antippen, oder Figur ziehen.
 Die Partie wird automatisch gespeichert.
+
+NEU IN 0.0.8 (wie in der Computer-Version, Details dort in README.txt)
+- Stil "Aggressiv": die KI versucht so schnell wie moeglich mattzusetzen - unter 900 Elo mit
+  Schaefermatt und Damenausfluegen, bis 1499 mit billigen Fallen (Legal, Englund, Kieninger,
+  Sibirische Falle ...), darueber mit Opferangriffen und kalter Mattjagd. Immer das kuerzeste Matt.
+- Die KI gibt nicht mehr von selbst auf, sondern BIETET die Aufgabe an. "Weiterspielen"
+  startet den Comeback-Modus: volle Staerke, Fallen, Patt-Tricks und Dauerschach, um die
+  Partie noch zu drehen. Es wird nur einmal pro Partie gefragt.
 
 ENGINE NEU BAUEN (nach Aenderungen am Java-Code)
 Voraussetzung: Java 17+ und Maven.

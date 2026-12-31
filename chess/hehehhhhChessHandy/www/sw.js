@@ -1,6 +1,6 @@
 // Offline-Cache: nach dem ersten Oeffnen laeuft die App komplett ohne Internet.
 // Bei jeder neuen Version VERSION erhoehen, damit Handys die neuen Dateien laden.
-const VERSION = 'hhschach-0.0.7';
+const VERSION = 'hhschach-0.0.8';
 const FILES = [
   './', 'index.html', 'style.css', 'app.js', 'pieces.js', 'engine-worker.js', 'core.js',
   'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'

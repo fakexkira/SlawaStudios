@@ -101,10 +101,11 @@ public final class WebCore {
 
     /**
      * Zug der KI fuer die Seite am Zug. style = Name aus PlayStyle (z.B. "AGGRESSIVE"), elo >= 3190 = volle Staerke.
+     * allowResign: die KI darf Aufgabe anbieten ("resign" im Ergebnis). swindle: Angebot abgelehnt = Comeback-Modus.
      * Fuehrt den Zug NICHT aus (die Oberflaeche zeigt erst die Animation und ruft dann play()).
      */
     @JSExport
-    public static String think(int elo, String style, int timeMs, boolean vsHuman, boolean useBook, boolean allowResign) {
+    public static String think(int elo, String style, int timeMs, boolean vsHuman, boolean useBook, boolean allowResign, boolean swindle) {
         EngineBrain.Config c = new EngineBrain.Config();
         c.elo = Math.max(100, Math.min(3600, elo));
         c.maximum = elo >= 3190;
@@ -115,6 +116,7 @@ public final class WebCore {
         c.preferredGambit = "";
         c.useBook = useBook;
         c.allowResign = allowResign;
+        c.swindle = swindle;
         c.timeMs = Math.max(100, timeMs);
         c.hardMs = c.timeMs * 5 / 2;
         Decision d = brain.choose(game, c, null);

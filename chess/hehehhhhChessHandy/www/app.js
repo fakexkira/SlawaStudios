@@ -48,6 +48,7 @@ const app = {
   editAi: null,          // SAN des alten KI-Zugs, solange der Mensch einen neuen KI-Zug setzt
   sandbox: null,         // gesicherte Partie, solange "Variante" aktiv ist
   resigned: '',          // Text, wenn jemand aufgegeben hat
+  comeback: null,        // Halbzug, ab dem die KI im Comeback-Modus spielt (Aufgabe abgelehnt), sonst null
   styles: [],
   arrows: [],
   evalGen: 0,
@@ -59,7 +60,7 @@ function save() {
   const game = app.sandbox || { startFen: app.state.startFen, moves: app.state.moves.map((m) => m.uci) };
   localStorage.setItem(STORE, JSON.stringify({
     settings: app.settings, human: app.human, flip: app.flip, showEval: app.showEval,
-    startFen: game.startFen, moves: game.moves, resigned: app.resigned,
+    startFen: game.startFen, moves: game.moves, resigned: app.resigned, comeback: app.comeback,
   }));
 }
 
@@ -274,15 +275,15 @@ async function aiMove() {
   const t0 = performance.now();
   let d;
   try {
-    d = await callJson('think', s.maximum ? 3200 : s.elo, s.style, s.timeMs, true, s.book, s.resign);
+    d = await callJson('think', s.maximum ? 3200 : s.elo, s.style, s.timeMs, true, s.book, s.resign, app.comeback !== null);
   } catch (e) {
     app.busy = false; render(); toast('Engine-Fehler: ' + e.message); return;
   }
-  if (d.resign) {
+  if (d.resign && app.comeback === null) {
     app.busy = false;
-    app.resigned = 'Die KI gibt auf - gut gespielt!';
-    note('<b>KI:</b> Gut gespielt - ich gebe auf.');
-    render(); save(); return;
+    render();
+    offerResign(d);
+    return;
   }
   if (!d.move) { app.busy = false; render(); return; }
   // Menschliche Bedenkzeit: einfache Zuege kommen schnell, schwere brauchen laenger.
@@ -300,6 +301,30 @@ async function aiMove() {
   save();
   refreshEval();
 }
+
+// Die KI steht klar verloren und bietet die Aufgabe an. Ablehnen = Comeback-Modus fuer den Rest der Partie.
+function offerResign(d) {
+  const why = d.mate !== null && d.mate < 0 ? `Matt in ${-d.mate} ist nicht mehr abzuwenden.`
+    : d.cp !== null ? `Stellung verloren (${(d.cp / 100).toFixed(1)}).` : 'Stellung verloren.';
+  $('offerText').textContent = why;
+  note('<b>KI:</b> Ich stehe verloren. Nimmst du meine Aufgabe an?');
+  $('dlgOffer').showModal();
+}
+$('dlgOffer').addEventListener('cancel', (e) => e.preventDefault());   // nur ueber die Knoepfe
+$('offerAccept').onclick = () => {
+  $('dlgOffer').close();
+  app.resigned = 'Die KI gibt auf - gut gespielt!';
+  note('<b>KI:</b> Gut gespielt - ich gebe auf.');
+  render(); save();
+};
+$('offerDecline').onclick = () => {
+  $('dlgOffer').close();
+  app.comeback = app.state.moves.length;
+  note('<b>KI:</b> Na gut. Dann suche ich das krasseste Comeback.');
+  toast('Comeback-Modus aktiv');
+  save();
+  aiMove();
+};
 
 function animate(uci) {
   return new Promise((resolve) => {
@@ -440,6 +465,7 @@ $('btnUndo').onclick = async () => {
   }
   n = Math.min(n, app.state.moves.length);
   if (n > 0) app.state = await callJson('undo', n);
+  if (app.comeback !== null && app.state.moves.length < app.comeback) app.comeback = null;   // vor die Ablehnung zurueck
   note('');
   render();
   save();
@@ -577,6 +603,7 @@ $('newStart').onclick = async () => {
   app.sandbox = null;
   app.editAi = null;
   app.resigned = '';
+  app.comeback = null;
   app.arrows = [];
   app.selected = null;
   app.bannerShown = false;
@@ -603,6 +630,7 @@ $('newStart').onclick = async () => {
     app.flip = !!saved.flip;
     app.showEval = saved.showEval !== false;
     app.resigned = saved.resigned || '';
+    app.comeback = typeof saved.comeback === 'number' ? saved.comeback : null;
     app.state = await callJson('load', saved.startFen || '', (saved.moves || []).join(' '));
     app.bannerShown = isOver();
   } else {

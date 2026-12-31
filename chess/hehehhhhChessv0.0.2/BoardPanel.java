@@ -56,6 +56,8 @@ final class BoardPanel extends JPanel {
     private int promoRow = -1, promoCol = -1; private Side promoSide;
     private java.util.function.Consumer<PieceType> promoCallback;
     private String overlayTitle, overlaySubtitle; private String[] overlayButtons; private java.util.function.IntConsumer overlayCallback;
+    /** Frage-Overlay: verschwindet nur ueber einen der Knoepfe. */
+    private boolean overlayModal;
     private Rectangle[] overlayButtonRects = new Rectangle[0];
     private String toast; private long toastUntil; private Timer toastTimer;
 
@@ -169,7 +171,13 @@ final class BoardPanel extends JPanel {
         overlayTitle = title; overlaySubtitle = subtitle; overlayButtons = buttons; overlayCallback = callback; repaint();
     }
 
-    void hideResult() { overlayTitle = null; overlayButtons = null; overlayCallback = null; overlayButtonRects = new Rectangle[0]; repaint(); }
+    /** Wie showResult, aber nur ueber einen Knopf zu schliessen (z.B. "KI bietet Aufgabe an"). */
+    void showQuestion(String title, String subtitle, String[] buttons, java.util.function.IntConsumer callback) {
+        showResult(title, subtitle, buttons, callback);
+        overlayModal = true;
+    }
+
+    void hideResult() { overlayTitle = null; overlayButtons = null; overlayCallback = null; overlayModal = false; overlayButtonRects = new Rectangle[0]; repaint(); }
     boolean resultVisible() { return overlayTitle != null; }
 
     void toast(String text) {
@@ -206,7 +214,7 @@ final class BoardPanel extends JPanel {
                     return true;
                 }
             }
-            hideResult();
+            if (!overlayModal) hideResult();
             return true;
         }
         return false;

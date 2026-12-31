@@ -40,8 +40,10 @@ final class Settings {
 
     // ---- Stockfish (optional: normalerweise spielt die eigene Engine)
     boolean useStockfish = false;
-    /** Die KI darf in hoffnungsloser Stellung aufgeben. */
+    /** Die KI darf in hoffnungsloser Stellung die Aufgabe anbieten (ablehnen = Comeback-Modus). */
     boolean allowResign = true;
+    /** Nur fuer die laufende Partie (wird nicht gespeichert): Aufgabe abgelehnt, KI sucht das Comeback. */
+    boolean swindle;
     String stockfishPath = "";
     int threads = Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors() - 1));
     int hashMb = 256;
@@ -75,7 +77,7 @@ final class Settings {
         s.showCoordinates = showCoordinates; s.showLegalMoves = showLegalMoves; s.showLastMove = showLastMove;
         s.showEvalBar = showEvalBar; s.showEngineLine = showEngineLine; s.animationMs = animationMs;
         s.stockfishPath = stockfishPath; s.threads = threads; s.hashMb = hashMb;
-        s.useStockfish = useStockfish; s.allowResign = allowResign;
+        s.useStockfish = useStockfish; s.allowResign = allowResign; s.swindle = swindle;
         return s;
     }
 

@@ -13,7 +13,7 @@
 final class OpeningBook {
     enum Soundness { SHARP, WILD }
     /** ALIEN = seltene Gambits (Aggressiv, Gambit-Chaos), CLASSIC = bekannte Anfaenger-Gambits und Fallen. */
-    enum Family { ALIEN, CLASSIC, TROLL, GAMBIT, THEORY }
+    enum Family { ALIEN, CLASSIC, TROLL, GAMBIT, THEORY, MATE }
 
     static final class Line {
         final String name;
@@ -29,6 +29,8 @@ final class OpeningBook {
         final java.util.Set<PlayStyle> styles = java.util.EnumSet.noneOf(PlayStyle.class);
         /** Sichere Antwort auf ein gegnerisches Gambit (fuer Verteidiger und Endspieler). */
         final boolean refutation;
+        /** Nur fuer Mattfallen (Family.MATE): Spielstaerke, fuer die die Linie gedacht ist. */
+        int minElo = 0, maxElo = 9999;
 
         Line(String name, Side side, Soundness soundness, String san, Family family) {
             this(name, side, soundness, san, family, "");
@@ -338,6 +340,70 @@ final class OpeningBook {
         {"Borg-Verteidigung", B, WILD, "d4 g5 e4 Bg7"},
     };
 
+    /**
+     * Stil "Aggressiv" gegen Menschen: Mattfallen je Spielstaerke {Name, Seite, Zuege, minElo, maxElo}.
+     * Die Linien laufen nur weiter, solange der Gegner mitspielt; das Matt am Ende wird immer gezogen.
+     * Stufe 1 (unter 900): Schaefermatt und Damenausfluege. Stufe 2 (900-1499): billige Fallen.
+     */
+    private static final Object[][] MATE = {
+        // ---------------- Weiss, Stufe 1: Schaefermatt
+        {"Schaefermatt", W, "e4 e5 Bc4 Nc6 Qh5 Nf6 Qxf7#", 0, 899},
+        {"Schaefermatt", W, "e4 e5 Bc4 Nc6 Qh5 d6 Qxf7#", 0, 899},
+        {"Schaefermatt", W, "e4 e5 Bc4 Nc6 Qh5 Nh6 d3", 0, 899},
+        {"Schaefermatt", W, "e4 e5 Bc4 Nc6 Qh5 g6 Qf3 Nf6 Ne2", 0, 899},
+        {"Schaefermatt", W, "e4 e5 Bc4 Nc6 Qh5 Qe7 Nc3", 0, 899},
+        {"Schaefermatt", W, "e4 e5 Bc4 Nc6 Qh5 Qf6 Nf3", 0, 899},
+        {"Schaefermatt", W, "e4 e5 Bc4 Bc5 Qh5 Nf6 Qxf7#", 0, 899},
+        {"Schaefermatt", W, "e4 e5 Bc4 Bc5 Qh5 Qe7 Nf3", 0, 899},
+        {"Schaefermatt", W, "e4 e5 Bc4 Bc5 Qh5 g6 Qf3 Nf6 Ne2", 0, 899},
+        {"Damenausflug", W, "e4 e5 Qh5 Nc6 Bc4 Nf6 Qxf7#", 0, 899},
+        {"Damenausflug", W, "e4 e5 Qh5 Nc6 Bc4 g6 Qf3 Nf6 Ne2", 0, 899},
+        {"Damenausflug", W, "e4 e5 Qh5 d6 Bc4 Nf6 Qxf7#", 0, 899},
+        {"Damenausflug", W, "e4 e5 Qh5 Nf6 Qxe5+ Be7 Nc3", 0, 899},
+        // ---------------- Weiss, Stufe 1-2: Fallen
+        {"Damiano-Falle", W, "e4 e5 Nf3 f6 Nxe5 fxe5 Qh5+ Ke7 Qxe5+ Kf7 Bc4+ d5 Bxd5+ Kg6 h4", 0, 1499},
+        {"Damiano-Falle", W, "e4 e5 Nf3 f6 Nxe5 fxe5 Qh5+ g6 Qxe5+ Qe7 Qxh8", 0, 1499},
+        {"Damiano-Falle", W, "e4 e5 Nf3 f6 Nxe5 Qe7 Nf3 Qxe4+ Be2", 0, 1499},
+        {"Legal-Falle", W, "e4 e5 Nf3 d6 Bc4 Bg4 Nc3 g6 Nxe5 Bxd1 Bxf7+ Ke7 Nd5#", 600, 1499},
+        {"Legal-Falle", W, "e4 e5 Nf3 d6 Bc4 Bg4 Nc3 g6 Nxe5 dxe5 Qxg4", 600, 1499},
+        {"Legal-Falle", W, "e4 e5 Nf3 d6 Bc4 Bg4 Nc3 Nc6 h3 Bh5 Nxe5 Bxd1 Bxf7+ Ke7 Nd5#", 600, 1499},
+        {"Legal-Falle", W, "e4 e5 Nf3 d6 Bc4 Bg4 Nc3 Nc6 h3 Bh5 Nxe5 Nxe5 Qxh5 Nxc4 Qb5+ c6 Qxc4", 600, 1499},
+        {"Legal-Falle", W, "e4 e5 Nf3 d6 Bc4 Bg4 Nc3 Nc6 h3 Bh5 Nxe5 dxe5 Qxh5", 600, 1499},
+        {"Petroff-Falle", W, "e4 e5 Nf3 Nf6 Nxe5 Nxe4 Qe2 Nf6 Nc6+", 600, 1499},
+        {"Petroff-Falle", W, "e4 e5 Nf3 Nf6 Nxe5 Nxe4 Qe2 Qe7 Qxe4 d6 d4", 600, 1499},
+        {"Petroff-Falle", W, "e4 e5 Nf3 Nf6 Nxe5 Nxe4 Qe2 d5 d3 Qe7 dxe4", 600, 1499},
+        {"Erstickte Matt (Caro-Kann)", W, "e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nd7 Qe2 Ngf6 Nd6#", 600, 1599},
+        {"Erstickte Matt (Caro-Kann)", W, "e4 c6 d4 d5 Nc3 dxe4 Nxe4 Nd7 Qe2 Ndf6 Nxf6+ Nxf6 Nf3", 600, 1599},
+        {"Philidor-Falle", W, "e4 e5 Nf3 d6 d4 Nd7 Bc4 Be7 dxe5 dxe5 Qd5", 900, 1599},
+        {"Philidor-Falle", W, "e4 e5 Nf3 d6 d4 Nd7 Bc4 Be7 dxe5 Nxe5 Nxe5 dxe5 Qh5", 900, 1599},
+        {"Fried Liver", W, "e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Nxd5 Nxf7 Kxf7 Qf3+ Ke6 Nc3", 600, 1599},
+        {"Fried Liver", W, "e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Na5 Bb5+ c6 dxc6 bxc6 Be2", 600, 1599},
+        // ---------------- Schwarz
+        {"Blackburne-Shilling-Falle", B, "e4 e5 Nf3 Nc6 Bc4 Nd4 Nxe5 Qg5 Nxf7 Qxg2 Rf1 Qxe4+ Be2 Nf3#", 0, 1499},
+        {"Blackburne-Shilling-Falle", B, "e4 e5 Nf3 Nc6 Bc4 Nd4 Nxe5 Qg5 Bxf7+ Kd8 O-O Qxe5", 0, 1499},
+        {"Blackburne-Shilling-Falle", B, "e4 e5 Nf3 Nc6 Bc4 Nd4 Nxe5 Qg5 Ng4 d5 Bxd5 Bxg4", 0, 1499},
+        {"Blackburne-Shilling-Falle", B, "e4 e5 Nf3 Nc6 Bc4 Nd4 c3 Nxf3+ Qxf3 Nf6", 0, 1499},
+        {"Blackburne-Shilling-Falle", B, "e4 e5 Nf3 Nc6 Bc4 Nd4 Nxd4 exd4", 0, 1499},
+        {"Englund-Falle", B, "d4 e5 dxe5 Nc6 Nf3 Qe7 Bf4 Qb4+ Bd2 Qxb2 Bc3 Bb4 Qd2 Bxc3 Qxc3 Qc1#", 0, 1499},
+        {"Englund-Falle", B, "d4 e5 dxe5 Nc6 Nf3 Qe7 Qd5 f6 exf6 Nxf6 Qb3 d5", 0, 1499},
+        {"Englund-Falle", B, "d4 e5 dxe5 Nc6 Nf3 Qe7 Nc3 Nxe5 e4 Nf6", 0, 1499},
+        {"Stafford-Falle", B, "e4 e5 Nf3 Nf6 Nxe5 Nc6 Nxc6 dxc6 d3 Bc5 Bg5 Nxe4 Bxd8 Bxf2+ Ke2 Bg4#", 600, 1499},
+        {"Stafford-Falle", B, "e4 e5 Nf3 Nf6 Nxe5 Nc6 Nxc6 dxc6 d3 Bc5 Be2 h5 O-O Ng4", 600, 1499},
+        {"Stafford-Falle", B, "e4 e5 Nf3 Nf6 Nxe5 Nc6 Nxc6 dxc6 Nc3 Bc5 Bc4 Ng4", 600, 1499},
+        {"Angelruten-Falle", B, "e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Ng4 h3 h5 hxg4 hxg4 Ne1 Qh4 f3 g3", 600, 1499},
+        {"Angelruten-Falle", B, "e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Ng4 h3 h5 hxg4 hxg4 Nxe5 Qh4 f3 g3", 600, 1499},
+        {"Mortimer-Falle", B, "e4 e5 Nf3 Nc6 Bb5 Nf6 d3 Ne7 Nxe5 c6 Ba4 Qa5+", 900, 1599},
+        {"Arche-Noah-Falle", B, "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 d6 d4 b5 Bb3 Nxd4 Nxd4 exd4 Qxd4 c5 Qd5 Be6 Qc6+ Bd7 Qd5 c4", 900, 1599},
+        {"Lasker-Falle", B, "d4 d5 c4 e5 dxe5 d4 e3 Bb4+ Bd2 dxe3 Bxb4 exf2+ Ke2 fxg1=N+ Ke1 Qh4+", 900, 1599},
+        {"Lasker-Falle", B, "d4 d5 c4 e5 dxe5 d4 e3 Bb4+ Bd2 dxe3 Bxb4 exf2+ Ke2 fxg1=N+ Rxg1 Bg4+", 900, 1599},
+        {"Lasker-Falle", B, "d4 d5 c4 e5 dxe5 d4 Nf3 Nc6 g3 Bg4", 900, 1599},
+        {"Kieninger-Falle", B, "d4 Nf6 c4 e5 dxe5 Ng4 Nf3 Nc6 Bf4 Bb4+ Nbd2 Qe7 a3 Ngxe5 axb4 Nd3#", 900, 1599},
+        {"Kieninger-Falle", B, "d4 Nf6 c4 e5 dxe5 Ng4 Bf4 Nc6 Nf3 Bb4+ Nbd2 Qe7 a3 Ngxe5 axb4 Nd3#", 900, 1599},
+        {"Kieninger-Falle", B, "d4 Nf6 c4 e5 dxe5 Ng4 e4 Nxe5 f4 Nec6", 900, 1599},
+        {"Elefanten-Falle", B, "d4 d5 c4 e6 Nc3 Nf6 Bg5 Nbd7 cxd5 exd5 Nxd5 Nxd5 Bxd8 Bb4+ Qd2 Bxd2+ Kxd2 Kxd8", 900, 1599},
+        {"Sibirische Falle", B, "e4 c5 d4 cxd4 c3 dxc3 Nxc3 Nc6 Nf3 e6 Bc4 Qc7 O-O Nf6 Qe2 Ng4 h3 Nd4 Nxd4 Qh2#", 900, 1599},
+    };
+
     /** Klassische Fallen-Eroeffnungen, die der Ragebait-Taktiker zusaetzlich spielt. */
     private static final java.util.Set<String> TRAPS = new java.util.HashSet<String>(java.util.Arrays.asList(
             "Stafford-Gambit", "Englund-Gambit", "Blackburne-Shilling-Gambit", "Fried Liver", "Lettisches Gambit"));
@@ -370,8 +436,10 @@ final class OpeningBook {
             for (Object[] raw : CLASSIC) all.add(new Object[]{raw[0], raw[1], raw[2], raw[3], Family.CLASSIC, ""});
             for (Object[] raw : GAMBIT) all.add(new Object[]{raw[0], raw[1], raw[2], raw[3], Family.GAMBIT, raw[4]});
             for (Object[] raw : TROLL) all.add(new Object[]{raw[0], raw[1], raw[2], raw[3], Family.TROLL, ""});
+            for (Object[] raw : MATE) all.add(new Object[]{raw[0], raw[1], WILD, raw[2], Family.MATE, "", raw[3], raw[4]});
             for (Object[] raw : all) {
                 Line line = new Line((String) raw[0], (Side) raw[1], (Soundness) raw[2], (String) raw[3], (Family) raw[4], (String) raw[5]);
+                if (raw.length > 6) { line.minElo = (Integer) raw[6]; line.maxElo = (Integer) raw[7]; }
                 GameState state = GameState.initial();
                 for (String token : line.san.trim().split("\\s+")) {
                     Move move = San.parse(state, token);
@@ -389,7 +457,7 @@ final class OpeningBook {
     /** Alle Gambit-Namen fuer die Auswahl "Bevorzugtes Gambit". */
     static java.util.List<String> names(Side side) {
         java.util.List<String> names = new java.util.ArrayList<String>();
-        for (Line l : lines()) if (l.error == null && (side == null || l.side == side) && !names.contains(l.name)) names.add(l.name);
+        for (Line l : lines()) if (l.error == null && l.family != Family.MATE && (side == null || l.side == side) && !names.contains(l.name)) names.add(l.name);
         return names;
     }
 
@@ -408,7 +476,7 @@ final class OpeningBook {
         if (style == PlayStyle.SOLID) return out;
         java.util.List<String> history = state.getMoveHistory();
         for (Line l : lines()) {
-            if (l.error != null || l.side != engineSide || l.family == Family.TROLL || l.family == Family.THEORY) continue;
+            if (l.error != null || l.side != engineSide || l.family == Family.TROLL || l.family == Family.THEORY || l.family == Family.MATE) continue;
             if (!l.styles.contains(style) && (preferred == null || !l.name.equals(preferred))) continue;
             if (l.refutation && history.size() < 2) continue;      // erst reagieren, wenn der Gegner gezogen hat
             if (l.soundness == Soundness.WILD && opponent == OpponentType.ENGINE) continue;
@@ -484,6 +552,36 @@ final class OpeningBook {
             w[i] = 1.0;
             if (preferred != null && !preferred.isEmpty() && c.line.name.equals(preferred)) w[i] *= 60;
             // Ein Matt im Buch (Schaefermatt, Englund-Falle ...) wird immer gespielt
+            if (c.line.san.endsWith("#") && history.size() == c.line.uci.size() - 1) w[i] *= 10000;
+            total += w[i];
+        }
+        double pick = random.nextDouble() * total;
+        for (int i = 0; i < out.size(); i++) { pick -= w[i]; if (pick <= 0) return out.get(i); }
+        return out.get(out.size() - 1);
+    }
+
+    /**
+     * "Aggressiv" gegen Menschen: Mattfallen passend zur Spielstaerke, solange die Partie einer davon folgt.
+     * Ein Matt im Buch wird immer gezogen.
+     */
+    static Choice chooseMateTrap(GameState state, Side engineSide, int elo, java.util.Random random) {
+        if (!state.isFromInitialPosition() || state.getTurn() != engineSide) return null;
+        java.util.List<String> history = state.getMoveHistory();
+        java.util.List<Choice> out = new java.util.ArrayList<Choice>();
+        for (Line l : lines()) {
+            if (l.family != Family.MATE || l.error != null || l.side != engineSide || history.size() >= l.uci.size()) continue;
+            if (elo < l.minElo || elo > l.maxElo) continue;
+            boolean match = true;
+            for (int i = 0; i < history.size() && match; i++) match = history.get(i).equals(l.uci.get(i));
+            if (match) out.add(new Choice(l.uci.get(history.size()), l));
+        }
+        if (out.isEmpty()) return null;
+        double total = 0;
+        double[] w = new double[out.size()];
+        for (int i = 0; i < out.size(); i++) {
+            Choice c = out.get(i);
+            w[i] = 1.0;
+            if (c.line.san.endsWith("#")) w[i] *= 3;                                   // Mattlinien bevorzugt
             if (c.line.san.endsWith("#") && history.size() == c.line.uci.size() - 1) w[i] *= 10000;
             total += w[i];
         }
