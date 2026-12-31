@@ -18,6 +18,24 @@ The first start installs its parts. Two terminals open: an **eye**, and the **co
 
 If nothing opens, the start window stays and shows why. The same text is in `axon.log` in the folder `.axon` in your home folder.
 
+## The side panel
+
+![The side panel](docs/panel.png)
+
+On Windows it attaches itself to the Claude app: beside the window if there is room, else over its right edge, in every chat and every tab, because it belongs to the window and not to a conversation. **Make room** makes the Claude window narrower so both fit; **Fold** leaves only the eye. It hides when you minimise or close Claude. Without the Claude app it stands at the right edge of the screen. It is drawn by Microsoft Edge or Google Chrome.
+
+| Tab | What is in it |
+|---|---|
+| Now | commands waiting for your yes, explained in plain words; the running Claude Code session; when your plan limits run out at this pace |
+| Tasks | things to do, one by one or all in a row; ready-made prompts |
+| AXON | eyes, colour, mind, voice, focus and effects |
+| Scope | instruments to look at, moved by your cursor, sound and processor |
+| Play | get to the exit while the eye is shut |
+
+It can only see Claude Code sessions that run on this computer. Normal chats and cloud sessions leave nothing here to read. It explains commands but cannot press Allow in the Claude app; for AXON's own work the buttons are in the panel. Each explanation is one small Haiku call on your account, at most 60 an hour.
+
+`/panel off` closes it, `/panel on` brings it back. With the panel open, `/eyes 0` removes the eyes from the desktop.
+
 ## Use
 
 **Write** in the control terminal, or **talk**: hold the button there (or click it, speak, click again; `Ctrl+T` does the same). The answer opens in a new terminal, as text and voice. Every file it reads or writes and every command it runs opens its own terminal. It asks first; answer `y`, `a` (yes to everything in this task) or `n`. `Esc` stops it.
@@ -50,8 +68,10 @@ Clicking an eye annoys it. It remembers how you treat it: anger fades in hours, 
 - **Downloads**: file names only, until you say "read".
 - **`/night` with "yes"** may change files and run any command while nobody watches. With "no", such steps are refused and noted in the report.
 
+- **Claude Code sessions on this computer**: the panel reads their log files to show what they do. Only a waiting command goes to Claude, to be explained.
+
 Settings, memory and reports are in `~/.axon`.
 
 ## Inside
 
-`axon.mjs` starts `src/core/hub.mjs`, a process without a window that holds the brain (Claude Agent SDK), the senses and the voice. Each terminal is its own small program in `src/windows`, joined to the hub over a local connection with a secret token. `src/eye/field.js` computes the eye, every character, 25 times a second. While it is idle, the lids are written with that file's own source code; while it works, with whatever it is working on. `npm test` runs the checks.
+`axon.mjs` starts `src/core/hub.mjs`, a process without a window that holds the brain (Claude Agent SDK), the senses and the voice. The side panel is `src/panel`: a small local web page with a secret key, shown in its own browser window. Each terminal is its own small program in `src/windows`, joined to the hub over a local connection with a secret token. `src/eye/field.js` computes the eye, every character, 25 times a second. While it is idle, the lids are written with that file's own source code; while it works, with whatever it is working on. `npm test` runs the checks.

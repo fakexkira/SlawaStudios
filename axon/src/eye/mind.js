@@ -14,7 +14,7 @@ export class Mind {
     this.rnd = rnd; this.t = 0; this.state = 'idle'; this.mood = 'calm'; this.moodUntil = 0; this.temper = { warmth: 0, anger: 0 };
     this.sense = { dx: 0, dy: 0, idle: 0, typing: false }; this.level = 0; this.beat = 0; this.look = null; this.kin = null;
     this.gx = this.gy = this.open = this.glow = this.warp = this.tear = this.glitch = this.scan = this.swarm = this.ring = this.spin = this.run = 0; this.pupil = .4; this.irr = .1; this.flow = .25; this.heat = .1; this.tone = [...TONES.ash];
-    this.blinkT = -1; this.blinkLen = .2; this.nextBlink = 2; this.saccade = 0; this.ox = this.oy = 0; this.fx = {}; this.asleep = false; this.hurt = 0; this.nextGlitch = 9 + rnd() * 20;
+    this.blinkT = -1; this.blinkLen = .2; this.nextBlink = 2; this.saccade = 0; this.ox = this.oy = 0; this.fx = {}; this.asleep = false; this.hurt = 0; this.glide = false; this.vx = this.vy = 0; this.nextGlitch = 9 + rnd() * 20;
   }
   setMood(m, secs = 25) { if (MOOD[m]) { this.mood = m; this.moodUntil = this.t + secs; } }
   setState(s) { if (!STATES[s] || s === this.state) return; this.state = s; if (STATES[s].fx) this.effect(STATES[s].fx); }
@@ -29,14 +29,14 @@ export class Mind {
     m.irr += A * .5; m.open -= A * .16; m.pupil += W * .06;
 
     // --- where to look: at the work if there is a window doing some, else at the cursor
-    const aim = this.look || s, dist = Math.hypot(aim.dx, aim.dy), reach = 1 / (dist + 380);
+    const aim = this.look || s, dist = Math.hypot(aim.dx, aim.dy), reach = 1 / (dist + (this.glide ? 130 : 380));
     let wx = aim.dx * reach * .60, wy = -aim.dy * reach * .40;
     if (!this.look) {
-      if (idle && s.idle > 14) { wx = wy = 0; m.pupil += .10; }                                                    // you stopped, so it looks at you
-      else if (idle && s.typing) { wx *= .35; wy = -.20 + .02 * Math.sin(t * 9); m.open -= .05; }
+      if (idle && s.idle > (this.glide ? 40 : 14)) { wx = wy = 0; m.pupil += .10; }                                                    // you stopped, so it looks at you
+      else if (idle && s.typing && !this.glide) { wx *= .35; wy = -.20 + .02 * Math.sin(t * 9); m.open -= .05; }
       if (this.kin && idle && (s.idle > 14 || Math.sin(t * .23 + this.kin.dx) > .72)) { const d = Math.hypot(this.kin.dx, this.kin.dy) + 200; wx = this.kin.dx / d * .5; wy = -this.kin.dy / d * .32; }   // sometimes they look at each other
-      if (this.state === 'thinking') { wx = .30 * Math.sin(t * .9) + .05 * Math.sin(t * 7.3); wy = .10 + .05 * Math.sin(t * 2.1); m.open -= .06; }
-      if (this.state === 'listening' || this.state === 'speaking') { wx *= .3; wy *= .3; }
+      if (this.state === 'thinking' && !this.glide) { wx = .30 * Math.sin(t * .9) + .05 * Math.sin(t * 7.3); wy = .10 + .05 * Math.sin(t * 2.1); m.open -= .06; }
+      if (!this.glide && (this.state === 'listening' || this.state === 'speaking')) { wx *= .3; wy *= .3; }
     } else if (this.state === 'reading') { wx += .07 * ((t * 1.3) % 1 - .5) * 2; }                                // it reads what it opened, line by line
     if (this.state === 'thinking') m.pupil = .48 + .08 * Math.sin(t * 2.2);
     if (this.state === 'listening') { m.pupil = .50 + .30 * this.level; m.open = 1.08; }
@@ -53,10 +53,12 @@ export class Mind {
     if (this.on('collapse')) { m.pupil = .06; m.warp = 1; m.glow = .8; }
 
     // Real eyes jump rather than glide, then tremble.
-    if (t > this.saccade) { this.saccade = t + .4 + r() * 1.8; const k = this.on('stare') ? .004 : .026; this.ox = (r() - .5) * k * 2; this.oy = (r() - .5) * k; }
+    if (t > this.saccade) { this.saccade = t + .4 + r() * 1.8; const k = this.on('stare') ? .004 : this.glide ? .008 : .026; this.ox = (r() - .5) * k * 2; this.oy = (r() - .5) * k; }
     wx = clamp(wx + this.ox, -.50, .50); wy = clamp(wy + this.oy, -.24, .26);
     wx += .0035 * Math.sin(t * 6.1) * Math.sin(t * 1.7); wy += .003 * Math.sin(t * 7.3 + 2);
-    const k = ease(dt, Math.hypot(wx - this.gx, wy - this.gy) > .10 ? 26 : 11); this.gx = lerp(this.gx, wx, k); this.gy = lerp(this.gy, wy, k);
+    if (this.glide) {                                                      // follows without a single jump: a spring that never overshoots
+      const w = 20, n = Math.ceil(dt / .008), h = dt / n; for (let i = 0; i < n; i++) { this.vx += (w * w * (wx - this.gx) - 2 * w * this.vx) * h; this.vy += (w * w * (wy - this.gy) - 2 * w * this.vy) * h; this.gx += this.vx * h; this.gy += this.vy * h; }
+    } else { const k = ease(dt, Math.hypot(wx - this.gx, wy - this.gy) > .10 ? 26 : 11); this.gx = lerp(this.gx, wx, k); this.gy = lerp(this.gy, wy, k); this.vx = this.vy = 0; }
 
     // --- lids
     const sleepy = idle && s.idle > 300; this.woke = this.asleep && !sleepy; if (this.woke) this.setMood('shocked', 1.6); this.asleep = sleepy; if (sleepy) m.open = 0;

@@ -13,7 +13,7 @@ export function hang(i, scr) {
 export class Windows {
   constructor(bus) {
     this.all = new Map(); this.n = 0;
-    bus.on('join', p => { if (p.role === 'knock') return; const w = this.all.get(p.id); if (!w || w.peer) return p.drop(); w.peer = p; clearTimeout(w.late); clearTimeout(w.again); if (w.way) way = w.way; console.log(`${p.id} is open`); for (const m of w.queue.splice(0)) p.send(m); w.onUp?.(); });
+    bus.on('join', p => { if (p.role === 'knock' || p.role === 'panel') return; const w = this.all.get(p.id); if (!w || w.peer) return p.drop(); w.peer = p; clearTimeout(w.late); clearTimeout(w.again); if (w.way) way = w.way; console.log(`${p.id} is open`); for (const m of w.queue.splice(0)) p.send(m); w.onUp?.(); });
     bus.on('leave', p => { const w = this.all.get(p.id); if (!w || w.peer !== p) return; this.all.delete(p.id); w.gone = true; console.log(`${p.id} closed after ${((Date.now() - w.at) / 1000).toFixed(1)} s`); w.onGone?.(); });
   }
   open(role, geo, { id = `${role}-${++this.n}`, onUp, onGone } = {}) {

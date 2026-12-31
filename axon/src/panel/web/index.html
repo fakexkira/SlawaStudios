@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="theme-color" content="#0a0a0b"><meta name="color-scheme" content="dark">
+<title>{{TITLE}}</title>
+<link rel="stylesheet" href="/style.css">
+<body>
+<header id="top">
+  <canvas id="eye" aria-label="The eye. Click to annoy it, double-click to show it what you copied."></canvas>
+  <div id="state"><span id="word">waking</span><span id="nums"></span></div>
+  <div id="winbtn"><button id="room" title="Make the Claude window narrower so both fit side by side" hidden>Make room</button><button id="fold" title="Show only the eye">Fold</button></div>
+</header>
+<div id="ask" role="alertdialog" aria-labelledby="askt" hidden></div>
+<nav role="tablist" aria-label="Panel"></nav>
+<main></main>
+<section id="talk" aria-label="Talk to AXON">
+  <div id="log" role="log" aria-live="polite"></div>
+  <form id="say"><button type="button" id="mic" aria-label="Hold to talk, or click">Talk</button><textarea id="text" rows="1" placeholder="Say something to it" aria-label="Message"></textarea><button id="send">Send</button></form>
+</section>
+<script type="module" src="/app.js"></script>
+</html>

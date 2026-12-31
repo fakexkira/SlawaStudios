@@ -9,6 +9,7 @@ const FILE = join(HOME, 'settings.json');
 export const DEFAULTS = {
   tone: 'auto',            // auto | ash | bone | slate | ember | blood : auto lets its state and temper decide
   eyes: 1,
+  panel: true,             // the side panel next to the Claude app
   places: {},              // where you last put each window
   voice: true,             // speaks aloud once the voice pack is there
   wake: false,             // listens for "Axon"
@@ -24,8 +25,8 @@ export const DEFAULTS = {
 };
 const oneOf = list => v => list.includes(v), bool = v => typeof v === 'boolean', num = v => Number.isFinite(v);
 const RULES = {
-  tone: oneOf(['auto', ...Object.keys(TONES)]), eyes: v => Number.isInteger(v) && v >= 1 && v <= 6, places: v => !!v && typeof v === 'object' && Object.values(v).every(p => p && num(p.x) && num(p.y)),
-  voice: bool, mic: v => typeof v === 'string' && v.length < 300, wake: bool, music: bool, chatter: oneOf(['silent', 'rare', 'often']), awareness: bool, downloads: bool, brain: oneOf(['auto', 'haiku', 'sonnet', 'opus']),
+  tone: oneOf(['auto', ...Object.keys(TONES)]), eyes: v => Number.isInteger(v) && v >= 0 && v <= 6, places: v => !!v && typeof v === 'object' && Object.values(v).every(p => p && num(p.x) && num(p.y)),
+  panel: bool, voice: bool, mic: v => typeof v === 'string' && v.length < 300, wake: bool, music: bool, chatter: oneOf(['silent', 'rare', 'often']), awareness: bool, downloads: bool, brain: oneOf(['auto', 'haiku', 'sonnet', 'opus']),
   trust: oneOf(['ask', 'edits']), extras: bool, workspace: v => typeof v === 'string' && v.length > 0,
 };
 export function clean(patch) {
