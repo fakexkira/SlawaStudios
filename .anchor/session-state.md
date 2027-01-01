@@ -1,6 +1,6 @@
 # Session state (auto-saved — last known reality)
 
-_Updated: 2027-01-01 22:46:31_  ·  branch: `claude/quirky-lamport-aqiqzm`
+_Updated: 2027-01-01 22:49:30_  ·  branch: `claude/quirky-lamport-aqiqzm`
 
 ## Uncommitted changes
 ```
@@ -15,6 +15,7 @@ Diff stat:
 
 ## Recent commits
 ```
+d7b2285 Update auto-saved session state
 ce2c734 Update auto-saved session state
 3eee8dc Update auto-saved session state
 4775940 Add auto-saved session state
@@ -22,7 +23,6 @@ ce2c734 Update auto-saved session state
 82a1e7c Add localisation section and example farm with irrigation, update speaker notes
 3f410b3 Rework speaker notes: more detail, creative opening, no names or usage tips
 5d8bdaa Add speaker notes PDF (Sprechzettel) split into four parts
-c9a568f Redesign deck: poster typography, colour-block openers, magic-move transitions
 ```
 
 ## Resume
