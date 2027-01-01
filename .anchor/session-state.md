@@ -1,6 +1,6 @@
 # Session state (auto-saved — last known reality)
 
-_Updated: 2026-12-30 18:27:51_  ·  branch: `claude/quirky-lamport-aqiqzm`
+_Updated: 2027-01-01 22:46:31_  ·  branch: `claude/quirky-lamport-aqiqzm`
 
 ## Uncommitted changes
 ```
@@ -9,12 +9,13 @@ _Updated: 2026-12-30 18:27:51_  ·  branch: `claude/quirky-lamport-aqiqzm`
 
 Diff stat:
 ```
- .anchor/session-state.md | 20 +-------------------
- 1 file changed, 1 insertion(+), 19 deletions(-)
+ .anchor/session-state.md | 21 +--------------------
+ 1 file changed, 1 insertion(+), 20 deletions(-)
 ```
 
 ## Recent commits
 ```
+ce2c734 Update auto-saved session state
 3eee8dc Update auto-saved session state
 4775940 Add auto-saved session state
 8eb0cda Trim deck to 24 content slides plus 2 source slides, update speaker notes
@@ -22,7 +23,6 @@ Diff stat:
 3f410b3 Rework speaker notes: more detail, creative opening, no names or usage tips
 5d8bdaa Add speaker notes PDF (Sprechzettel) split into four parts
 c9a568f Redesign deck: poster typography, colour-block openers, magic-move transitions
-1770655 Add presentation on structural change in US agriculture (Ogallala / Great Plains)
 ```
 
 ## Resume
