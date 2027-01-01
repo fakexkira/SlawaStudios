@@ -27,6 +27,7 @@ class Eye {
   step(dt, others) {
     this.t += dt; if (this.t < this.wait) return; const age = this.t - this.wait; if (age > this.life) this.going = true;
     if ((this.jerk -= dt) < -rnd(.12, .5)) this.jerk = rnd(.05, .16);                         // flesh does not give way evenly: it holds, then it goes
+    if (this.going && this.mode === 'rip') { this.mode = 'doze'; this.until = 9; }             // called back before it was through: heal, do not keep tearing
     if (this.mode === 'rip') {
       this.ty = 0; this.tp = -.06; this.rip = Math.min(1, this.rip + dt * (this.jerk > 0 ? 1.9 : .12) * (this.main ? .75 : 1.2)); if (this.rip >= 1 && (this.pull -= dt) < 0) { this.mode = 'user'; this.until = rnd(1.5, 4); this.rate = 12; this.tore = true; }
     } else if ((this.until -= dt) < 0) this.choose(others);
